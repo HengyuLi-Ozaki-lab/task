@@ -107,7 +107,7 @@ MODULE tr_api
   ! The same fact seen from the eq: names: once this process has made a preparation attempt (g_first_nrmax /= 0), an
   ! eq: set is refused (eq_name_refused), for the same bpsd reason. Both come off together with 61ff3cdf's guard.
   ! The sizes of the scalar table and of the history table (the constructors below must match them).
-  INTEGER, PARAMETER :: N_SCALARS = 31, N_HISTORY = 47
+  INTEGER, PARAMETER :: N_SCALARS = 32, N_HISTORY = 48
 
   ! #246: layout query, callable before tr_init.
   PUBLIC :: tr_api_state_abi_version, tr_api_state_size
@@ -1267,12 +1267,22 @@ CONTAINS
   ! The names are TRCOMM's; each one is the value TRGLOB last computed
   ! (tr/trrslt_globals.f90; TRGLOB runs on output steps and on a run's
   ! last step, tr/trexec.f90 tr_eval), in the unit TRGLOB gives it:
-  !   T s; WPT, WPDOT MJ and MW; AJT, AJRFT, AJOHT, AJNBT, AJBST, RIP MA;
+  !   T s; WPT, WPDOT MJ and MW; AJT, AJRFT, AJOHT, AJNBT, AJBST, RIP, AJTTOR MA;
   !   POHT, PNBT, PNFT, PRFST, PEXST, PRLT, POUT MW (PNFT is the charged fusion
   !   products' power: alpha for D-T, MDLNF 1-4; alpha and proton for D-He3,
   !   MDLNF 5, 6, trpnf.f90; QF = 5 PNFT / input is TRGLOB's D-T gain);
   !   PINT MW and includes PNFT (POHT+PNBT+PRFST+PNFT+PEXST);
   !   VLOOP V; TAUE1, TAUE2, TAUE98 s; RQ1 m; the rest have no unit.
+  ! AJT and its parts AJOHT, AJNBT, AJRFT, AJBST integrate the parallel current
+  ! density <j.B>/B0 (AJ, TRAJOH in trcalc.f90) over DVRHO/(2 pi RR) dRHO, so the
+  ! parts add up to AJT. AJTTOR integrates the toroidal current density AJTOR
+  ! the same way: it is the plasma current, ABVRHOG(NRMAX) RDPVRHOG(NRMAX) /
+  ! (2 pi RMU0) by Ampere's law (the sum telescopes). The two agree when TTRHO is
+  ! RR BB everywhere (MODELG 2); with an equilibrium AJT is not the plasma
+  ! current (task-web-client #269: 2 to 12 % above AJTTOR on ITER-size cases).
+  ! With the current set (MDLCD 0, MDLUF 0) AJTTOR is the RIP the step was solved
+  ! with: tr_exec adds the step's increment to RIP after the solve, so during a
+  ! ramp RIP is ahead of AJTTOR by DIPDT DT.
   ! The order here is the order tr_scalar_name enumerates. RIP is the
   ! equilibrium's boundary current under MODELG 3, 5 and 8 (tr_bpsd_get,
   ! trbpsd.f90), the experimental data's under MDLUF 1 and 3 (tr_exec), the
@@ -1286,13 +1296,14 @@ CONTAINS
          'T', 'WPT', 'AJT', 'Q0', 'BETA0', 'BETAP0', 'BETAA', 'BETAN', &
          'TAUE1', 'TAUE2', 'ZEFF0', 'ALI', 'RQ1', 'AJRFT', &
          'PNFT', 'QF', 'PINT', 'POHT', 'PNBT', 'PRFST', 'PEXST', 'PRLT', 'POUT', &
-         'AJOHT', 'AJNBT', 'AJBST', 'RIP', 'VLOOP', 'WPDOT', 'H98Y2', 'TAUE98' ]
+         'AJOHT', 'AJNBT', 'AJBST', 'RIP', 'VLOOP', 'WPDOT', 'H98Y2', 'TAUE98', &
+         'AJTTOR' ]
   END FUNCTION scalar_table
 
   ! The value of the scalar NAME (exact, upper case); FOUND is .FALSE. for a name not in the table.
   SUBROUTINE scalar_value(name, v, found)
     USE trcomm, ONLY: AJOHT, AJNBT, AJBST, PNFT, QF, PINT, POHT, PNBT, PRFST, PEXST, &
-         PRLT, POUT, RIP, VLOOP, WPDOT, H98Y2, TAUE98
+         PRLT, POUT, RIP, VLOOP, WPDOT, H98Y2, TAUE98, AJTTOR
     CHARACTER(LEN=*), INTENT(IN)  :: name
     REAL(rkind),      INTENT(OUT) :: v
     LOGICAL,          INTENT(OUT) :: found
@@ -1330,6 +1341,7 @@ CONTAINS
     CASE ('WPDOT');  v = WPDOT
     CASE ('H98Y2');  v = H98Y2
     CASE ('TAUE98'); v = TAUE98
+    CASE ('AJTTOR'); v = AJTTOR
     CASE DEFAULT
        v = 0.0_rkind
        found = .FALSE.
@@ -1463,12 +1475,12 @@ CONTAINS
          'WPDOT', 'TAUE1', 'TAUE2', 'BETAP0', 'BETA0', 'BETAA', 'ZEFF0', 'QF', &
          'RIP', 'PEXE', 'PEXI', 'PECE', 'PECI', 'PLHE', 'PLHI', 'PICE', &
          'PICI', 'TAUE98', 'H98Y2', 'NLAV', 'PRLT', &
-         'BETAN', 'PRFST' ]
+         'BETAN', 'PRFST', 'AJTTOR' ]
     cols = [ INTEGER :: &
          0, 1, 5, 9, 10, 13, 14, 33, 34, 35, 36, 37, 38, 39, 40, 41, &
          42, 43, 46, 57, 74, 75, 76, 77, 78, 79, 80, 82, 84, 85, 86, 87, &
          88, 89, 90, 91, 92, 93, 94, 95, 96, 102, 103, 104, 110, &
-         -1, -2 ]
+         -1, -2, 101 ]
   END SUBROUTINE history_table
 
   ! Rows recorded since the last tr_prep: 0 when TR is not prepared.

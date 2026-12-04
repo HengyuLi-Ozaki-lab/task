@@ -150,21 +150,24 @@ time=12 s; <detail>]`.
 
 ## Outputs by name: scalars and the time history
 
-`Trlib.scalar_names()` lists the 31 global results TR computes (`T`, `WPT`, `AJT`, `Q0`, `BETA0`, `BETAP0`, `BETAA`,
+`Trlib.scalar_names()` lists the 32 global results TR computes (`T`, `WPT`, `AJT`, `Q0`, `BETA0`, `BETAP0`, `BETAA`,
 `BETAN`, `TAUE1`, `TAUE2`, `ZEFF0`, `ALI`, `RQ1`, `AJRFT`, `PNFT`, `QF`, `PINT`, `POHT`, `PNBT`, `PRFST`, `PEXST`, `PRLT`,
-`POUT`, `AJOHT`, `AJNBT`, `AJBST`, `RIP`, `VLOOP`, `WPDOT`, `H98Y2`, `TAUE98`); `Trlib.get_scalar(name)` returns one as
+`POUT`, `AJOHT`, `AJNBT`, `AJBST`, `RIP`, `VLOOP`, `WPDOT`, `H98Y2`, `TAUE98`, `AJTTOR`); `Trlib.get_scalar(name)` returns one as
 `TRGLOB` last computed it, in the units of `tr/trrslt_globals.f90` (powers in MW, currents in MA, energy in MJ; `PINT`
 includes `PNFT`, the power of the charged fusion products: the alpha power for D-T, `MDLNF` 1 to 4, with `P_fus = 5 PNFT`;
 alpha and proton together for D-He3, `MDLNF` 5 and 6, where `QF`, TRGLOB's D-T gain `5 PNFT / input`, is five times the
 gain; `RIP` is the equilibrium's boundary current under `MODELG` 3, 5 and 8, the experimental data's under `MDLUF` 1 and 3,
-the current set otherwise). They are current
+the current set otherwise; `AJTTOR` is the plasma current, the integral of the toroidal current density, while `AJT` and
+its parts `AJOHT`, `AJNBT`, `AJRFT`, `AJBST` integrate the parallel current density `<j.B>/B0`: the two agree under
+`MODELG` 2, and with an equilibrium `AJT` is above the plasma current, by 2 to 12 % on ITER-size cases, task-web-client
+#269). They are current
 after a `run` or `continue_run` of one step or more; between `Trlib()` and the first `run` they are the previous lifecycle's, and `run(0)`
 evaluates no step: what the preparation sets (`T` 0; `RIP`, which is `RIPS` or, under `MODELG` 3, 5 and 8, the equilibrium's boundary current; `Q0` under `MODELG` 2, 3, 5, 7, 8 and 9) is new, what only
 a step computes (the powers, `WPT`) is still the run before's. An unknown or inexact name raises `TrlibParamError`. `get_state().scalars` holds all
-31; `to_dict()` keeps the 14 of the C struct. `tr_mcp`'s `describe_state_schema` gives each name its unit and meaning.
+32; `to_dict()` keeps the 14 of the C struct. `tr_mcp`'s `describe_state_schema` gives each name its unit and meaning.
 
 TR records a time history every `NGTSTP` steps (default 2): `Trlib.history(names=None)` returns `{name: numpy.ndarray}`
-for 47 columns (`Trlib.history_names()`; `T` is the time), `history_length()` the rows and `history_full()` whether the
+for 48 columns (`Trlib.history_names()`; `T` is the time), `history_length()` the rows and `history_full()` whether the
 buffer is used up. The values are **single precision** (about 7 digits). The last row agrees with `get_scalar` to rel 1e-6
 only when the last step of the call was recorded, that is a multiple of `NGTSTP` reached before the buffer was full: with the defaults `run(1)` leaves
 `history("T")["T"][-1]` at 0 while `get_scalar("T")` is `DT` (no row was recorded), and recording stops at capacity
@@ -447,7 +450,8 @@ format so `compare_metrics.py` can diff wrapper vs `tr2` output).
 
 Scalars (canonical order): `T`, `WPT`, `AJT`, `Q0`, `BETA0`,
 `BETAP0`, `BETAA`, `BETAN`, `TAUE1`, `TAUE2`, `ZEFF0`, `ALI`, `RQ1`,
-`AJRFT` (total RF + external driven current [MA]).
+`AJRFT` (total RF + external driven current [MA]). `AJT` is the integral of the parallel current density, not the
+plasma current under an equilibrium: that is `AJTTOR`, read by name (`get_state().scalars`, `get_scalar`).
 
 ## Exceptions
 

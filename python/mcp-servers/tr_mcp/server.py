@@ -213,7 +213,7 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
 SCALAR_SCHEMA: Dict[str, Dict[str, str]] = {
     "T":      {"unit": "s",   "description": "time"},
     "WPT":    {"unit": "MJ",  "description": "stored energy of the bulk species and the fast ions"},
-    "AJT":    {"unit": "MA",  "description": "total plasma current"},
+    "AJT":    {"unit": "MA",  "description": "integral of the parallel current density AJ (<j.B>/B0) over the cross-section, of which AJOHT, AJNBT, AJRFT and AJBST are the parts. Not the plasma current with an equilibrium: AJTTOR is. The two agree in the analytic geometry (MODELG 2); under MODELG 9 AJT was 2 to 2.6 % above AJTTOR on ITER-size cases and under MODELG 3 with q0 0.44 12 % (task-web-client #269)"},
     "Q0":     {"unit": "",    "description": "safety factor on axis"},
     "BETA0":  {"unit": "",    "description": "central toroidal beta (fraction)"},
     "BETAP0": {"unit": "",    "description": "central poloidal beta"},
@@ -224,7 +224,7 @@ SCALAR_SCHEMA: Dict[str, Dict[str, str]] = {
     "ZEFF0":  {"unit": "",    "description": "effective charge number on axis"},
     "ALI":    {"unit": "",    "description": "internal inductance"},
     "RQ1":    {"unit": "m",   "description": "distance of the q = 1 surface from the axis (0 when q0 >= 1). When q already exceeds 1 in the first cell, TRGLOB's first-cell branch (tr/trrslt_globals.f90:374) multiplies by DR, which is a normalised radius, not by RA: the value is then a fraction of the minor radius, not metres (for the TASK developers)"},
-    "AJRFT":  {"unit": "MA",  "description": "RF and external driven current"},
+    "AJRFT":  {"unit": "MA",  "description": "RF and external driven current; a part of AJT: the integral of its parallel current density, so the four parts add up to AJT, not to AJTTOR"},
     "PNFT":   {"unit": "MW",  "description": "power of the charged fusion products (TR's PNF): the alpha power for D-T (MDLNF 1 to 4; P_fus = 5 PNFT), alpha and proton together for D-He3 (MDLNF 5, 6; tr/trpnf.f90:214)"},
     "QF":     {"unit": "",    "description": "5 PNFT / (POHT + PNBT + PRFST + PEXST), TRGLOB's D-T fusion gain whatever the reaction (tr/trrslt_globals.f90:366): for D-He3 (MDLNF 5, 6) the fusion gain is QF / 5"},
     "PINT":   {"unit": "MW",  "description": "total input power: POHT + PNBT + PRFST + PNFT + PEXST (the charged fusion products PNFT included)"},
@@ -234,14 +234,15 @@ SCALAR_SCHEMA: Dict[str, Dict[str, str]] = {
     "PEXST":  {"unit": "MW",  "description": "external power from experimental data, all species"},
     "PRLT":   {"unit": "MW",  "description": "radiation loss (line)"},
     "POUT":   {"unit": "MW",  "description": "total output power: conduction, charge exchange, ionisation, radiation"},
-    "AJOHT":  {"unit": "MA",  "description": "ohmic current"},
-    "AJNBT":  {"unit": "MA",  "description": "neutral-beam driven current"},
-    "AJBST":  {"unit": "MA",  "description": "bootstrap current"},
+    "AJOHT":  {"unit": "MA",  "description": "ohmic current, AJT - AJNBT - AJRFT - AJBST; a part of AJT: the integral of its parallel current density, so the four parts add up to AJT, not to AJTTOR"},
+    "AJNBT":  {"unit": "MA",  "description": "neutral-beam driven current; a part of AJT: the integral of its parallel current density, so the four parts add up to AJT, not to AJTTOR"},
+    "AJBST":  {"unit": "MA",  "description": "bootstrap current; a part of AJT: the integral of its parallel current density, so the four parts add up to AJT, not to AJTTOR. TR's own plot of the bootstrap fraction Ibs/Ip divides it by AJTTOR (tr/trgrat.f90)"},
     "RIP":    {"unit": "MA",  "description": "plasma current at this time: under MODELG 3, 5 and 8 the equilibrium's boundary current, which tr_bpsd_get also writes into RIPS and RIPE (tr/trbpsd.f90:413-416), so not the current that was set; under MDLUF 1 and 3 interpolated from the experimental data (RIPU, tr/trexec.f90:314-319); otherwise RIPS ramping to RIPE over a call of tr_run or continue_run (tr/trloop.f90:44-45, tr/trexec.f90:310)"},
     "VLOOP":  {"unit": "V",   "description": "one-turn voltage at the edge"},
     "WPDOT":  {"unit": "MW",  "description": "rate of change of WPT between the last two global evaluations"},
     "H98Y2":  {"unit": "",    "description": "H factor: TAUE2 / TAUE98"},
     "TAUE98": {"unit": "s",   "description": "IPB98(y,2) confinement time scaling"},
+    "AJTTOR": {"unit": "MA",  "description": "plasma current: the toroidal current density integrated over the cross-section, the current inside the edge surface by Ampere's law (TR's own plots call it IP). With the current set (MDLCD 0, MDLUF 0) it is the RIP the step was solved with: RIP takes the step's increment after the solve, so during a ramp RIP is ahead of it by DIPDT DT"},
 }
 
 
@@ -256,11 +257,11 @@ HISTORY_SCHEMA: Dict[str, Dict[str, str]] = {
     "TEAV": {"unit": "keV", "description": "electron temperature, density-weighted volume average"},
     "TIAV": {"unit": "keV", "description": "temperature of the first bulk ion species, density-weighted volume average"},
     "WPT": {"unit": "MJ", "description": "stored energy"},
-    "AJT": {"unit": "MA", "description": "total plasma current"},
-    "AJOHT": {"unit": "MA", "description": "ohmic current"},
-    "AJNBT": {"unit": "MA", "description": "neutral-beam driven current"},
-    "AJRFT": {"unit": "MA", "description": "RF and external driven current"},
-    "AJBST": {"unit": "MA", "description": "bootstrap current"},
+    "AJT": {"unit": "MA", "description": "integral of the parallel current density, of which AJOHT, AJNBT, AJRFT and AJBST are the parts; not the plasma current with an equilibrium (AJTTOR is), equal to it under MODELG 2 (task-web-client #269)"},
+    "AJOHT": {"unit": "MA", "description": "ohmic current; a part of AJT (parallel current density)"},
+    "AJNBT": {"unit": "MA", "description": "neutral-beam driven current; a part of AJT (parallel current density)"},
+    "AJRFT": {"unit": "MA", "description": "RF and external driven current; a part of AJT (parallel current density)"},
+    "AJBST": {"unit": "MA", "description": "bootstrap current; a part of AJT (parallel current density)"},
     "PINT": {"unit": "MW", "description": "total input power, the charged fusion products PNFT included"},
     "POHT": {"unit": "MW", "description": "ohmic power"},
     "PNBT": {"unit": "MW", "description": "neutral-beam power"},
@@ -295,6 +296,7 @@ HISTORY_SCHEMA: Dict[str, Dict[str, str]] = {
     "PRLT": {"unit": "MW", "description": "radiation loss (line)"},
     "BETAN": {"unit": "% m T / MA", "description": "normalised toroidal beta, 100 BETAA / (RIP / (RA BB)); computed from the row's columns"},
     "PRFST": {"unit": "MW", "description": "RF power into the four species, sum of the four PRFT columns; computed from the row's columns"},
+    "AJTTOR": {"unit": "MA", "description": "plasma current: the toroidal current density integrated over the cross-section (TR's own plots call it IP); with the current set (MDLCD 0, MDLUF 0) the RIP the row's step was solved with"},
 }
 
 
@@ -308,7 +310,7 @@ STATE_SCHEMA: Dict[str, Any] = {
         "scalars": {
             "type": "object",
             "description": (
-                "the library's named global results (31), each as of the last step TR computed them on; "
+                "the library's named global results (32), each as of the last step TR computed them on; "
                 "units are in each entry. A run of 0 steps evaluates no step: what the preparation sets (T 0, "
                 "RIP = RIPS or, under MODELG 3, 5 and 8, the equilibrium's boundary current; Q0 under MODELG 2, 3, 5, 7, 8 and 9) is new, what only a step computes (the powers, WPT) is "
                 "still the run before's: until a run or continue_run of one step or more since the handle was opened or a parameter "
@@ -971,7 +973,7 @@ def build_server() -> Any:
         """Return the current simulation state.
 
         Returns a dict with ``NT``, ``NRMAX``, ``NSMAX``, ``scalars``
-        (the 31 named global results, units in `describe_state_schema`),
+        (the 32 named global results, units in `describe_state_schema`),
         and ``profile`` (radial profile array).
         Schema also available via `describe_state_schema`.
         """

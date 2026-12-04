@@ -32,11 +32,12 @@ pytestmark = [
                        reason=f"libtrapi.so not found at {_ffi._default_lib_path()}"),   # TRLIB_PATH, tr/, lib/
 ]
 
-# The table of the plan's Task 5 (31 names), in the order the library lists them.
+# The table of the plan's Task 5 (31 names) and AJTTOR (task-web-client #269), in the order the library lists them.
 EXPECTED = (
     "T", "WPT", "AJT", "Q0", "BETA0", "BETAP0", "BETAA", "BETAN", "TAUE1", "TAUE2", "ZEFF0", "ALI", "RQ1", "AJRFT",
     "PNFT", "QF", "PINT", "POHT", "PNBT", "PRFST", "PEXST", "PRLT", "POUT",
     "AJOHT", "AJNBT", "AJBST", "RIP", "VLOOP", "WPDOT", "H98Y2", "TAUE98",
+    "AJTTOR",
 )
 
 
@@ -44,7 +45,7 @@ def test_every_enumerated_scalar_is_finite_after_steps():
     with Trlib() as t:
         t.run(20)                       # defaults; group N gives the globals of the last step
         names = t.scalar_names()
-        assert len(names) == 31 and len(set(names)) == 31
+        assert len(names) == 32 and len(set(names)) == 32
         for n in names:
             assert math.isfinite(t.get_scalar(n)), n
 
@@ -109,6 +110,45 @@ def test_rip_is_the_plasma_current_in_ma():
         assert t.get_scalar("RIP") == pytest.approx(4.0, rel=1e-12)
 
 
+def test_ajttor_is_the_plasma_current_and_ajt_is_not_under_an_equilibrium():
+    # task-web-client #269. ITER01 (MODELG 3, eqdata.ITER01): AJTTOR integrates the toroidal current density, which by
+    # Ampere's law is the equilibrium's boundary current RIP (tr_bpsd_get); AJT integrates the parallel current
+    # density <j.B>/B0 and is 10 % above it (17.00 against 15.45 MA, measured). The parts add up to AJT.
+    with Trlib() as t:                  # before the chdir: a relative TRLIB_PATH is resolved from the start cwd
+        prev = os.getcwd()
+        os.chdir(FIXTURES_DIR)
+        try:
+            from trlib.tests.fixtures import tr_iter01_params as ITER01
+            ITER01.apply(t)
+            t.run(10)
+            g = t.get_scalar
+            assert g("AJTTOR") == pytest.approx(g("RIP"), rel=1e-12)
+            assert g("AJT") > 1.05 * g("AJTTOR")
+            parts = g("AJOHT") + g("AJNBT") + g("AJRFT") + g("AJBST")
+            assert parts == pytest.approx(g("AJT"), rel=1e-12)
+        finally:
+            os.chdir(prev)
+
+
+def test_ajt_and_ajttor_agree_in_the_analytic_geometry():
+    # MODELG 2, the default: TTRHO is RR BB on every surface, so the parallel and the toroidal current density are one.
+    with Trlib() as t:
+        t.run(20)
+        assert t.get_scalar("AJTTOR") == pytest.approx(t.get_scalar("AJT"), rel=1e-12)
+        assert t.get_scalar("AJTTOR") == pytest.approx(t.get_scalar("RIP"), rel=1e-12)
+
+
+def test_during_a_ramp_rip_is_ahead_of_ajttor_by_one_increment():
+    # tr_exec solves a step with RIP and adds DIPDT DT after the solve (tr/trexec.f90), so AJTTOR is the current of the
+    # step just solved and RIP the next step's: RIPS 3 to RIPE 4 over 10 steps is 0.1 MA a step.
+    with Trlib() as t:
+        t.set_param("RIPS", 3.0)
+        t.set_param("RIPE", 4.0)
+        t.run(10)
+        assert t.get_scalar("RIP") == pytest.approx(4.0, rel=1e-12)
+        assert t.get_scalar("AJTTOR") == pytest.approx(3.9, rel=1e-12)
+
+
 def test_unknown_scalar_is_refused():
     with Trlib() as t, pytest.raises(TrlibParamError):
         t.get_scalar("NOSUCH")
@@ -128,7 +168,7 @@ def test_state_carries_the_scalars_and_to_dict_is_unchanged():
         assert set(s.scalars) == set(t.scalar_names())
         for n in t.scalar_names():                             # each by its own name, not one value for all
             assert s.scalars[n] == t.get_scalar(n), n
-        assert len({s.scalars[n] for n in s.scalars}) > 20     # 31 different quantities
+        assert len({s.scalars[n] for n in s.scalars}) > 20     # 32 quantities, most of them different
         d = s.to_dict()
         assert "PNFT" not in d["scalars"]                      # baselines compare to_dict at 1e-10
         assert tuple(d["scalars"]) == SCALAR_FIELDS            # the same 14, in the same order
@@ -144,12 +184,13 @@ def test_get_scalar_before_tr_init_is_not_init():
 
 def test_scalar_count_name_and_a_short_buffer_in_c():
     lib = _ffi.load_library()
-    assert lib.tr_scalar_count() == 31
+    assert lib.tr_scalar_count() == 32
     buf = ctypes.create_string_buffer(32)
     assert lib.tr_scalar_name(1, buf, 32) == 0 and buf.value == b"T"
     assert lib.tr_scalar_name(31, buf, 32) == 0 and buf.value == b"TAUE98"
+    assert lib.tr_scalar_name(32, buf, 32) == 0 and buf.value == b"AJTTOR"
     assert lib.tr_scalar_name(0, buf, 32) == _ffi.TR_ERR_INVALID
-    assert lib.tr_scalar_name(32, buf, 32) == _ffi.TR_ERR_INVALID
+    assert lib.tr_scalar_name(33, buf, 32) == _ffi.TR_ERR_INVALID
     small = ctypes.create_string_buffer(6)               # "TAUE98" needs 7 with its NUL
     assert lib.tr_scalar_name(31, small, 6) == _ffi.TR_ERR_INVALID
     exact = ctypes.create_string_buffer(7)

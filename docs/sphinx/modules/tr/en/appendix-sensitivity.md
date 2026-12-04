@@ -58,7 +58,7 @@ model-independent.
 
 | Input | Mainly affected output | Direction | Physical basis |
 |---|---|---|---|
-| `RIPS` ↑ | `AJT` (total current) | = | direct |
+| `RIPS` ↑ | `AJTTOR` (plasma current; `AJT` too under `MODELG` 2) | = | direct |
 | `RIPS` ↑ | `Q0`, `QP` (all $q$) | ↓ | $q \propto B / I_p$ |
 | `RIPS` ↑ | `RQ1` (radius of $q=1$ surface) | ↑ | the whole $q$ profile drops, pushing $q=1$ outward |
 | `RIPS` ↑ | `BETAN` (normalised $\beta$) | ↓ | $\beta_N = \beta_A / (I_p/(aB))$ — denominator grows |

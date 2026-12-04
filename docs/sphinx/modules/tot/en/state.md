@@ -41,7 +41,7 @@ representative quantities for the whole plasma.
 |---|---|---|
 | `T`       | s  | Simulation time |
 | `WPT`     | MJ | Total stored plasma energy |
-| `AJT`     | MA | Total plasma current |
+| `AJT`     | MA | Integral of TR's parallel current density; the plasma current only under `MODELG` 2 (task-web-client #269): the plasma current is `Tot.get_scalar("tr:AJTTOR")` |
 | `Q0`      | — | Safety factor on the magnetic axis |
 | `BETA0`   | — | Toroidal $\beta$ on axis |
 | `BETAP0`  | — | Poloidal $\beta$ on axis |

@@ -171,7 +171,7 @@ tr-mcp print-config --client cursor --scope project
 | `finalize` | リソース解放 (`tr_finalize`) | なし |
 | `describe_parameters` | パラメータ一覧・型・説明 (LLM 向けのインスペクション) | なし |
 | `continue_run` | 準備済みの計算を再準備せずに `nsteps` ステップ続ける (`tr_continue`) | `nsteps` |
-| `describe_state_schema` | `get_state` 戻り値の JSON schema (31 個の `scalars` に単位つき) | なし |
+| `describe_state_schema` | `get_state` 戻り値の JSON schema (32 個の `scalars` に単位つき) | なし |
 | `get_history` | 時間履歴 (`NGTSTP` ステップごとに 1 行, 単精度, 最大 10001 行) | `names` (省略で全列) |
 | `describe_history_schema` | `get_history` の列と単位 | なし |
 | `run_and_get_state` | `init + set + run + get_state` を一括実行 | `params`, `ntmax` |
@@ -194,7 +194,7 @@ tr-mcp print-config --client cursor --scope project
 
 ### 出力の名前引きと時間履歴 (`get_state`, `get_history`)
 
-`get_state` の `scalars` は TR が計算する 31 個の全体量 (`WPT`, `PNFT`, `PINT`, `QF`, `RIP` など) を返し, `describe_state_schema` が
+`get_state` の `scalars` は TR が計算する 32 個の全体量 (`WPT`, `PNFT`, `PINT`, `QF`, `RIP`, `AJTTOR` など) を返し, `describe_state_schema` が
 各量の単位と意味を示します (電力 MW, 電流 MA, エネルギー MJ). `get_history(names)` は時間履歴を, `NGTSTP` ステップごとに 1 行
 (既定 2, 最初の行は t = 0) `{rows, full, columns}` として返します. 値は**単精度**で, 履歴は **`NTM` = 10001 行**で止まります
 (TR は黙って記録をやめ, `full` が真になります): 長い計算では steps / `NGTSTP` が 10001 未満になるよう `NGTSTP` を設定してください.
@@ -209,11 +209,11 @@ LLM クライアントに登録したら, 自然言語で対話できます.
 
 ### 例 1: 最短
 
-> TR を初期化して, 1 ステップ走らせて, 現在の時刻 T と plasma current AJT
+> TR を初期化して, 1 ステップ走らせて, 現在の時刻 T と plasma current AJTTOR
 > を教えて.
 
 LLM は内部で `init → run(1) → get_state` の順にツールを呼び, `scalars.T`
-と `scalars.AJT` を返します.
+と `scalars.AJTTOR` を返します (`AJT` は平行電流密度の積分で, 平衡を使う計算ではプラズマ電流と一致しません).
 
 ### 例 2: パラメータを変えて実行
 

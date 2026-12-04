@@ -363,7 +363,7 @@ class Trlib:
             ) from exc
 
     def scalar_names(self) -> List[str]:
-        """The names :meth:`get_scalar` accepts, in the library's order (31)."""
+        """The names :meth:`get_scalar` accepts, in the library's order (32)."""
         if self._closed:
             raise TrlibError("scalar_names on closed Trlib")
         count = int(self._scalar_fn("tr_scalar_count")())

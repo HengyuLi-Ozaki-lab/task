@@ -10,6 +10,17 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- **TR: the plasma current `AJTTOR` by name** (task-web-client #269): the 32nd named scalar (`tr_get_scalar`,
+  `Trlib.get_scalar`, `TrState.scalars` after `get_state`, `tot_get_scalar("tr:AJTTOR")`, `tr_mcp`'s `get_state`) and
+  the 48th history column (`GVT` column 101, which `TRATOT` already wrote and TR's own plots call IP). `AJTTOR`
+  integrates the toroidal current density over the cross-section: it is the current inside the edge surface by
+  Ampère's law, with the current set (`MDLCD` 0, `MDLUF` 0) the `RIP` the step was solved with (during a ramp `RIP` already holds the next step's current, `DIPDT
+  DT` more). `AJT` and its parts `AJOHT`, `AJNBT`, `AJRFT` and `AJBST` integrate the parallel current density
+  `<j.B>/B0` and are unchanged: they agree with `AJTTOR` under `MODELG` 2 and not with an equilibrium (end of a run:
+  `MODELG` 9, ITER-size, `AJT` 9.183 MA and 15.391 MA for 9 and 15 MA, +2.0 and +2.6 %; `MODELG` 3, q(0) 0.44, 17.329
+  MA for 15.532 MA, +11.6 %; `AJTTOR` equals `RIP` within 4e-16 in each). `tr_mcp`'s schemas, the READMEs and the
+  sphinx pages (en, ja) describe `AJT` as the parallel-current integral it is. The C struct `tr_state_t` is unchanged.
+
 - **EQU library interface** (`equ/libequapi.so`, `python/equlib`, `python/mcp-servers/equ_mcp`): the free-boundary
   equilibrium code `equ/` without the menu, graphics or standard input. `equ_read_parm` (an `&EQU` namelist file),
   `equ_set_param[_str]` (a registry of the namelist), `equ_validate` (the checks before a run), `equ_run` (mode 1 the
