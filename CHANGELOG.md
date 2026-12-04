@@ -15,13 +15,14 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   the 48th history column (`GVT` column 101, which `TRATOT` already wrote and TR's own plots call IP). `AJTTOR`
   integrates the toroidal current density over the cross-section: it is the current inside the edge surface by
   Ampère's law and, with the current set and the poloidal-field equation solved (`MDLCD` 0, `MDLUF` 0, `MDLEQB` 1),
-  the `RIP` the step was solved with (during a ramp `RIP` already holds the next step's current, `DIPDT DT` more).
-  `AJT` and its parts `AJOHT`, `AJNBT`, `AJRFT` and `AJBST` integrate the parallel current density `<j.B>/B0` and are
-  unchanged. `AJT` equals `AJTTOR` under `MODELG` 2 with `MDLUF` 0; otherwise the two differ, with a sign that follows
-  the profile of `TTRHO` (end of a run: `MODELG` 9, ITER-size, `AJT` 9.183 MA and 15.391 MA for 9 and 15 MA, +2.0 and
-  +2.6 %; `MODELG` 3, q(0) 0.44, 17.329 MA for 15.532 MA, +11.6 %; `AJTTOR` equals `RIP` within 4e-16 in each).
-  `tr_mcp`'s schemas, the READMEs and the sphinx pages (en, ja) describe `AJT` as the parallel-current integral it is,
-  and no longer as the total current. The C struct `tr_state_t` is unchanged.
+  the `RIP` the step was solved with, unless a sawtooth crash mixed out to the edge (during a ramp `RIP` already holds
+  the next step's current, `DIPDT DT` more). `AJT` and its parts `AJOHT`, `AJNBT`, `AJRFT` and `AJBST` integrate the
+  parallel current density `<j.B>/B0` and are unchanged. `AJT` equals `AJTTOR` when `TTRHO` is `RR BB` on every
+  surface (`MODELG` 2 with `MDLUF` 0, among others); otherwise the two differ, in size and sign as the profiles give
+  (end of a run: `MODELG` 9, ITER-size, `AJT` 9.183 MA and 15.391 MA for 9 and 15 MA, +2.0 and +2.6 %; `MODELG` 3,
+  q(0) 0.44, 17.329 MA for 15.532 MA, +11.6 %; `AJTTOR` equals `RIP` within 4e-16 in each). `tr_mcp`'s schemas, the
+  READMEs and the sphinx pages (en, ja) describe `AJT` as the parallel-current integral it is, and no longer as the
+  total current. The C struct `tr_state_t` is unchanged.
 
 - **EQU library interface** (`equ/libequapi.so`, `python/equlib`, `python/mcp-servers/equ_mcp`): the free-boundary
   equilibrium code `equ/` without the menu, graphics or standard input. `equ_read_parm` (an `&EQU` namelist file),

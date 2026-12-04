@@ -213,7 +213,7 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
 SCALAR_SCHEMA: Dict[str, Dict[str, str]] = {
     "T":      {"unit": "s",   "description": "time"},
     "WPT":    {"unit": "MJ",  "description": "stored energy of the bulk species and the fast ions"},
-    "AJT":    {"unit": "MA",  "description": "integral of the parallel current density AJ (<j.B>/B0) over the cross-section, of which AJOHT, AJNBT, AJRFT and AJBST are the parts. Not the plasma current with an equilibrium: AJTTOR is. The two agree in the analytic geometry (MODELG 2 with MDLUF 0); otherwise they differ, with a sign that follows the profile of TTRHO: under MODELG 9 AJT was 2 to 2.6 % above AJTTOR on ITER-size cases and under MODELG 3 with q0 0.44 12 % (task-web-client #269)"},
+    "AJT":    {"unit": "MA",  "description": "integral of the parallel current density AJ (<j.B>/B0) over the cross-section, of which AJOHT, AJNBT, AJRFT and AJBST are the parts. Not the plasma current with an equilibrium: AJTTOR is. The two agree when TTRHO is RR BB on every surface (MODELG 2 with MDLUF 0, among others); otherwise they differ, in size and sign as the profiles give: under MODELG 9 AJT was 2 to 2.6 % above AJTTOR on ITER-size cases and under MODELG 3 with q0 0.44 12 % (task-web-client #269)"},
     "Q0":     {"unit": "",    "description": "safety factor on axis"},
     "BETA0":  {"unit": "",    "description": "central toroidal beta (fraction)"},
     "BETAP0": {"unit": "",    "description": "central poloidal beta"},
@@ -242,7 +242,7 @@ SCALAR_SCHEMA: Dict[str, Dict[str, str]] = {
     "WPDOT":  {"unit": "MW",  "description": "rate of change of WPT between the last two global evaluations"},
     "H98Y2":  {"unit": "",    "description": "H factor: TAUE2 / TAUE98"},
     "TAUE98": {"unit": "s",   "description": "IPB98(y,2) confinement time scaling"},
-    "AJTTOR": {"unit": "MA",  "description": "plasma current: the toroidal current density integrated over the cross-section, the current inside the edge surface by Ampere's law (TR's own plots call it IP). With the current set and the poloidal-field equation solved (MDLCD 0, MDLUF 0, MDLEQB 1) it is the RIP the step was solved with: RIP takes the step's increment after the solve, so during a ramp RIP is ahead of it by DIPDT DT"},
+    "AJTTOR": {"unit": "MA",  "description": "plasma current: the toroidal current density integrated over the cross-section, the current inside the edge surface by Ampere's law (TR's own plots call it IP), as TRAJOH last computed the density (it does not with MDLEQB 0, MDLJQ other than 1 and MDLUF 1 or 2). With the current set and the poloidal-field equation solved (MDLCD 0, MDLUF 0, MDLEQB 1) it is the RIP the step was solved with, unless a sawtooth crash mixed out to the edge: RIP takes the step's increment after the solve, so during a ramp RIP is ahead of it by DIPDT DT"},
 }
 
 
@@ -257,7 +257,7 @@ HISTORY_SCHEMA: Dict[str, Dict[str, str]] = {
     "TEAV": {"unit": "keV", "description": "electron temperature, density-weighted volume average"},
     "TIAV": {"unit": "keV", "description": "temperature of the first bulk ion species, density-weighted volume average"},
     "WPT": {"unit": "MJ", "description": "stored energy"},
-    "AJT": {"unit": "MA", "description": "integral of the parallel current density, of which AJOHT, AJNBT, AJRFT and AJBST are the parts; not the plasma current with an equilibrium (AJTTOR is), equal to it under MODELG 2 with MDLUF 0 (task-web-client #269)"},
+    "AJT": {"unit": "MA", "description": "integral of the parallel current density, of which AJOHT, AJNBT, AJRFT and AJBST are the parts; not the plasma current with an equilibrium (AJTTOR is), equal to it when TTRHO is RR BB, e.g. MODELG 2 with MDLUF 0 (task-web-client #269)"},
     "AJOHT": {"unit": "MA", "description": "ohmic current; a part of AJT (parallel current density)"},
     "AJNBT": {"unit": "MA", "description": "neutral-beam driven current; a part of AJT (parallel current density)"},
     "AJRFT": {"unit": "MA", "description": "RF and external driven current; a part of AJT (parallel current density)"},
@@ -296,7 +296,7 @@ HISTORY_SCHEMA: Dict[str, Dict[str, str]] = {
     "PRLT": {"unit": "MW", "description": "radiation loss (line)"},
     "BETAN": {"unit": "% m T / MA", "description": "normalised toroidal beta, 100 BETAA / (RIP / (RA BB)); computed from the row's columns"},
     "PRFST": {"unit": "MW", "description": "RF power into the four species, sum of the four PRFT columns; computed from the row's columns"},
-    "AJTTOR": {"unit": "MA", "description": "plasma current: the toroidal current density integrated over the cross-section (TR's own plots call it IP); with the current set (MDLCD 0, MDLUF 0, MDLEQB 1) the RIP the row's step was solved with"},
+    "AJTTOR": {"unit": "MA", "description": "plasma current: the toroidal current density integrated over the cross-section (TR's own plots call it IP); with the current set (MDLCD 0, MDLUF 0, MDLEQB 1) the RIP the row's step was solved with, unless a sawtooth crash mixed out to the edge"},
 }
 
 

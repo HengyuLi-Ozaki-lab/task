@@ -27,7 +27,7 @@ Things determined for certain without running the simulation.
 | `DT` × `NTMAX` | `T` (time) | `T = DT × NTMAX` | final time when `run` finishes |
 | `NSMAX` | `state.nsmax` | `nsmax = NSMAX` | second-axis size of the output arrays |
 | `RIPS = RIPE` | plasma current | `Ip = RIPS` for all time (steady) | with different values, linear ramp |
-| `RIPS ≠ RIPE` | plasma current | `RIPS` at t=0, `RIPE` at end, linear interpolation | — |
+| `RIPS ≠ RIPE` | plasma current | `RIPS` at t=0, then linear; the run's last step is solved with one increment less than `RIPE` (`AJTTOR`; `RIP` already holds `RIPE`) | a step is solved with `RIP`, which takes its increment after the solve |
 | `MODELG = 3` | required input | `KNAMEQ` file must exist | otherwise `validate()` in {doc}`parameter-setting` reports `FILE_MISSING` |
 | `MDLNB = 0` | NBI inputs | `PNBR0`, `PNBRW`, `PNBENG`, `PNBRTG` all ignored | — |
 | `MDLEC = 0` | ECRF inputs | `PECCD`, `PECR0`, `PECRW`, `PECNPR` ignored | — |
@@ -58,7 +58,7 @@ model-independent.
 
 | Input | Mainly affected output | Direction | Physical basis |
 |---|---|---|---|
-| `RIPS` ↑ | `AJTTOR` (plasma current; `AJT` too under `MODELG` 2 with `MDLUF` 0) | = | direct |
+| `RIPS` ↑ | `AJTTOR` (plasma current; `AJT` too under `MODELG` 2 with `MDLUF` 0) | = | direct under `MODELG` 2 and 9; a file equilibrium (`MODELG` 3, 5, 8) replaces `RIPS` and `RIPE` with its own current |
 | `RIPS` ↑ | `Q0`, `QP` (all $q$) | ↓ | $q \propto B / I_p$ |
 | `RIPS` ↑ | `RQ1` (radius of $q=1$ surface) | ↑ | the whole $q$ profile drops, pushing $q=1$ outward |
 | `RIPS` ↑ | `BETAN` (normalised $\beta$) | ↓ | $\beta_N = \beta_A / (I_p/(aB))$ — denominator grows |
@@ -85,11 +85,11 @@ model-independent.
 | Input | Mainly affected output | Direction | Physical basis |
 |---|---|---|---|
 | `MDLNB ≥ 1` (NBI ON) | `WPT` | ⊕↑ | external heating power added |
-| `MDLNB ≥ 1` | `AJNBT` | ⊕↑ | NB-driven current; with the current set (`MDLCD` 0) it takes the place of Ohmic current (`AJOHT`) inside the same total |
+| `MDLNB ≥ 1`, `PNBCD` > 0 | `AJNBT` | ⊕↑ | NB-driven current; with the current set (`MDLCD` 0) it takes the place of Ohmic current (`AJOHT`) inside the same total |
 | `MDLNB ≥ 1` | `TAUE1` | ~↓ | power degradation: $\tau_E \propto P^{-0.5{\sim}-0.7}$ |
 | `PNBENG` ↑ | NB driven current | ↑ | higher beam energy → better CD efficiency |
 | `MDLEC ≥ 1` (ECRF ON) | `WPT`, $T_e$ profile | ⊕↑ | local electron heating |
-| `MDLLH ≥ 1` (LH ON) | `AJRFT` | ⊕↑ | LH current drive; with the current set it takes the place of Ohmic current |
+| `MDLLH ≥ 1` (LH ON), `PLHTOT` > 0, `PLHCD` > 0 | `AJRFT` | ⊕↑ | LH current drive (`PLHCD` times the deposited power, `tr/trprf.f90`); with the current set it takes the place of Ohmic current |
 | `MDLLH ≥ 1`, `PLHTOT` ↑ | `WPT` | ⊕↑ | proportional to input power |
 | `MDLIC ≥ 1` (ICRF ON) | $T_i$ profile | ⊕↑ | local ion heating |
 | `PNBR0`, `PECR0` toward axis | profile peaking | ↑ | temperature gradient steepens at the heating location |

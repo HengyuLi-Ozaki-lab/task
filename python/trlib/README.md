@@ -158,9 +158,9 @@ includes `PNFT`, the power of the charged fusion products: the alpha power for D
 alpha and proton together for D-He3, `MDLNF` 5 and 6, where `QF`, TRGLOB's D-T gain `5 PNFT / input`, is five times the
 gain; `RIP` is the equilibrium's boundary current under `MODELG` 3, 5 and 8, the experimental data's under `MDLUF` 1 and 3,
 the current set otherwise; `AJTTOR` is the plasma current, the integral of the toroidal current density, while `AJT` and
-its parts `AJOHT`, `AJNBT`, `AJRFT`, `AJBST` integrate the parallel current density `<j.B>/B0`: the two agree under
-`MODELG` 2 with `MDLUF` 0, and otherwise differ with a sign that follows the profile of `TTRHO`; on the ITER-size cases
-of task-web-client #269 `AJT` was 2 to 12 % above the plasma current). They are current
+its parts `AJOHT`, `AJNBT`, `AJRFT`, `AJBST` integrate the parallel current density `<j.B>/B0`: the two agree when
+`TTRHO` is `RR BB` on every surface (`MODELG` 2 with `MDLUF` 0, among others), and otherwise differ in size and sign as
+the profiles give; on the ITER-size cases of task-web-client #269 `AJT` was 2 to 12 % above the plasma current). They are current
 after a `run` or `continue_run` of one step or more; between `Trlib()` and the first `run` they are the previous lifecycle's, and `run(0)`
 evaluates no step: what the preparation sets (`T` 0; `RIP`, which is `RIPS` or, under `MODELG` 3, 5 and 8, the equilibrium's boundary current; `Q0` under `MODELG` 2, 3, 5, 7, 8 and 9) is new, what only
 a step computes (the powers, `WPT`) is still the run before's. An unknown or inexact name raises `TrlibParamError`. `get_state().scalars` holds all

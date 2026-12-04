@@ -1277,11 +1277,14 @@ CONTAINS
   ! density <j.B>/B0 (AJ, TRAJOH in trcalc.f90) over DVRHO/(2 pi RR) dRHO, so the
   ! parts add up to AJT. AJTTOR integrates the toroidal current density AJTOR
   ! the same way: it is the plasma current, ABVRHOG(NRMAX) RDPVRHOG(NRMAX) / (2 pi RMU0) A
-  ! by Ampere's law (the sum telescopes). The two agree when TTRHO is RR BB everywhere
-  ! (MODELG 2 with MDLUF 0); otherwise AJT is not the plasma current, and the sign of the
-  ! difference follows TTRHO's profile (task-web-client #269: 2 to 12 % above on ITER-size cases).
+  ! by Ampere's law (the sum telescopes). Both integrate AJ and AJTOR as TRAJOH last computed them;
+  ! with MDLEQB 0, MDLJQ other than 1 and MDLUF 1 or 2 it does not, and they keep what they held
+  ! (zero when the preparation set none). The two agree when TTRHO is RR BB everywhere (MODELG 2
+  ! with MDLUF 0, among others); otherwise AJT is not the plasma current, and the difference, in
+  ! size and sign, follows the profiles (task-web-client #269: 2 to 12 % above on ITER-size cases).
   ! With the current set and the poloidal-field equation solved (MDLCD 0, MDLUF 0, MDLEQB 1)
-  ! AJTTOR is the RIP the step was solved with: tr_exec adds the step's increment to RIP
+  ! AJTTOR is the RIP the step was solved with, unless a sawtooth crash mixed out to the edge
+  ! (TRSAWT rewrites RDPVRHOG up to its mixing radius): tr_exec adds the step's increment to RIP
   ! after the solve, so during a ramp RIP is ahead of AJTTOR by DIPDT DT.
   ! The order here is the order tr_scalar_name enumerates. RIP is the
   ! equilibrium's boundary current under MODELG 3, 5 and 8 (tr_bpsd_get,

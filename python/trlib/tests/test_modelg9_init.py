@@ -92,6 +92,9 @@ def test_first_lifecycle_is_finite_and_near_the_commanded_current():
     state = _one_step()
     _assert_finite(state)
     assert state["nt"] == 1
+    # AJTTOR is the plasma current, which the boundary condition holds at RIPS; AJT, the integral of the parallel
+    # current density, is only near it under MODELG 9 (task-web-client #269).
+    assert state["scalars"]["AJTTOR"] == pytest.approx(RIPS_GOOD, rel=1e-12)
     assert state["scalars"]["AJT"] == pytest.approx(RIPS_GOOD, rel=0.05)
     assert all(q > 0.0 for q in state["QP"])
 
