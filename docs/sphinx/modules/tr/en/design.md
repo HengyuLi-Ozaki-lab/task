@@ -126,7 +126,7 @@ variables. Excerpt:
 ```fortran
 ! excerpt from trrslt_globals.f90
 WPT   = WBULKT + WTAILT                                      ! stored energy [MJ]
-AJT   = SUM(AJ(1:NRMAX)*DSRHO(1:NRMAX))*DR/1.D6              ! total current [MA]
+AJT   = SUM(AJ(1:NRMAX)*DSRHO(1:NRMAX))*DR/1.D6              ! parallel-current integral [MA]
 BETA0 = (4.D0*BETA(1) - BETA(2))/3.D0                        ! axis β
 BETAN = BETAA*1.D2/(RIP/(RA*BB))                             ! normalised β (Troyon)
 TAUE1 = WPT/PINT                                             ! confinement time
@@ -167,13 +167,15 @@ the row after the cut and nothing in the state. `tot_continue` calls it; TOT's `
 
 ## Outputs by name (`tr_api.f90`)
 
-The scalars of `tr_state_t` are 14 of the 31 global results `TRGLOB` computes; `tr_scalar_count`, `tr_scalar_name` and
-`tr_get_scalar(name, &value)` give all 31 by name (`PNFT`, `QF`, `PINT`, `POHT`, `PNBT`, `PRFST`, `PEXST`, `PRLT`, `POUT`,
-`AJOHT`, `AJNBT`, `AJBST`, `RIP`, `VLOOP`, `WPDOT`, `H98Y2`, `TAUE98` in addition), in the units of `trrslt_globals.f90`.
+The scalars of `tr_state_t` are 14 of the 32 global results `TRGLOB` computes; `tr_scalar_count`, `tr_scalar_name` and
+`tr_get_scalar(name, &value)` give all 32 by name (`PNFT`, `QF`, `PINT`, `POHT`, `PNBT`, `PRFST`, `PEXST`, `PRLT`, `POUT`,
+`AJOHT`, `AJNBT`, `AJBST`, `RIP`, `VLOOP`, `WPDOT`, `H98Y2`, `TAUE98`, `AJTTOR` in addition), in the units of `trrslt_globals.f90`.
+`AJTTOR` is the plasma current (the toroidal current density integrated); `AJT` and its parts integrate the parallel
+current density and are not the plasma current under an equilibrium (task-web-client #269).
 `tot_get_scalar("tr:NAME")` delegates to it.
 
 `tr_history_*` export the time history `GT(NGT)`, `GVT(NGT, 1:110)` that `TRATOT` writes every `NGTSTP` steps (`tr_eval`):
-47 columns by name, in **single precision** (`GUCLIP`), `NTM` = 10001 rows. TR stops recording silently when they are full
+48 columns by name, in **single precision** (`GUCLIP`), `NTM` = 10001 rows. TR stops recording silently when they are full
 (`tr_history_full` reports it): a long run sets `NGTSTP`. `tr_prep` sets `NGT` to 0, so a preparation starts the history
 again. In library mode `tr_eval` does not record the step a `tr_run` or `tr_continue` call starts on when the previous call ended on it,
 and `tr_exec` does not record the failed iterate of a `TRCHCK` failure (`tr2` records both); `tr_loop` takes back the

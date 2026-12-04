@@ -180,7 +180,7 @@ file.
 | `finalize` | release resources (`tr_finalize`) | none |
 | `describe_parameters` | parameter list with types and descriptions (introspection for the LLM) | none |
 | `continue_run` | advance the prepared case `nsteps` more steps without preparing again (`tr_continue`) | `nsteps` |
-| `describe_state_schema` | JSON schema of the `get_state` return value (the 31 `scalars` with units) | none |
+| `describe_state_schema` | JSON schema of the `get_state` return value (the 32 `scalars` with units) | none |
 | `get_history` | time history: a row every `NGTSTP` steps, single precision, at most 10001 rows | `names` (all columns if omitted) |
 | `describe_history_schema` | the columns of `get_history` with units | none |
 | `run_and_get_state` | bundle `init + set + run + get_state` in one call | `params`, `ntmax` |
@@ -205,7 +205,7 @@ after such a cut differ from a one-call run (the state does not). See `python/tr
 
 ### Outputs by name (`get_state`, `get_history`)
 
-`get_state` returns the 31 named global results in `scalars` (`WPT`, `PNFT`, `PINT`, `QF`, `RIP`, ...), and
+`get_state` returns the 32 named global results in `scalars` (`WPT`, `PNFT`, `PINT`, `QF`, `RIP`, `AJTTOR`, ...), and
 `describe_state_schema` gives each its unit and meaning (powers in MW, currents in MA, energy in MJ). `get_history(names)`
 returns the time history, a row every `NGTSTP` steps (default 2, the first row is t = 0), as `{rows, full, columns}`;
 `describe_history_schema` lists the columns with units. The values are **single precision**, and the history holds
@@ -224,10 +224,11 @@ language.
 ### Example 1: minimum
 
 > Initialise TR, run one step, and tell me the current time T and the
-> plasma current AJT.
+> plasma current AJTTOR.
 
 The LLM internally calls `init → run(1) → get_state` and returns
-`scalars.T` and `scalars.AJT`.
+`scalars.T` and `scalars.AJTTOR` (`AJT` integrates the parallel current density and is not the plasma
+current under an equilibrium).
 
 ### Example 2: change parameters and run
 

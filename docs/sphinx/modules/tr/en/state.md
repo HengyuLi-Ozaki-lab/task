@@ -15,16 +15,16 @@ state.nsmax           # actual number of species (<= TR_MAX_NSMAX=8)
 ## Scalar quantities (14 entries, dictionary `state.scalars`)
 
 Spatially / temporally integrated quantities that summarise the whole
-plasma. The 14 entries below are always available. `Trlib.get_state().scalars` holds 31
+plasma. The 14 entries below are always available. `Trlib.get_state().scalars` holds 32
 named global results (`Trlib.scalar_names()`: also `PNFT`, `QF`, `PINT`, `POHT`, `PNBT`, `PRFST`, `PEXST`, `PRLT`, `POUT`,
-`AJOHT`, `AJNBT`, `AJBST`, `RIP`, `VLOOP`, `WPDOT`, `H98Y2`, `TAUE98`; units in `tr_mcp`'s state schema), while
+`AJOHT`, `AJNBT`, `AJBST`, `RIP`, `VLOOP`, `WPDOT`, `H98Y2`, `TAUE98`, `AJTTOR`; units in `tr_mcp`'s state schema), while
 `to_dict()` keeps these 14. The time history is read with `Trlib.history()` (single precision, at most 10001 rows).
 
 | Key | Unit | Meaning |
 |---|---|---|
 | `T`       | s  | simulation time |
 | `WPT`     | MJ | total stored plasma energy (`WBULKT + WTAILT`) |
-| `AJT`     | MA | total plasma current (radial integral of `AJ`) |
+| `AJT`     | MA | integral of the parallel current density `AJ` (`<j.B>/B0`) over the cross-section, of which `AJOHT`, `AJNBT`, `AJRFT`, `AJBST` are the parts. The plasma current when `TTRHO` is `RR BB` on every surface (`MODELG` 2 with `MDLUF` 0, among others): otherwise the two differ, in size and sign as the profiles give (2 to 12 % above it on the ITER-size cases of task-web-client #269); the plasma current is `AJTTOR`, by name |
 | `Q0`      | — | safety factor on the magnetic axis |
 | `BETA0`   | — | toroidal $\beta$ on the axis |
 | `BETAP0`  | — | poloidal $\beta$ on the axis |

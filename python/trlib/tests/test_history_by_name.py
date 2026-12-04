@@ -54,14 +54,14 @@ COLUMNS = {
     "ZEFF0": 86, "QF": 87, "RIP": 88,
     "PEXE": 89, "PEXI": 90,
     "PECE": 91, "PECI": 92, "PLHE": 93, "PLHI": 94, "PICE": 95, "PICI": 96,
-    "TAUE98": 102, "H98Y2": 103, "NLAV": 104, "PRLT": 110,
+    "AJTTOR": 101, "TAUE98": 102, "H98Y2": 103, "NLAV": 104, "PRLT": 110,
 }
 DERIVED = ("BETAN", "PRFST")          # no column of their own: computed from columns of the same row
 
 # The names of the history that are also names of the scalar table: the last row must equal the scalar.
 SHARED = ("T", "WPT", "AJT", "AJOHT", "AJNBT", "AJRFT", "AJBST", "PINT", "POHT", "PNBT", "PNFT", "POUT",
           "VLOOP", "ALI", "RQ1", "Q0", "WPDOT", "TAUE1", "TAUE2", "BETAP0", "BETA0", "BETAA", "ZEFF0", "QF",
-          "RIP", "TAUE98", "H98Y2", "PRLT", "BETAN", "PRFST")
+          "RIP", "TAUE98", "H98Y2", "PRLT", "BETAN", "PRFST", "AJTTOR")
 
 
 def _iter01_hot(t):
@@ -239,7 +239,7 @@ def test_c_name_enumeration_matches_the_count():
         assert lib.tr_history_name(0, buf, 32) == _ffi.TR_ERR_INVALID
         assert lib.tr_history_name(n + 1, buf, 32) == _ffi.TR_ERR_INVALID
         tiny = ctypes.create_string_buffer(2)
-        assert lib.tr_history_name(n, tiny, 2) == _ffi.TR_ERR_INVALID    # "PRFST" does not fit
+        assert lib.tr_history_name(n, tiny, 2) == _ffi.TR_ERR_INVALID    # "AJTTOR" does not fit
 
 
 def test_the_history_after_a_re_preparation_starts_again():
@@ -302,7 +302,7 @@ EXPRESSION = {
     "QF": "QF", "RIP": "RIP", "PEXE": "PEXT(1)", "PEXI": "PEXT(2)",
     "PECE": "PRFVT(1,1)", "PECI": "PRFVT(2,1)", "PLHE": "PRFVT(1,2)", "PLHI": "PRFVT(2,2)",
     "PICE": "PRFVT(1,3)", "PICI": "PRFVT(2,3)", "TAUE98": "TAUE98", "H98Y2": "H98Y2", "NLAV": "ANLAV(1)",
-    "PRLT": "PRLT",
+    "PRLT": "PRLT", "AJTTOR": "AJTTOR",
 }
 
 

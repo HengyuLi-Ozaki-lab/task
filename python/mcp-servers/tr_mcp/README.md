@@ -202,10 +202,10 @@ claude mcp add task-tr \
 ### 6.1. いちばん簡単な例
 
 ```
-TR を初期化して、1 ステップ走らせて、現在の時刻 T と plasma current AJT を教えて。
+TR を初期化して、1 ステップ走らせて、現在の時刻 T と plasma current AJTTOR を教えて。
 ```
 
-LLM は `init → run(1) → get_state` の順にツールを呼び、`scalars.T` と `scalars.AJT` の値を返してくれます。
+LLM は `init → run(1) → get_state` の順にツールを呼び、`scalars.T` と `scalars.AJTTOR` の値を返してくれます (`AJT` は平行電流密度の積分で, 平衡のある計算ではプラズマ電流と一致しません)。
 
 ### 6.2. パラメータを変えて実行
 
@@ -249,7 +249,7 @@ LLM は `describe_parameters` を呼び、`group == "transport"` を抽出して
 | `finalize` | リソース解放 | なし |
 | `describe_parameters` | パラメータ一覧・型・説明 | なし |
 | `continue_run` | 準備済みの計算を再準備せずに `nsteps` ステップ続ける (`tr_continue`) | `nsteps` |
-| `describe_state_schema` | `get_state` の JSON schema (31 個の `scalars` の単位つき) | なし |
+| `describe_state_schema` | `get_state` の JSON schema (32 個の `scalars` の単位つき) | なし |
 | `get_history` | 時間履歴 (`NGTSTP` ステップごとに 1 行, 単精度, 最大 10001 行) | `names` (省略で全列) |
 | `describe_history_schema` | `get_history` の列と単位 | なし |
 | `run_and_get_state` | init + set + run + get_state を一括 | `params`, `ntmax` |
@@ -269,7 +269,7 @@ LLM は `describe_parameters` を呼び、`group == "transport"` を抽出して
 
 ### 出力の名前引きと時間履歴 (`get_state`, `get_history`)
 
-`get_state` の `scalars` は TR が計算する 31 個の全体量 (`WPT`, `PNFT`, `PINT`, `QF`, `RIP` など) を返し, `describe_state_schema` が
+`get_state` の `scalars` は TR が計算する 32 個の全体量 (`WPT`, `PNFT`, `PINT`, `QF`, `RIP`, `AJTTOR` など) を返し, `describe_state_schema` が
 各量の単位と意味を示します (電力 MW, 電流 MA, エネルギー MJ). `get_history(names)` は時間履歴を, `NGTSTP` ステップごとに 1 行
 (既定 2, 最初の行は t = 0) 返します. 値は**単精度**で, 履歴は **`NTM` = 10001 行**で止まります (TR は黙って記録をやめ,
 戻り値の `full` が真になります): 長い計算では steps / `NGTSTP` が 10001 未満になるよう `NGTSTP` を設定してください.

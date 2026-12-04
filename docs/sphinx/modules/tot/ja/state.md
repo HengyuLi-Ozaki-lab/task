@@ -40,7 +40,7 @@
 |---|---|---|
 | `T`       | s  | シミュレーション時刻 |
 | `WPT`     | MJ | 全蓄積プラズマエネルギー |
-| `AJT`     | MA | 全プラズマ電流 |
+| `AJT`     | MA | TR の平行電流密度の積分. プラズマ電流と一致するのは `TTRHO` が `RR BB` のとき (`MODELG` 2 かつ `MDLUF` 0 など) だけです (task-web-client #269). プラズマ電流は `Tot.get_scalar("tr:AJTTOR")` |
 | `Q0`      | — | 磁気軸上の安全係数 |
 | `BETA0`   | — | 軸上トロイダル $\beta$ |
 | `BETAP0`  | — | 軸上ポロイダル $\beta$ |

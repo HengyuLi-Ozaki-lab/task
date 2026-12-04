@@ -118,7 +118,7 @@ END FUNCTION
 ```fortran
 ! trrslt_globals.f90 より抜粋
 WPT   = WBULKT + WTAILT                                      ! 蓄積エネルギー [MJ]
-AJT   = SUM(AJ(1:NRMAX)*DSRHO(1:NRMAX))*DR/1.D6              ! 全電流 [MA]
+AJT   = SUM(AJ(1:NRMAX)*DSRHO(1:NRMAX))*DR/1.D6              ! 平行電流の積分 [MA]
 BETA0 = (4.D0*BETA(1) - BETA(2))/3.D0                        ! 軸上 β
 BETAN = BETAA*1.D2/(RIP/(RA*BB))                             ! 規格化 β (Troyon)
 TAUE1 = WPT/PINT                                             ! 閉じ込め時間
@@ -156,13 +156,15 @@ TOT の `eq:` 設定は `tr_param_note_external_set` を呼んで構造パラメ
 
 ## 出力の名前引き (`tr_api.f90`)
 
-`tr_state_t` のスカラーは `TRGLOB` が計算する 31 個の全体量のうち 14 個です. `tr_scalar_count`, `tr_scalar_name`,
-`tr_get_scalar(name, &value)` は 31 個すべてを名前で返します (`PNFT`, `QF`, `PINT`, `POHT`, `PNBT`, `PRFST`, `PEXST`, `PRLT`, `POUT`,
-`AJOHT`, `AJNBT`, `AJBST`, `RIP`, `VLOOP`, `WPDOT`, `H98Y2`, `TAUE98` が追加), 単位は `trrslt_globals.f90` のとおりです.
+`tr_state_t` のスカラーは `TRGLOB` が計算する 32 個の全体量のうち 14 個です. `tr_scalar_count`, `tr_scalar_name`,
+`tr_get_scalar(name, &value)` は 32 個すべてを名前で返します (`PNFT`, `QF`, `PINT`, `POHT`, `PNBT`, `PRFST`, `PEXST`, `PRLT`, `POUT`,
+`AJOHT`, `AJNBT`, `AJBST`, `RIP`, `VLOOP`, `WPDOT`, `H98Y2`, `TAUE98`, `AJTTOR` が追加), 単位は `trrslt_globals.f90` のとおりです.
+`AJTTOR` はプラズマ電流 (トロイダル電流密度の積分) です. `AJT` とその内訳は平行電流密度の積分で, 平衡を使う計算では
+プラズマ電流と一致しません (task-web-client #269).
 `tot_get_scalar("tr:NAME")` はこれに委譲します.
 
 `tr_history_*` は `TRATOT` が `NGTSTP` ステップごとに書く時間履歴 `GT(NGT)`, `GVT(NGT, 1:110)` を名前で返します
-(47 列, **単精度** (`GUCLIP`), `NTM` = 10001 行). 行が満杯になると TR は黙って記録を止めます (`tr_history_full` で分かります):
+(48 列, **単精度** (`GUCLIP`), `NTM` = 10001 行). 行が満杯になると TR は黙って記録を止めます (`tr_history_full` で分かります):
 長い計算では `NGTSTP` を設定してください. `tr_prep` が `NGT` を 0 にするので, 準備のたびに履歴は最初からになります.
 ライブラリモードでは, 前の `tr_run` か `tr_continue` が終わったステップで次の呼び出しが始まるとき, そのステップの行を二重に記録しません.
 また `tr_exec` は `TRCHCK` の失敗で得た反復を記録しません (`tr2` はどちらも記録します). `tr_loop` は有限でないと分かったステップの行を

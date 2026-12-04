@@ -123,7 +123,7 @@ def test_a_failure_after_the_preparation_keeps_the_results():
         with pytest.raises(Exception):
             srv.handle_run(30)
         scalars = srv.handle_get_state()["scalars"]
-        assert "WPT" in scalars and "PNBT" in scalars and len(scalars) == 31
+        assert "WPT" in scalars and "PNBT" in scalars and len(scalars) == 32
     finally:
         srv.STATE.close()
 

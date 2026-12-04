@@ -161,7 +161,7 @@ def test_continue_after_a_control_set_shows_the_results_it_evaluated():
         assert set(srv.handle_get_state()["scalars"]) == {"T"}
         srv.handle_continue_run(5)
         scalars = srv.handle_get_state()["scalars"]
-        assert len(scalars) == 31 and scalars["PNBT"] == pytest.approx(0.0, abs=1e-12)
+        assert len(scalars) == 32 and scalars["PNBT"] == pytest.approx(0.0, abs=1e-12)
     finally:
         srv.STATE.close()
 
