@@ -239,7 +239,7 @@ def test_c_name_enumeration_matches_the_count():
         assert lib.tr_history_name(0, buf, 32) == _ffi.TR_ERR_INVALID
         assert lib.tr_history_name(n + 1, buf, 32) == _ffi.TR_ERR_INVALID
         tiny = ctypes.create_string_buffer(2)
-        assert lib.tr_history_name(n, tiny, 2) == _ffi.TR_ERR_INVALID    # "PRFST" does not fit
+        assert lib.tr_history_name(n, tiny, 2) == _ffi.TR_ERR_INVALID    # "AJTTOR" does not fit
 
 
 def test_the_history_after_a_re_preparation_starts_again():

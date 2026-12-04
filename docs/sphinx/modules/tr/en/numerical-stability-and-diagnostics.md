@@ -233,8 +233,10 @@ on the scenario.
   and whether it matters for the diagnostic the user actually
   cares about, depend on the scenario.
 
-- **Current relaxation.** The time over which `AJT` settles
-  after a change in `EXTERNAL_DRIVEN_I` is a rule-of-thumb
+- **Current relaxation.** The time over which the Ohmic current
+  `AJOHT`, `ALI` and `Q0` settle after a change in
+  `EXTERNAL_DRIVEN_I` (with the current set, the total `AJTTOR`
+  stays at `RIP`) is a rule-of-thumb
   estimate of the resistive current relaxation time. Order of
   seconds for ITER-class devices, sub-second for smaller
   machines.

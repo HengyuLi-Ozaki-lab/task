@@ -67,7 +67,7 @@ MODULE tot_state
      INTEGER(C_INT) :: nsmax       ! TR species count
      REAL(C_DOUBLE) :: T           ! simulation time [s]
      REAL(C_DOUBLE) :: WPT         ! total stored energy [J]
-     REAL(C_DOUBLE) :: AJT         ! total plasma current [A]
+     REAL(C_DOUBLE) :: AJT         ! TR's parallel-current integral [MA]; the plasma current is tr:AJTTOR
      REAL(C_DOUBLE) :: Q0          ! safety factor on axis
      REAL(C_DOUBLE) :: BETA0       ! beta on axis
      REAL(C_DOUBLE) :: BETAP0      ! poloidal beta on axis

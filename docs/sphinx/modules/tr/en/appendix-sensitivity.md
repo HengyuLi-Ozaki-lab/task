@@ -58,7 +58,7 @@ model-independent.
 
 | Input | Mainly affected output | Direction | Physical basis |
 |---|---|---|---|
-| `RIPS` ↑ | `AJTTOR` (plasma current; `AJT` too under `MODELG` 2) | = | direct |
+| `RIPS` ↑ | `AJTTOR` (plasma current; `AJT` too under `MODELG` 2 with `MDLUF` 0) | = | direct |
 | `RIPS` ↑ | `Q0`, `QP` (all $q$) | ↓ | $q \propto B / I_p$ |
 | `RIPS` ↑ | `RQ1` (radius of $q=1$ surface) | ↑ | the whole $q$ profile drops, pushing $q=1$ outward |
 | `RIPS` ↑ | `BETAN` (normalised $\beta$) | ↓ | $\beta_N = \beta_A / (I_p/(aB))$ — denominator grows |
@@ -85,11 +85,11 @@ model-independent.
 | Input | Mainly affected output | Direction | Physical basis |
 |---|---|---|---|
 | `MDLNB ≥ 1` (NBI ON) | `WPT` | ⊕↑ | external heating power added |
-| `MDLNB ≥ 1` | `AJT` | ⊕↑ | NB-driven current adds to total |
+| `MDLNB ≥ 1` | `AJNBT` | ⊕↑ | NB-driven current; with the current set (`MDLCD` 0) it takes the place of Ohmic current (`AJOHT`) inside the same total |
 | `MDLNB ≥ 1` | `TAUE1` | ~↓ | power degradation: $\tau_E \propto P^{-0.5{\sim}-0.7}$ |
 | `PNBENG` ↑ | NB driven current | ↑ | higher beam energy → better CD efficiency |
 | `MDLEC ≥ 1` (ECRF ON) | `WPT`, $T_e$ profile | ⊕↑ | local electron heating |
-| `MDLLH ≥ 1` (LH ON) | `AJT` | ⊕↑ | LH current drive |
+| `MDLLH ≥ 1` (LH ON) | `AJRFT` | ⊕↑ | LH current drive; with the current set it takes the place of Ohmic current |
 | `MDLLH ≥ 1`, `PLHTOT` ↑ | `WPT` | ⊕↑ | proportional to input power |
 | `MDLIC ≥ 1` (ICRF ON) | $T_i$ profile | ⊕↑ | local ion heating |
 | `PNBR0`, `PECR0` toward axis | profile peaking | ↑ | temperature gradient steepens at the heating location |

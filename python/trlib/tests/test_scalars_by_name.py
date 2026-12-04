@@ -112,8 +112,10 @@ def test_rip_is_the_plasma_current_in_ma():
 
 def test_ajttor_is_the_plasma_current_and_ajt_is_not_under_an_equilibrium():
     # task-web-client #269. ITER01 (MODELG 3, eqdata.ITER01): AJTTOR integrates the toroidal current density, which by
-    # Ampere's law is the equilibrium's boundary current RIP (tr_bpsd_get); AJT integrates the parallel current
-    # density <j.B>/B0 and is 10 % above it (17.00 against 15.45 MA, measured). The parts add up to AJT.
+    # Ampere's law is the equilibrium's boundary current RIP (tr_bpsd_get sets RIP from the same closed form each step,
+    # so the first assert checks the telescoping sum, not the boundary condition: the MODELG 2 and 9 tests do); AJT
+    # integrates the parallel current density <j.B>/B0 and is 10 % above it here (17.00 against 15.45 MA, measured).
+    # The parts add up to AJT.
     with Trlib() as t:                  # before the chdir: a relative TRLIB_PATH is resolved from the start cwd
         prev = os.getcwd()
         os.chdir(FIXTURES_DIR)
@@ -128,6 +130,19 @@ def test_ajttor_is_the_plasma_current_and_ajt_is_not_under_an_equilibrium():
             assert parts == pytest.approx(g("AJT"), rel=1e-12)
         finally:
             os.chdir(prev)
+
+
+def test_ajttor_is_the_current_set_and_ajt_is_not_under_modelg_9():
+    # task-web-client #269's main case. Under MODELG 9 TR solves EQ's analytic equilibrium and rescales q until its
+    # current is RIPS (tr/trmetric.f90); RIP is not overwritten, so AJTTOR = RIP holds through the boundary condition of
+    # the poloidal-field equation (tr/trexec.f90), while AJT is 1.6 % above it (3.047 against 3 MA, measured).
+    with Trlib() as t:
+        t.set_param("MODELG", 9)
+        t.run(10)
+        g = t.get_scalar
+        assert g("RIP") == pytest.approx(3.0, rel=1e-12)
+        assert g("AJTTOR") == pytest.approx(3.0, rel=1e-12)
+        assert g("AJT") > 1.01 * g("AJTTOR")
 
 
 def test_ajt_and_ajttor_agree_in_the_analytic_geometry():

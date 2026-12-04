@@ -23,7 +23,7 @@ state.nsmax           # 実働の粒子種数 (<= TR_MAX_NSMAX=8)
 |---|---|---|
 | `T`       | s  | シミュレーション時刻 |
 | `WPT`     | MJ | 全蓄積プラズマエネルギー (`WBULKT + WTAILT`) |
-| `AJT`     | MA | 平行電流密度 `AJ` (`<j.B>/B0`) を断面で積分したもの. `AJOHT`, `AJNBT`, `AJRFT`, `AJBST` はその内訳. プラズマ電流と一致するのは `MODELG` 2 のときだけで, 平衡を使う計算ではそれより大きくなります (ITER 規模で 2〜12 %, task-web-client #269). プラズマ電流は名前で読む `AJTTOR` です |
+| `AJT`     | MA | 平行電流密度 `AJ` (`<j.B>/B0`) を断面で積分したもの. `AJOHT`, `AJNBT`, `AJRFT`, `AJBST` はその内訳. プラズマ電流と一致するのは `MODELG` 2 かつ `MDLUF` 0 のときだけで, それ以外では差が出ます. 差の符号は `TTRHO` の分布で決まります (task-web-client #269 の ITER 規模の計算では 2〜12 % 大きい). プラズマ電流は名前で読む `AJTTOR` です |
 | `Q0`      | — | 磁気軸上の安全係数 |
 | `BETA0`   | — | 軸上トロイダル $\beta$ |
 | `BETAP0`  | — | 軸上ポロイダル $\beta$ |
