@@ -216,9 +216,11 @@
 
 !     ***** NET PARTICLE PINCH *****
 
-      DO NS=1,NSLMAX
-         DO NR=1,NRMAX
-            IF(MDEDGE.EQ.1.AND.NR.GE.NREDGE) CDP=CSPRS
+!     The radius outside, the species inside: CDP is CSPRS from NREDGE outwards and is put back after the loop.
+!     With the species outside, the ions' pass started at NR=1 with the CSPRS the electrons' pass had left.
+      DO NR=1,NRMAX
+         IF(MDEDGE.EQ.1.AND.NR.GE.NREDGE) CDP=CSPRS
+         DO NS=1,NSLMAX
             AD(NR,NS)=CNP*ADNC(NR,NS)+CDP*ADDW(NR,NS)
             AV(NR,NS)=CNP*AVNC(NR,NS)+CDP*AVDW(NR,NS)
          ENDDO
