@@ -10,6 +10,24 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- **TR registry: the edge model, `MDEDGE` and `CSPRS`.** `tr_set_param` takes `MDEDGE` (0 off, 1 on) and `CSPRS`:
+  with `MDEDGE` 1 the weights of the turbulent diffusivities, `CDH` (heat) and `CDP` (particles), are replaced by
+  `CSPRS` on the mesh points `NR >= NREDGE = NINT(0.93 NRMAX)` (`trcoef_neoclassical.f90`, `trcoef_adhoc.f90`), a
+  transport barrier over the outer 7 % of the minor radius. Where the turbulent particle diffusivity is taken from
+  the turbulent heat diffusivity (so with the defaults, `MDLAD` 3 and `MDDW` 0, with or without NCLASS) it carries
+  `CSPRS` twice there; with `MDLAD` 1 and `MDNCLS` 0 it carries it once; a turbulent heat pinch (GLF23) keeps `CDH`.
+  The variables, their defaults (0 and 0) and their namelist entries existed; a library caller could not reach them.
+  Before a run, `tr_run` refuses and `tr_validate` reports (`edge_model_violations`) `MDEDGE` outside {0, 1}
+  (measured: 2 and -1 ran as 0 without a word) and, with `MDEDGE` 1, a negative `CSPRS` (measured on the PLATO
+  case: the run ended with `ierr` 3). `CSPRS` 0, the default, is taken: the edge region then has no turbulent
+  diffusion. `MDEDGE` joins `value_refused`'s integer list; both names are structural (`tr_param_class` 0), so
+  `tr_continue` refuses after a set of either and a new `tr_run` takes it. `tr_mcp` declares both; the README and
+  the sphinx parameter pages (en, ja) have their rows. Measured on the PLATO case (CDBM, 20 steps of 0.1 ms,
+  `NRMAX` 50, densities fixed): `MDEDGE` 1 with `CSPRS` 0.1 raises `T_e` at mesh point 47, the top of the barrier,
+  from 11.4 to 39.7 eV (from 11.2 to 38.1 eV with NCLASS); `CSPRS` equal to `CDH` and `CDP` reproduces the run
+  without the model bit for bit. The 0.93 stays a constant in `TR_EQS_SELECT`; the edge region is 4 mesh points at
+  `NRMAX` 50.
+
 - **TR: the plasma current `AJTTOR` by name** (task-web-client #269): the 32nd named scalar (`tr_get_scalar`,
   `Trlib.get_scalar`, `TrState.scalars` after `get_state`, `tot_get_scalar("tr:AJTTOR")`, `tr_mcp`'s `get_state`) and
   the 48th history column (`GVT` column 101, which `TRATOT` already wrote and TR's own plots call IP). `AJTTOR`
@@ -520,6 +538,24 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   changed).
 
 ### Fixed
+
+- **TR: the edge model's weight stayed on the ions' core.** `TRCFAD`'s loop over the net particle diffusivity
+  (`tr/trcoef_adhoc.f90`, "NET PARTICLE PINCH") ran over the species outside and the radius inside: `CDP`, set to
+  `CSPRS` from `NREDGE` outwards in the electrons' pass, was put back only after both loops, so every later species
+  had `CSPRS` in place of `CDP` on all mesh points. With `MDEDGE` 1 and `MDNCLS` 0 the ions' turbulent particle
+  diffusion in the core was weighted by `CSPRS`, and their temperature followed through the convective heat flux
+  even with the densities fixed. Measured on the PLATO case over one step of 1e-8 s with `CDP` 2, as the ratio of a
+  profile's change with the model to its change without: the ions' density with `CSPRS` 0.5 at mesh points 30 and
+  40, 0.25 and 0.26 before and 1.000 now; `T_i` with the densities fixed and `CSPRS` 1 at points 10, 20, 30 and 40,
+  1.01, 1.07, 2.34 and 0.57 before and 1.000 now. The radius is now the outer loop, as in `trx/trcoef.f90`. Nothing
+  changes with `MDEDGE` 0; with `MDEDGE` 1, a 15 MA ITER case under NCLASS with the densities fixed is
+  bit-identical over 3000 steps between the builds before and after (the final profiles in double precision, and
+  the 48 history columns, which TR keeps in single precision, at every step). Tests:
+  `python/trlib/tests/test_edge_model_weights.py` (fifteen, on the ratio of one short step with the model to the
+  same step without it: 1 in the core for the ions' density with and without NCLASS and for both temperatures; in
+  the edge region, with `MDNCLS` 0, `CSPRS**2` for the particle diffusivity with `MDLAD` 2, 3 and 4 and `CSPRS`
+  with `MDLAD` 1, and under NCLASS `CSPRS**2` with `MDLAD` 1 and 3; surface 47 of 50 as the first that takes
+  `CSPRS`).
 
 - **EQ: the axis search's message and a grid that reaches R <= 0** (task-web-client #188, #214, #217). When the magnetic
   axis leaves its window, `eq_last_error` says which bound it crossed and by how much (at `ZGMAX = 0` the axis ends

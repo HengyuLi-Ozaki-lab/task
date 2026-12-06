@@ -241,6 +241,8 @@ $$X(\rho) = (X_0 - X_S)\,(1 - \rho^{\text{PROFN1}})^{\text{PROFN2}} + X_S$$
 | `AV0`    | double     | 0.0 | 乱流内向きピンチ係数 (`MDLAD` 1, 2, 4; `MDLAD` 3 と NCLASS では使わない) |
 | `CDP`    | double     | 1.0 | 乱流粒子拡散の重み (D_s = CDP·D_turb + CNP·D_NC; 既定の `MDLAD` 3 と NCLASS では D_turb = AD0·χ_turb) |
 | `CNP`    | double     | 1.0 | 新古典粒子拡散の重み (同じ和) |
+| `MDEDGE` | int switch | 0   | 周辺モデル. 0: なし; 1: 格子点 `NR ≥ NINT(0.93·NRMAX)` で乱流拡散係数の重み `CDH` (熱) と `CDP` (粒子) を `CSPRS` に置き換える (小半径の外側 7 % の輸送障壁). それ以外の値は `tr_run` が拒否する (以前は 0 として動いた) |
+| `CSPRS`  | double     | 0.0 | `MDEDGE = 1` のとき, 周辺領域での乱流熱拡散・粒子拡散の重み, ≥ 0 (負の値は拒否). 乱流粒子拡散係数を乱流熱拡散係数から取る場合 (既定の `MDLAD = 3`, `MDDW = 0` では NCLASS の有無によらず) は `CSPRS` が二重に掛かる; `MDLAD = 1` かつ `MDNCLS = 0` では一重; 乱流熱ピンチ (GLF23) は `CDH` のまま. 既定の 0 では周辺領域の乱流拡散がなくなる. `MDEDGE = 0` では読まれない |
 
 `MDLKAI` で選べる輸送モデル一覧 (代表値; 10 番台単位でファミリー構成):
 

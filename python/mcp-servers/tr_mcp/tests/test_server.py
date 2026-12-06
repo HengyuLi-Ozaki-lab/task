@@ -477,5 +477,29 @@ class TestNclassAndParticleSourceRegistry(unittest.TestCase):
         self.assertFalse(wrong, f"missing or with another type: {wrong}")
 
 
+# The edge model's two names with the type the server must describe for each. The Fortran registry accepting
+# them is tested in python/trlib/tests/test_registry_edge_model.py.
+EDGE_MODEL_TYPES = {"MDEDGE": "int", "CSPRS": "float"}
+
+
+class TestEdgeModelRegistry(unittest.TestCase):
+    """Both names are described, each with its type and in the transport group. One assertion over the set, no
+    ``subTest``."""
+
+    def test_the_names_are_described_with_their_types(self) -> None:
+        described = srv.handle_describe_parameters()["parameters"]
+        wrong = {
+            name: described.get(name, {}).get("type")
+            for name, kind in EDGE_MODEL_TYPES.items()
+            if described.get(name, {}).get("type") != kind
+        }
+        self.assertFalse(wrong, f"missing or with another type: {wrong}")
+
+    def test_the_names_are_in_the_transport_group(self) -> None:
+        described = srv.handle_describe_parameters()["parameters"]
+        groups = {name: described.get(name, {}).get("group") for name in EDGE_MODEL_TYPES}
+        self.assertEqual(groups, {name: "transport" for name in EDGE_MODEL_TYPES})
+
+
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()
