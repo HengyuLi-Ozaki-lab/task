@@ -121,6 +121,7 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
     # --- plasma arrays (1..NSMM) ------------------------------------
     "NSMAX":  {"type": "int",   "group": "plasma",       "description": "number of species"},
     "NRMAX":  {"type": "int",   "group": "plasma",       "description": "TR radial mesh points"},
+    "RHOA":   {"type": "float", "group": "plasma",       "description": "edge of the transport region, normalized radius (0 < RHOA <= 1, default 1): below 1 the transport is solved on the mesh points NR <= INT(RHOA*NRMAX) only (INT truncates: RHOA = (NRAMAX + 0.5)/NRMAX gives NRAMAX points), with the start profile's values on the last of them as the boundary values and the start profile kept outside; with the current set (MDLCD 0, MDLEQB 1: the defaults) the plasma current RIPS/RIPE flows inside the face NRAMAX/NRMAX (at or below RHOA), while AJT and AJTTOR, summed over the whole mesh, keep the start profile's current (RIPS at the preparation, continuations included). Refused before a run with fewer than 3 mesh points inside, with a MODELG other than 2 (3, 5, 8, 9: bpsd does not keep the narrowed mesh of EQ's metric; the others give the frozen points no start current), with MDLUF other than 0, or with MDEDGE 1 when INT(RHOA*NRMAX) < NINT(0.93*NRMAX) (the edge model would act on frozen points only)"},
     "PA":     {"type": "float[NSMM]", "group": "plasma", "description": "atomic mass per species (1-origin)"},
     "PZ":     {"type": "float[NSMM]", "group": "plasma", "description": "charge number per species"},
     "PN":     {"type": "float[NSMM]", "group": "plasma", "description": "initial density per species [10^20 m^-3]"},
@@ -241,11 +242,11 @@ SCALAR_SCHEMA: Dict[str, Dict[str, str]] = {
     "AJNBT":  {"unit": "MA",  "description": "neutral-beam driven current; a part of AJT: the integral of its parallel current density, so the four parts add up to AJT, not to AJTTOR"},
     "AJBST":  {"unit": "MA",  "description": "bootstrap current; a part of AJT: the integral of its parallel current density, so the four parts add up to AJT, not to AJTTOR. TR's own plot of the bootstrap fraction Ibs/Ip divides it by AJTTOR (tr/trgrat.f90)"},
     "RIP":    {"unit": "MA",  "description": "plasma current at this time: under MODELG 3, 5 and 8 the equilibrium's boundary current, which tr_bpsd_get also writes into RIPS and RIPE (tr/trbpsd.f90:413-416), so not the current that was set; under MDLUF 1 and 3 interpolated from the experimental data (RIPU, tr/trexec.f90:314-319); otherwise RIPS ramping to RIPE over a call of tr_run or continue_run (tr/trloop.f90:44-45, tr/trexec.f90:310)"},
-    "VLOOP":  {"unit": "V",   "description": "one-turn voltage at the edge"},
+    "VLOOP":  {"unit": "V",   "description": "one-turn voltage at the edge: on the last mesh point, the last solved one (NR = INT(RHOA*NRMAX)) under RHOA < 1"},
     "WPDOT":  {"unit": "MW",  "description": "rate of change of WPT between the last two global evaluations"},
     "H98Y2":  {"unit": "",    "description": "H factor: TAUE2 / TAUE98"},
     "TAUE98": {"unit": "s",   "description": "IPB98(y,2) confinement time scaling"},
-    "AJTTOR": {"unit": "MA",  "description": "plasma current: the toroidal current density integrated over the cross-section, the current inside the edge surface by Ampere's law (TR's own plots call it IP), as TRAJOH last computed the density (it does not with MDLEQB 0, MDLJQ other than 1 and MDLUF 1 or 2). With the current set and the poloidal-field equation solved (MDLCD 0, MDLUF 0, MDLEQB 1) it is the RIP the step was solved with, unless a sawtooth crash mixed out to the edge: RIP takes the step's increment after the solve, so during a ramp RIP is ahead of it by DIPDT DT"},
+    "AJTTOR": {"unit": "MA",  "description": "plasma current: the toroidal current density integrated over the cross-section, the current inside the edge surface by Ampere's law (TR's own plots call it IP), as TRAJOH last computed the density (it does not with MDLEQB 0, MDLJQ other than 1 and MDLUF 1 or 2). With the current set and the poloidal-field equation solved (MDLCD 0, MDLUF 0, MDLEQB 1) it is the RIP the step was solved with, unless a sawtooth crash mixed out to the edge: RIP takes the step's increment after the solve, so during a ramp RIP is ahead of it by DIPDT DT. Under RHOA < 1 the solve puts RIP inside the face NRAMAX/NRMAX while the faces outside keep the start profile: AJTTOR and AJT stay at the start profile's current, RIPS at the preparation, continuations included, and equal RIP only while RIP is still the current at the preparation"},
 }
 
 
@@ -272,7 +273,7 @@ HISTORY_SCHEMA: Dict[str, Dict[str, str]] = {
     "PRFD": {"unit": "MW", "description": "RF power into species 2 (first bulk ion)"},
     "PNFT": {"unit": "MW", "description": "power of the charged fusion products: alpha for D-T (MDLNF 1 to 4), alpha and proton for D-He3 (MDLNF 5, 6)"},
     "POUT": {"unit": "MW", "description": "total output power"},
-    "VLOOP": {"unit": "V", "description": "one-turn voltage at the edge"},
+    "VLOOP": {"unit": "V", "description": "one-turn voltage at the edge: on the last mesh point, the last solved one under RHOA < 1"},
     "ALI": {"unit": "", "description": "internal inductance"},
     "RQ1": {"unit": "m", "description": "distance of the q = 1 surface from the axis; in TRGLOB's first-cell branch (tr/trrslt_globals.f90:374) a normalised radius, not metres (for the TASK developers)"},
     "Q0": {"unit": "", "description": "safety factor on axis; under MODELG 9 the row of a step that ends with an EQ re-solve (a multiple of NTEQIT) holds the Q0 of before the re-solve, while get_state's is recomputed after it"},
@@ -299,7 +300,7 @@ HISTORY_SCHEMA: Dict[str, Dict[str, str]] = {
     "PRLT": {"unit": "MW", "description": "radiation loss (line)"},
     "BETAN": {"unit": "% m T / MA", "description": "normalised toroidal beta, 100 BETAA / (RIP / (RA BB)); computed from the row's columns"},
     "PRFST": {"unit": "MW", "description": "RF power into the four species, sum of the four PRFT columns; computed from the row's columns"},
-    "AJTTOR": {"unit": "MA", "description": "plasma current: the toroidal current density integrated over the cross-section (TR's own plots call it IP); with the current set (MDLCD 0, MDLUF 0, MDLEQB 1) the RIP the row's step was solved with, unless a sawtooth crash mixed out to the edge"},
+    "AJTTOR": {"unit": "MA", "description": "plasma current: the toroidal current density integrated over the cross-section (TR's own plots call it IP); with the current set (MDLCD 0, MDLUF 0, MDLEQB 1) the RIP the row's step was solved with, unless a sawtooth crash mixed out to the edge; under RHOA < 1 the start profile's current, RIPS at the preparation (RIP flows inside the face NRAMAX/NRMAX)"},
 }
 
 

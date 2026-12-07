@@ -29,8 +29,8 @@ CONTAINS
 !     tr_prof_impurity and tr_prof_current (trprep.f90:173,181) both run
 !     after this and initialise the outer region.  A narrow added here would
 !     truncate them; if the asymmetry is ever closed the place is the end of
-!     tr_prep.  Unreachable through the C ABI anyway -- RHOA has no CASE in
-!     tr_param_registry, so RHOA/=1 is namelist-only.
+!     tr_prep.  The library keeps the wide value between its calls too
+!     (tr_api's whole_mesh_after_loop): RHOA is in tr_param_registry.
       IF(RHOA.NE.1.D0) NRMAX=NROMAX
       DO NR=1,NRMAX
          RG(NR) = DBLE(NR)*DR

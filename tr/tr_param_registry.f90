@@ -41,6 +41,9 @@
 ! The edge model (a transport barrier over the outer mesh points):
 !   - switch and edge weight (MDEDGE, CSPRS)
 !
+! The fixed edge region (no transport outside rho = RHOA):
+!   - edge of the region     (RHOA)
+!
 ! Strings (KNAMEQ) are handled through a separate entry point:
 !   - tr_param_set_str("KNAMEQ", "eqdata.ITER01")
 !
@@ -72,6 +75,7 @@ MODULE tr_param_registry
        AD0, AV0, CDP, CNP, &
        MDLPSC, NPSCMAX, PSCTOT, PSCR0, PSCRW, NSPSC, &
        MDEDGE, CSPRS, &
+       RHOA, &
        KNAMEQ
   IMPLICIT NONE
   PRIVATE
@@ -305,6 +309,16 @@ CONTAINS
     !     region. Checked by edge_model_violations (tr_api.f90).
     CASE ("MDEDGE"); MDEDGE = INT(value)   ! 0 off, 1 the edge model
     CASE ("CSPRS");  CSPRS  = value        ! weight of the turbulent diffusivities in the edge region
+    ! --- fixed edge region -----------------------------------------
+    !     RHOA < 1 solves the transport inside the face NRAMAX/NRMAX, on the
+    !     mesh points NR <= NRAMAX = INT(RHOA*NRMAX) (trprep.f90). The
+    !     start profile's values at NRAMAX are the boundary values there
+    !     (TR_EDGE_DETERMINER, tr_prof_impurity), the points outside keep
+    !     the start profile, and the boundary condition of the poloidal
+    !     field puts the plasma current RIP inside that face (TRMTRX).
+    !     tr_init's 1 is the whole mesh. Checked by rhoa_violations
+    !     (tr_api.f90).
+    CASE ("RHOA");   RHOA   = value        ! normalized radius of the edge of the transport region
     CASE DEFAULT
        ierr = 1   ! unknown name
     END SELECT
@@ -518,7 +532,7 @@ CONTAINS
   FUNCTION tr_param_class(name) RESULT(cls)
     CHARACTER(LEN=*), INTENT(IN) :: name
     INTEGER :: cls
-    CHARACTER(LEN=18), PARAMETER :: KNOWN_NAMES(92) = [ CHARACTER(LEN=18) :: &
+    CHARACTER(LEN=18), PARAMETER :: KNOWN_NAMES(93) = [ CHARACTER(LEN=18) :: &
          "RR", "RA", "RKAP", "RDLT", "BB", "PHIA", "MODELG", "NSMAX", &
          "PA", "PZ", "PN", "PNS", "PT", "PTS", "PROFN1", "PROFN2", "PNC", "MDLIMP", &
          "RIPS", "RIPE", "DT", "NTMAX", "NTSTEP", "EPSLTR", "LMAXTR", "NGTSTP", "NGRSTP", &
@@ -532,7 +546,7 @@ CONTAINS
          "EXTERNAL_DRIVEN_I", "EXTERNAL_DRIVEN_R0", "EXTERNAL_DRIVEN_RW", &
          "MDNCLS", "MDLEQB", "MDLEQN", "MDLEQE", "PROFJ1", "PROFJ2", "AD0", "AV0", "CDP", "CNP", &
          "MDLPSC", "NPSCMAX", "PSCTOT", "PSCR0", "PSCRW", "NSPSC", &
-         "MDEDGE", "CSPRS", &
+         "MDEDGE", "CSPRS", "RHOA", &
          "KNAMEQ" ]
     CHARACTER(LEN=32) :: b
     INTEGER :: idx

@@ -501,5 +501,16 @@ class TestEdgeModelRegistry(unittest.TestCase):
         self.assertEqual(groups, {name: "transport" for name in EDGE_MODEL_TYPES})
 
 
+# The fixed edge region's name. The Fortran registry accepting it is tested in
+# python/trlib/tests/test_registry_rhoa.py.
+class TestRhoaRegistry(unittest.TestCase):
+    """RHOA is described as a float in the plasma group, beside NRMAX, whose mesh it cuts."""
+
+    def test_rhoa_is_described_as_a_float_in_the_plasma_group(self) -> None:
+        described = srv.handle_describe_parameters()["parameters"]
+        got = {key: described.get("RHOA", {}).get(key) for key in ("type", "group")}
+        self.assertEqual(got, {"type": "float", "group": "plasma"})
+
+
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()

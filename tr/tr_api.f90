@@ -85,8 +85,8 @@ MODULE tr_api
   ! density / temperature), species bounded by TR_MAX_NSMAX.
   ! + RIPS, RIPE (current_for_eq); + the equation switches, NPSCMAX and three per particle source
   ! (source_and_equation_violations; NPSCM = 10, tr/trcomm_const.f90); + NRMAX (mesh_violation); + the ten EQ mesh sizes
-  ! (eq_mesh_violation); + MDEDGE and CSPRS (edge_model_violations)
-  INTEGER, PARAMETER :: SPC_MAX_VIOL = 3 * TR_MAX_NSMAX + 2 + 6 + 3 * 10 + 1 + 10 + 2
+  ! (eq_mesh_violation); + MDEDGE and CSPRS (edge_model_violations); + RHOA (rhoa_violations)
+  INTEGER, PARAMETER :: SPC_MAX_VIOL = 3 * TR_MAX_NSMAX + 2 + 6 + 3 * 10 + 1 + 10 + 2 + 1
 
   LOGICAL, SAVE :: g_initialized = .FALSE.
   LOGICAL, SAVE :: g_prepared    = .FALSE.
@@ -362,6 +362,7 @@ CONTAINS
        CALL species_profile_violations(nviol, vnames, vcodes, vmsgs)
        CALL source_and_equation_violations(nviol, vnames, vcodes, vmsgs)
        CALL edge_model_violations(nviol, vnames, vcodes, vmsgs)
+       CALL rhoa_violations(nviol, vnames, vcodes, vmsgs)
        CALL mesh_violation(nviol, vnames, vcodes, vmsgs)
        CALL eq_mesh_violation(nviol, vnames, vcodes, vmsgs)
        IF (nviol > 0) THEN
@@ -406,6 +407,7 @@ CONTAINS
     NTMAX      = NT + ntmax_in
     CALL tr_loop(calc_ierr)
     NTMAX      = ntmax_save
+    CALL whole_mesh_after_loop()
     IF (calc_ierr /= 0) THEN
        ! A failure that tr_loop's callees did not record is kept as OTHER.
        CALL tr_failure_record(TRF_OTHER, calc_ierr, NT, T, 'tr_loop returned a non-zero status')
@@ -560,6 +562,11 @@ CONTAINS
   !                 particle sources (see source_and_equation_violations).
   !   OUT_OF_RANGE: the edge model's switch and its weight (see
   !                 edge_model_violations).
+  !   OUT_OF_RANGE / INCONSISTENT_PAIR: RHOA outside (0, 1], or below 1
+  !                 with fewer than 3 mesh points inside it, with a
+  !                 MODELG other than 2, with MDLUF other than 0, or
+  !                 with MDEDGE 1 and every point of the edge model
+  !                 outside it (see rhoa_violations).
   !   OUT_OF_RANGE_AFTER_DEP: an NRMAX other than the process's first
   !                 (see mesh_violation).
   !   INCONSISTENT_PAIR, reported only (tr_run does not refuse it):
@@ -639,6 +646,7 @@ CONTAINS
     !      source_and_equation_violations), also refused by tr_run.
     CALL source_and_equation_violations(nviol, vnames, vcodes, vmsgs)
     CALL edge_model_violations(nviol, vnames, vcodes, vmsgs)
+    CALL rhoa_violations(nviol, vnames, vcodes, vmsgs)
     CALL mesh_violation(nviol, vnames, vcodes, vmsgs)
     CALL eq_mesh_violation(nviol, vnames, vcodes, vmsgs)
     DO i = 1, nviol
@@ -1328,7 +1336,13 @@ CONTAINS
   ! With the current set and the poloidal-field equation solved (MDLCD 0, MDLUF 0, MDLEQB 1)
   ! AJTTOR is the RIP the step was solved with, unless a sawtooth crash mixed out to the edge
   ! (TRSAWT rewrites RDPVRHOG up to its mixing radius): tr_exec adds the step's increment to RIP
-  ! after the solve, so during a ramp RIP is ahead of AJTTOR by DIPDT DT.
+  ! after the solve, so during a ramp RIP is ahead of AJTTOR by DIPDT DT. Under RHOA < 1 the
+  ! solve puts RIP inside the face NRAMAX/NRMAX, and both sums run over the whole mesh, whose faces outside
+  ! keep the start profile: AJT and AJTTOR stay at the start profile's current, RIPS as tr_prep found it,
+  ! continuations included, and equal RIP only while RIP is still that current (ALI is normalized by them); the
+  ! first point outside carries the difference. VLOOP is the one-turn voltage on the last solved
+  ! point, NRAMAX; POUT's conducted and convected part (PLST) is the flux through that face, its
+  ! radiation, charge-exchange and ionization parts integrate the whole mesh (TRGLOB).
   ! The order here is the order tr_scalar_name enumerates. RIP is the
   ! equilibrium's boundary current under MODELG 3, 5 and 8 (tr_bpsd_get,
   ! trbpsd.f90), the experimental data's under MDLUF 1 and 3 (tr_exec), the
@@ -1734,6 +1748,7 @@ CONTAINS
     NTMAX      = NT + nsteps
     CALL tr_loop(calc_ierr)
     NTMAX      = ntmax_save
+    CALL whole_mesh_after_loop()
     IF (calc_ierr /= 0) THEN
        CALL tr_failure_record(TRF_OTHER, calc_ierr, NT, T, 'tr_loop returned a non-zero status')
        g_failed = .TRUE.
@@ -1791,5 +1806,85 @@ CONTAINS
        tm = 0.0_rkind
     END IF
   END FUNCTION record_time
+
+  ! whole_mesh_after_loop : with RHOA < 1 the transport is solved on the mesh points NR <= NRAMAX = INT(RHOA*NRMAX)
+  ! (tr/trprep.f90). The solver narrows NRMAX to NRAMAX for that and leaves it narrow when tr_loop returns (TRCALC,
+  ! TRGLOB, TRATOT widen it to NROMAX on entry and narrow it on exit). Between library calls NRMAX is the whole mesh,
+  ! as tr_prep leaves it (tr_prof): tr_get_state then gives every mesh point (the outer ones hold the start profile),
+  ! mesh_violation compares the mesh the caller set, the next tr_prep takes NRAMAX from it, and the next tr_loop starts
+  ! from it as the first one does after a preparation (its first TRCALC narrows it).
+  SUBROUTINE whole_mesh_after_loop()
+    USE trcomm, ONLY : RHOA, NROMAX
+    IF (RHOA /= 1.0_rkind) NRMAX = NROMAX
+  END SUBROUTINE whole_mesh_after_loop
+
+  ! ----- The fixed edge region (RHOA) ----------------------------------
+  ! RHOA < 1 solves the transport only on the mesh points NR <= NRAMAX = INT(RHOA*NRMAX), inside the face NRAMAX/NRMAX
+  ! (tr/trprep.f90); the points outside keep the start profile. One finding at most:
+  !   - RHOA outside (0, 1]: it is the normalized radius of the region's edge. 0, a negative value and one above 1
+  !     index the profiles outside the mesh in tr_prof (measured: array bounds at RHOA 0, -0.5 and 1.1).
+  !   - RHOA < 1 with fewer than 3 points to solve (NRAMAX < 3): TRCALC's boundary terms read the point NRAMAX-2
+  !     (measured: array bounds at NRAMAX 2, and at RHOA 0.01, NRAMAX 0; NRAMAX 3 runs).
+  !   - RHOA < 1 with MODELG 3, 5, 8 or 9: TR takes the metric from EQ through bpsd (tr_bpsd_get) at every step, on
+  !     the narrowed mesh there, and bpsd reallocates its arrays without their grid when the size changes
+  !     (bpsd_adjust_array1D): the run turns non-finite at its first step (measured under MODELG 3 and 9).
+  !   - RHOA < 1 with any other MODELG but 2: tr_prep sets the start current (tr_prof_current) under MODELG 2 only,
+  !     so the frozen points keep none and TRCALC's q there is not finite (measured under MODELG 0 and 1, which end
+  !     non-finite at the first step with RHOA 1 too; MODELG 7, VMEC, takes the same path: not run, no VMEC file).
+  !   - RHOA < 1 with MDLUF other than 0: the boundary values at rho = RHOA are the start profile's only without
+  !     experimental data (TR_EDGE_DETERMINER, tr_prof_impurity, tr/trprof.f90); with MDLUF 1, 2 or 3 they are the
+  !     data's, which no library test has, and with any other value nothing sets them.
+  !   - RHOA < 1 with MDEDGE 1 and NRAMAX below NREDGE = NINT(0.93*NRMAX) (tr/trprep.f90): the edge model acts on
+  !     the points from NREDGE outwards (edge_model_violations), all of which RHOA leaves frozen then (measured: RHOA
+  !     0.9 and 0.92 with MDEDGE 1 and CSPRS 0.03 give the run of MDEDGE 0). The expression is tr_prep's.
+  ! tr_run refuses it, tr_validate reports it. Not run in tr_continue: RHOA, MODELG and NRMAX are structural.
+  SUBROUTINE rhoa_violations(nviol, vnames, vcodes, vmsgs)
+    USE trcomm, ONLY : RHOA, MODELG, MDLUF, MDEDGE
+    USE tr_state, ONLY : TR_DIAG_INCONSISTENT_PAIR
+    INTEGER,                          INTENT(INOUT) :: nviol
+    CHARACTER(LEN=TR_DIAG_PARAM_LEN), INTENT(INOUT) :: vnames(:)
+    INTEGER(C_INT),                   INTENT(INOUT) :: vcodes(:)
+    CHARACTER(LEN=TR_DIAG_MSG_LEN),   INTENT(INOUT) :: vmsgs(:)
+    CHARACTER(LEN=TR_DIAG_MSG_LEN) :: m
+    INTEGER :: ios
+
+    IF (RHOA <= 0.0_rkind .OR. RHOA > 1.0_rkind) THEN
+       CALL add(TR_DIAG_OUT_OF_RANGE, "RHOA is the normalized radius of the edge of the transport region: " // &
+            "0 < RHOA <= 1")
+    ELSE IF (RHOA < 1.0_rkind .AND. INT(RHOA*NRMAX) < 3) THEN
+       WRITE(m, '(A,I0,A,I0,A)', IOSTAT=ios) "RHOA < 1 solves the mesh points up to INT(RHOA*NRMAX) = ", &
+            INT(RHOA*NRMAX), " with NRMAX ", NRMAX, "; at least 3 are needed"
+       CALL add(TR_DIAG_INCONSISTENT_PAIR, m)
+    ELSE IF (RHOA < 1.0_rkind .AND. (MODELG == 3 .OR. MODELG == 5 .OR. MODELG == 8 .OR. MODELG == 9)) THEN
+       WRITE(m, '(A,I0,A)', IOSTAT=ios) "RHOA < 1 with MODELG ", MODELG, &
+            ": TR reads EQ's metric through bpsd on the narrowed mesh, which bpsd does not keep (non-finite at step 1)"
+       CALL add(TR_DIAG_INCONSISTENT_PAIR, m)
+    ELSE IF (RHOA < 1.0_rkind .AND. MODELG /= 2) THEN
+       WRITE(m, '(A,I0,A)', IOSTAT=ios) "RHOA < 1 with MODELG ", MODELG, &
+            ": the frozen points get a start current under MODELG 2 only (tr_prof_current); their q is not finite"
+       CALL add(TR_DIAG_INCONSISTENT_PAIR, m)
+    ELSE IF (RHOA < 1.0_rkind .AND. MDLUF /= 0) THEN
+       WRITE(m, '(A,I0,A)', IOSTAT=ios) "RHOA < 1 with MDLUF ", MDLUF, &
+            ": the boundary values at rho = RHOA are the start profile's only without experimental data (MDLUF 0)"
+       CALL add(TR_DIAG_INCONSISTENT_PAIR, m)
+    ELSE IF (RHOA < 1.0_rkind .AND. MDEDGE == 1 .AND. INT(RHOA*NRMAX) < NINT(0.93*NRMAX)) THEN
+       WRITE(m, '(A,I0,A,I0,A)', IOSTAT=ios) "MDEDGE 1 acts on the points from NINT(0.93*NRMAX) = ", &
+            NINT(0.93*NRMAX), " outwards, all frozen with RHOA < 1 solving up to ", INT(RHOA*NRMAX)
+       CALL add(TR_DIAG_INCONSISTENT_PAIR, m)
+    END IF
+
+  CONTAINS
+
+    SUBROUTINE add(code_in, msg_in)
+      INTEGER(C_INT),   INTENT(IN) :: code_in
+      CHARACTER(LEN=*), INTENT(IN) :: msg_in
+      IF (nviol >= MIN(SIZE(vnames), SIZE(vcodes), SIZE(vmsgs))) RETURN
+      nviol = nviol + 1
+      vnames(nviol) = "RHOA"
+      vcodes(nviol) = code_in
+      vmsgs(nviol)  = msg_in
+    END SUBROUTINE add
+
+  END SUBROUTINE rhoa_violations
 
 END MODULE tr_api

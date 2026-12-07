@@ -223,6 +223,32 @@ Allowed values of `MDLIMP`:
 | `NGRSTP` | int    | 100   | — | save interval for radial-profile graphs |
 | `NRMAX`  | int    | 50    | — | TR's radial mesh, 3 to 500 (`TR_MAX_NRMAX`). One value per process: `tr_run` refuses an `NRMAX` other than the one of the process's first preparation, until bpsd resizes its splines (k-yoshimi/bpsd#7); a change of the EQ grid also needs `eq_bpsd_put` to size its arrays again |
 | `NTEQIT` | int    | 0     | — | step interval of the EQ re-solve under `MODELG = 9` (0 = never) |
+| `RHOA`   | double | 1.0   | — | edge of the transport region, normalized radius, 0 < `RHOA` ≤ 1. Below 1 the transport is solved on the mesh points `NR ≤ NRAMAX = INT(RHOA·NRMAX)` only (see below). `tr_run` refuses a value outside (0, 1], fewer than 3 points inside, and `RHOA < 1` with a `MODELG` other than 2, with `MDLUF` other than 0, or with `MDEDGE` 1 and `NRAMAX < NINT(0.93·NRMAX)` |
+
+**The fixed edge region (`RHOA < 1`).** The transport is solved on the mesh points `NR ≤ NRAMAX = INT(RHOA·NRMAX)`, so
+the edge of the region is the face rho = `NRAMAX/NRMAX`, at or below `RHOA` (`INT` truncates in double precision:
+`RHOA` 0.58 with `NRMAX` 50 gives 28.999999999999996, so 28 points and the face 0.56). To solve `NRAMAX` points
+whatever the rounding, set `RHOA` = (`NRAMAX` + 0.5)/`NRMAX` (0.93 for 46 of 50, the face 0.92): without data the
+solver uses `RHOA` only through `NRAMAX` and as the switch `RHOA ≠ 1`.
+Without experimental data (`MDLUF = 0`) the boundary values of the solve at that face are the start profile's density and
+temperatures on the mesh point `NRAMAX` (`TR_EDGE_DETERMINER`, `tr_prof_impurity`), for the whole run; the points
+outside keep the start profile. The start profile is shaped over the whole radius by `PN`, `PT`, `PNS`, `PTS`,
+`PROFN1`, `PROFN2` and `PROFT1`, `PROFT2` (section 4; the last two are not in the registry and stay `tr_init`'s 2 and
+1), so choose them for the values wanted at rho `(NRAMAX - 0.5)/NRMAX` (that point moves with `NRMAX`). With the current
+set (`MDLCD` 0 and `MDLEQB` 1, the defaults) the boundary condition of the poloidal field puts the plasma current `RIP`
+inside the region; the start profile's current stays on
+the faces outside, so the first point outside carries the difference, often as a negative current density. `AJT` and
+`AJTTOR`, sums over the whole mesh, therefore stay at the start profile's current (`RIPS` at the preparation,
+continuations included) and equal `RIP` only while `RIP` is that value: after a ramp they stay at `RIPS` on the flat
+top too. Read `RIP` for the plasma current (`ALI` is normalized by `AJTTOR` too).
+`VLOOP` is the one-turn voltage on the last solved point. `get_state` gives every mesh point; the global quantities
+(`WPT`, `PNBT`, `POHT`, `PINT`, ...) are sums over the whole mesh, so they include the frozen region (the power
+deposited there is lost). Of `POUT`, the conducted and convected power is the flux through the edge of the region, and
+the radiation, charge-exchange and ionization losses are integrated over the whole mesh. The edge model (`MDEDGE = 1`)
+acts from the mesh point `NINT(0.93·NRMAX)` outwards: `tr_run` refuses it when `NRAMAX` is below that point. Only
+`MODELG` 2 runs with `RHOA < 1`: under 3, 5, 8 and 9 TR reads EQ's metric through bpsd, which does not keep the
+narrowed mesh, and under the others the frozen points get no start current (`tr_prof_current` runs under `MODELG` 2
+only), so their `q` is not finite. `RHOA` is structural: after a set, `continue_run` refuses and a new `run` takes it.
 
 A name `eq:NAME` (`eq:RB`, `eq:NRMAX`, ...) in `set_param` is set in EQ's registry, so `MODELG = 9` takes EQ's wall and grid
 without `tot`; an unknown one is refused, and the next `run` prepares again. A failed `MODELG = 9` solve ends a library
