@@ -133,7 +133,7 @@ against `tr/trinit.f90` and `tr/tr_param_registry.f90`:
 
 **Selectors exposed in the public parameter registry** (settable
 at runtime from `tr.set_param`,
-`tr/tr_param_registry.f90:59-65,198-201`):
+`tr/tr_param_registry.f90:63-69,203-206`):
 
 - **`MDLKAI` — turbulent heat transport.** Selects the
   turbulent (anomalous) heat-transport model. Options include
@@ -194,10 +194,10 @@ phenomenological models, not first-principles MHD:
   redistribution step at `tr/trcalc.f90:1234-1260`. This is a
   phenomenological reconnection / mixing model, not a kink-mode
   solve.
-- **ELM reduction.** `MDLELM` selector
-  (`tr/trinit.f90:757-766`). A reduced ELM-frequency /
-  ELM-energy-loss model rather than a first-principles
-  pedestal-stability calculation.
+- **ELM reduction: declared, not implemented.** `MDLELM`
+  (`tr/trinit.f90:757-772`) documents a simple reduction
+  model, but nothing in TR reads `MDLELM` or the `ELM*`
+  factors: no ELM model runs, whatever their values.
 
 **What TR does NOT model at all:**
 
@@ -205,8 +205,8 @@ phenomenological models, not first-principles MHD:
   ETB-specific transport-barrier solve; boundary conditions are
   imposed at the outer radial cell).
 - General MHD instabilities (kink, tearing, NTM, RWM, etc.) —
-  only the simplified sawtooth and ELM-reduction switches above
-  are present.
+  only the simplified sawtooth model above
+  is present.
 - 3-D effects (stellarator geometry, resonant magnetic
   perturbations) — TR assumes axisymmetry through the
   flux-surface averaging.

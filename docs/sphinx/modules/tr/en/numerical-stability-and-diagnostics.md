@@ -93,7 +93,7 @@ cell) rather than a sign of an underlying numerical problem.
 
 ### `tr_run` `ierr=3` (`CALC_FAILED`) diagnosis
 
-`tr_api_run` (`tr/tr_api.f90:385,415`) returns
+`tr_api_run` (`tr/tr_api.f90:387,417`) returns
 `TR_ERR_CALC_FAILED` for **any** non-zero result code from the
 underlying `tr_prep` / `tr_loop` routines. The wrapper
 deliberately collapses the full set of downstream failure
@@ -164,17 +164,17 @@ one of five `TrDiagCode` values from the enum at
 `tr/tr_api.h:76-82` (mirrored in `python/trlib/_ffi.py:74-78`).
 The enum reserves five categories; `tr_api_validate` emits four
 of them, and `MISSING_REQUIRED` is reserved for a later category
-(`tr/tr_api.f90:576`):
+(`tr/tr_api.f90:579`):
 
 - **`OUT_OF_RANGE`** — a parameter value sits outside the
   range that `tr_api_validate` checks. Validate's `NSMAX`
   check, for example, compares against the run-time species
   bound `NSM = 4` (not the compile-time C ABI bound
   `TR_MAX_NSMAX = 8`), so `NSMAX = 5` reaches `validate()`
-  and is reported here (`tr/tr_api.f90:606`). Note: values
+  and is reported here (`tr/tr_api.f90:609`). Note: values
   beyond the registry's own range — e.g. `NSMAX > 8` — are
   rejected by `set_param` *before* validate runs
-  (`tr/tr_param_registry.f90:168-170`), so you will not see
+  (`tr/tr_param_registry.f90:173-175`), so you will not see
   them in the diagnostic list. Validate's job is to catch the
   values the registry accepted but the run-time still cannot
   use. The same code covers the per-species profiles of #189,
@@ -182,7 +182,7 @@ of them, and `MISSING_REQUIRED` is reserved for a later category
   {doc}`parameters`), the edge model (`MDEDGE` other than 0 or 1,
   a `CSPRS` below 0 with `MDEDGE = 1`), `RHOA` outside (0, 1],
   `MDLPR` outside {0, 1, 2},
-  and `EXTERNAL_DRIVEN_RW <= 0` with `EXTERNAL_DRIVEN_I != 0` (`tr/tr_api.f90:660-663`), a pair
+  and `EXTERNAL_DRIVEN_RW <= 0` with `EXTERNAL_DRIVEN_I != 0` (`tr/tr_api.f90:664-667`), a pair
   that is reported here rather than as `INCONSISTENT_PAIR`.
 
 - **`OUT_OF_RANGE_AFTER_DEP`** — a value that passes its own
