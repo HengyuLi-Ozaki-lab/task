@@ -108,8 +108,8 @@ distinction applies to `MDLKNC` and `MDNCLS` discussed in
 TR is "1-D" in the sense that all profile quantities are indexed
 by a single radial coordinate. The 2-D equilibrium geometry comes
 from the `eq` module via the BPSD broker: `tr_bpsd_get`
-(`tr/trbpsd.f90:160-183`) pulls device + plasma quantities, and
-the equilibrium / metric pull at `tr/trbpsd.f90:213-245` only
+(`tr/trbpsd.f90:167-238`) pulls device + plasma quantities, and
+the equilibrium / metric pull at `tr/trbpsd.f90:239-424` only
 fires for the geometry-aware `MODELG` settings (the analytic-
 equilibrium path skips it). The combined picture is "1.5-D" —
 1-D transport on top of 2-D equilibrium — the standard
@@ -133,7 +133,7 @@ against `tr/trinit.f90` and `tr/tr_param_registry.f90`:
 
 **Selectors exposed in the public parameter registry** (settable
 at runtime from `tr.set_param`,
-`tr/tr_param_registry.f90:56-62,194-197`):
+`tr/tr_param_registry.f90:59-65,198-201`):
 
 - **`MDLKAI` — turbulent heat transport.** Selects the
   turbulent (anomalous) heat-transport model. Options include
@@ -189,9 +189,9 @@ phenomenological models, not first-principles MHD:
 
 - **Sawtooth oscillation.** `MDLST` selector
   (`tr/trinit.f90:393-403`). The mixing is implemented in
-  `TRSAWT` (header at `tr/trcalc.f90:1180`, called from
+  `TRSAWT` (header at `tr/trcalc.f90:1185`, called from
   `tr/trloop.f90:61-67`), with the temperature / density / `q`
-  redistribution step at `tr/trcalc.f90:1235-1258`. This is a
+  redistribution step at `tr/trcalc.f90:1234-1260`. This is a
   phenomenological reconnection / mixing model, not a kink-mode
   solve.
 - **ELM reduction.** `MDLELM` selector

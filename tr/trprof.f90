@@ -26,7 +26,7 @@ CONTAINS
 !     tr_prep returns with NRMAX=NROMAX at RHOA/=1 until the first TRCALC
 !     narrows it.  Left as upstream has it: it is a missing narrow, not a
 !     missed early exit, and two callers DO depend on the wide value --
-!     tr_prof_impurity and tr_prof_current (trprep.f90:173,181) both run
+!     tr_prof_impurity and tr_prof_current (trprep.f90:181,189) both run
 !     after this and initialise the outer region.  A narrow added here would
 !     truncate them; if the asymmetry is ever closed the place is the end of
 !     tr_prep.  The library keeps the wide value between its calls too

@@ -16,7 +16,7 @@ reading.
 ## eqdata files (EQDSK and friends)
 
 `MODELG ∈ {3, 5, 8, 9}` triggers TR's BPSD-side equilibrium
-pull (`tr/trbpsd.f90:213`). All four values also drive an
+pull (`tr/trbpsd.f90:239`). All four values also drive an
 actual external load on the `eq` side, but via different
 loader routines:
 
@@ -33,7 +33,7 @@ The path is set via `KNAMEQ` (string parameter); see
 {doc}`parameter-setting` for how to set string params from
 Python. The file is read on the `eq` side; `tr` only pulls
 the resulting equilibrium / metric data via the BPSD
-broker (`tr/trbpsd.f90:213-245` — the geometry-aware pull
+broker (`tr/trbpsd.f90:239-424` — the geometry-aware pull
 is conditional on `MODELG`).
 
 The canonical EQDSK format documentation lives in the `eq`
@@ -65,7 +65,7 @@ are namelist-only.** They appear in the legacy `&trn`
 namelist input at `tr/trparm.f90:110-114`, but they are
 NOT exposed in `tr/tr_param_registry.f90` (the registry
 has a "future additions" comment at
-`tr/tr_param_registry.f90:365-367`). Setting them via
+`tr/tr_param_registry.f90:379-381`). Setting them via
 `tr.set_param_str` will fail. Users who need to point TR
 at a non-default ufile directory must either:
 
