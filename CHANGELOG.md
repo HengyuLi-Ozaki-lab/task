@@ -10,6 +10,32 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- **TR registry: CDBM05 and the radiation model, `MDCD05` and `MDLPR`.** `tr_set_param` takes `MDCD05`: 0, the
+  default, is the original CDBM; any other value multiplies CDBM's factor `FS`, and so the turbulent diffusivity of
+  electrons and ions, by `(2 sqrt(kappa) / (1 + kappa**2))**1.5` on each surface, `kappa` its elongation `RKPRHO`
+  (`tr/trcoef_turbulence.f90`), which `MDLKAI` 31 and 32 read and no other model does. Under `MODELG` 2 without
+  experimental data (`MDLUF` 0) `RKPRHO` is `RKAP` on every surface, so the switch is CDBM with `CK0` and `CK1`
+  scaled by that factor: measured on the PLATO case to 2e-14 (`MDLKAI` 31) and 7e-15 (32), and on a burning-plasma
+  study's ITER-size case (`RA` 1.84, 14.2 MA, 2000 s, `kappa` 1.85, factor 0.482) equal in every digit shown to the
+  run with `CK0` and `CK1` 5.789: `QF` 26.871 against CDBM's 14.60. Every integer the registry takes is valid (2 and
+  -1 are 1 bit for bit). `tr_set_param` takes `MDLPR`, the radiation loss of the energy equation (`TRLOSS`,
+  `tr/tradat.f90`): 0, the default, bremsstrahlung and line radiation; 1 also the cyclotron radiation of CYTRAN
+  (`TR_CYTRAN`, with `tr_init`'s wall absorption `SYNCABS` 0.2 and mode reflection `SYNCSELF` 0.95); 2 acts as 1, bit
+  for bit. On the 15 MA ITER-size case at 2000 s, `MDLPR` 1 lowers `T_e(0)` from 25.89 to 24.78 keV and the alpha
+  power from 143.5 to 139.2 MW (`QF` 18.73 to 18.15). Before a run `tr_run` refuses and `tr_validate` reports
+  (`radiation_violations`, `tr/tr_api.f90`) `MDLPR` outside {0, 1, 2} (`OUT_OF_RANGE`): without data `TRLOSS` sums
+  the loss for those three only, so any other value left it at 0 in the energy equation while `POUT` still counted
+  the bremsstrahlung and line radiation as lost (measured with `MDLPR` 3 on the 15 MA case at 2000 s: `T_e(0)` 26.61
+  keV against 25.89 with `MDLPR` 0, and `POUT` 212.9 MW for an input power `PINT` of 185.8 MW); and, as
+  `INCONSISTENT_PAIR`, `MDLPR` 1 or 2 with `MDLUF` other than 0: with experimental data (1, 2, 3) the energy equation
+  takes the data's loss whatever `MDLPR` is, and with any `MDLUF` but 0, under a `MODELG` other than 3, 5, 8 and 9,
+  CYTRAN divides by the geometry `ABB1RHO`, `PVOLRHOG` and `PSURRHOG` that `TRSTGF`'s data branch leaves at 0 (read
+  in the source; not run, no UFILE data being at hand: the library reads them from `tr_init`'s directory `KUFDIR`,
+  relative to the working directory, which the registry does not set). Both names join `value_refused`'s integer list
+  and are structural (`tr_param_class` 0). `tr_mcp` declares both; the README and the sphinx pages (en, ja) have
+  their rows. Tests: `python/trlib/tests/test_registry_cdbm05_radiation.py` (44, on the PLATO case; all fail on a
+  build without this change, and the twelve on the refusals on a build without `radiation_violations`).
+
 - **TR registry: the fixed edge region, `RHOA`.** `tr_set_param` takes `RHOA`, the normalized radius of the edge of
   the transport region (`tr_init` sets 1, the whole mesh). With `RHOA < 1` the transport equations are solved on the
   mesh points `NR <= NRAMAX = INT(RHOA*NRMAX)` (`tr/trprep.f90`), so the edge is the face rho = `NRAMAX/NRMAX`, at or

@@ -152,6 +152,7 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
     "CHP":    {"type": "float", "group": "transport",    "description": "tuning coefficient"},
     "CK0":    {"type": "float", "group": "transport",    "description": "tuning coefficient"},
     "CK1":    {"type": "float", "group": "transport",    "description": "tuning coefficient"},
+    "MDCD05": {"type": "int",   "group": "transport",    "description": "CDBM05: 0 = the original CDBM, any other value = CDBM05, which multiplies CDBM's turbulent diffusivity by (2 sqrt(kappa) / (1 + kappa^2))^1.5 on each surface (kappa its elongation); acts with MDLKAI 31 and 32 only"},
     "CDH":    {"type": "float", "group": "transport",    "description": "turbulent heat-diffusivity sum weight"},
     "CNH":    {"type": "float", "group": "transport",    "description": "neoclassical heat-diffusivity sum weight"},
     # --- module switches -------------------------------------------
@@ -162,6 +163,7 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
     "MDLPEL": {"type": "int", "group": "modules", "description": "pellet injection module"},
     "MDLJBS": {"type": "int", "group": "modules", "description": "bootstrap-current model"},
     "MDLST":  {"type": "int", "group": "modules", "description": "sawtooth model"},
+    "MDLPR":  {"type": "int", "group": "modules", "description": "radiation loss in the energy equation: 0 = bremsstrahlung and line radiation, 1 = also cyclotron radiation (CYTRAN, wall absorption 0.2 and mode reflection 0.95 as tr_init sets them); 2 acts as 1; another value is refused before a run (without data it drops the radiation from the energy equation), and so are 1 and 2 with MDLUF other than 0 (with MDLUF 1 to 3 the data give the loss; under a MODELG other than 3, 5, 8, 9 CYTRAN runs on geometry left at 0)"},
     "TPRST":  {"type": "float", "group": "modules", "description": "sawtooth period [s]"},
     "MDLNF":  {"type": "int", "group": "modules", "description": "neutron/fusion module"},
     "MDLUF":  {"type": "int", "group": "modules", "description": "UFILE I/O mode"},

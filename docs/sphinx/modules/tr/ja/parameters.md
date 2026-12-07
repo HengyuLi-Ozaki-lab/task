@@ -256,6 +256,7 @@ rho `(NRAMAX - 0.5)/NRMAX` (`NRMAX` とともに動く) で欲しい値になる
 | `CHP`    | double     | 0.0 | 半経験補正係数 |
 | `CK0`    | double     | 12.0 | 電子用 χ 係数 |
 | `CK1`    | double     | 12.0 | イオン用 χ 係数 |
+| `MDCD05` | int switch | 0   | CDBM05: 0 は元の CDBM. 0 以外は各磁気面で CDBM の乱流 χ に (2√κ / (1 + κ²))^1.5 (κ はその面の非円形度; κ 1.85 で 0.482) を掛ける. `MODELG` 2 で `MDLUF` 0 のとき (κ = `RKAP`) `CK0`, `CK1` にこの係数を掛けるのと同じ. `MDLKAI` 31 と 32 でのみ読まれる |
 | `CDH`    | double     | 1.0 | 乱流 χ の重み (χ_s = CDH·χ_turb + CNH·χ_NC, χ_NC は新古典 χ `AKNC`) |
 | `CNH`    | double     | 1.0 | 新古典 χ の重み (同じ和) |
 | `MDNCLS` | int switch | 0   | 0: `MDLAD`, `MDLETA`, `MDLJBS` の新古典モデル; それ以外: 新古典輸送 (粒子と熱), 抵抗 (最初のステップから; 初期分布は `MDLETA` のもの), ブートストラップ電流に NCLASS を使い, `MDLAD`, `MDLAVK`, `MDLJBS` は使わない |
@@ -326,6 +327,7 @@ NBI (`MDLNB=1`) とペレット (`MDLPEL=1`), ブートストラップ電流 Sau
 | `MDLPEL` | int switch | 1 | ペレット注入モデル |
 | `MDLJBS` | int switch | 5 | ブートストラップ電流モデル |
 | `MDLST`  | int switch | 0 | のこぎり波 (sawtooth) モデル |
+| `MDLPR`  | int switch | 0 | エネルギー方程式の放射損失: 0 は制動放射と線放射, 1 はサイクロトロン放射も加える (CYTRAN; 壁吸収 0.2 と偏波反射 0.95 は `tr_init` の値). 2 は 1 と同じ. {0, 1, 2} 以外は実行前に拒否 (データなしでは放射がエネルギー方程式から抜け, `POUT` には数えられたまま). 0 以外の `MDLUF` では 1 と 2 も拒否: データ (1, 2, 3) ではエネルギー方程式は `MDLPR` によらずデータの放射損失を使い, 0 以外のどの `MDLUF` でも `MODELG` 3, 5, 8, 9 以外では CYTRAN が `TRSTGF` のデータ分岐が 0 のままにする幾何量で計算される (ソースを読んだ結果; UFILE データがないため未実行) |
 | `TPRST`  | double | 0.1 | のこぎり波の周期 [s], > 0 |
 | `MDLNF`  | int switch | 0 | 核融合反応モデル |
 | `MODEL_PNF` | int switch | 0 | `trx` から移植した多反応核融合モデル (下記) |

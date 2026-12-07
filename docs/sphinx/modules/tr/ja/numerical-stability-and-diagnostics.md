@@ -162,7 +162,7 @@ KID 7/8 モード) には 4 個のスカラーが出ます:
   使えない値を catch することです. 同じコードで #189 の種ごとの
   分布, 方程式のスイッチと粒子源 ({doc}`parameters` の 14 節),
   周辺モデル (0, 1 以外の `MDEDGE`, `MDEDGE = 1` での負の `CSPRS`),
-  (0, 1] の外の `RHOA`,
+  (0, 1] の外の `RHOA`, {0, 1, 2} の外の `MDLPR`,
   `EXTERNAL_DRIVEN_I != 0` での `EXTERNAL_DRIVEN_RW <= 0`
   (`tr/tr_api.f90:660-663`; 対ですが `INCONSISTENT_PAIR` ではなく
   ここで報告) も報告されます.
@@ -176,7 +176,8 @@ KID 7/8 モード) には 4 個のスカラーが出ます:
   なし・UFILE なしの 2 種の水素系プラズマ以外での `MDLEQE = 2`
   ({doc}`parameters` の 14 節), 内側の格子点が 3 未満, 2 以外の `MODELG`, 0 以外の
   `MDLUF`, または周辺モデルの格子点がすべて外側にある `MDEDGE = 1` での `RHOA < 1`
-  ({doc}`parameters` の 6 節). また報告だけのものとして, イオンの
+  ({doc}`parameters` の 6 節), 0 以外の `MDLUF` での `MDLPR` 1 か 2 (サイクロトロン放射は
+  データなしでだけ扱う; {doc}`parameters` の 8 節). また報告だけのものとして, イオンの
   電荷密度から大きい方の 1e-3 を超えて離れた `PN[1]` または
   `PNS[1]` (準中性, {doc}`parameters` の 3 節; task-web-client #200).
   UFILE モードでは報告せず, 種ごとの分布のチェック (`MODELG = 9` での

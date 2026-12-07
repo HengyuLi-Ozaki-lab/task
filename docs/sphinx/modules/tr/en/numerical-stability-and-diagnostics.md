@@ -181,6 +181,7 @@ of them, and `MISSING_REQUIRED` is reserved for a later category
   the equation switches and the particle sources (section 14 of
   {doc}`parameters`), the edge model (`MDEDGE` other than 0 or 1,
   a `CSPRS` below 0 with `MDEDGE = 1`), `RHOA` outside (0, 1],
+  `MDLPR` outside {0, 1, 2},
   and `EXTERNAL_DRIVEN_RW <= 0` with `EXTERNAL_DRIVEN_I != 0` (`tr/tr_api.f90:660-663`), a pair
   that is reported here rather than as `INCONSISTENT_PAIR`.
 
@@ -197,7 +198,9 @@ of them, and `MISSING_REQUIRED` is reserved for a later category
   {doc}`parameters`); `RHOA < 1` with fewer than 3 mesh points
   inside it, with a `MODELG` other than 2, with `MDLUF` other
   than 0, or with `MDEDGE = 1` and every point of the edge model
-  outside it (section 6 of {doc}`parameters`); and, reported only, `PN[1]` or `PNS[1]`
+  outside it (section 6 of {doc}`parameters`); `MDLPR` 1 or 2 with `MDLUF`
+  other than 0, cyclotron radiation being taken without data only
+  (section 8 of {doc}`parameters`); and, reported only, `PN[1]` or `PNS[1]`
   away from the ions' charge density by more than 1e-3 of the
   larger (quasi-neutrality, section 3 of {doc}`parameters`;
   task-web-client #200), outside the UFILE modes and not beside
