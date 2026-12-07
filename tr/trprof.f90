@@ -332,10 +332,19 @@ CONTAINS
          PNSS(7)=PNS(7)
          PNSS(8)=PNS(8)
          IF(RHOA.NE.1.D0) THEN
-            PNSSA(1)=PNSA(1)
-            PNSSA(2:NSMAX)=PNSA(2:NSMAX)*DILUTE
-            PNSSA(7)=PNSA(7)
-            PNSSA(8)=PNSA(8)
+            IF(MDLUF.EQ.0) THEN
+!              No data: the density at rho = RHOA is the start profile's
+!              there (TR_EDGE_DETERMINER), as diluted above. PNSA is read
+!              from data only and is 0 here.
+               PNSSA(1:NSMAX)=RN(NRAMAX,1:NSMAX)
+               PNSSA(7)=RN(NRAMAX,7)
+               PNSSA(8)=RN(NRAMAX,8)
+            ELSE
+               PNSSA(1)=PNSA(1)
+               PNSSA(2:NSMAX)=PNSA(2:NSMAX)*DILUTE
+               PNSSA(7)=PNSA(7)
+               PNSSA(8)=PNSA(8)
+            ENDIF
          ENDIF
       ELSE
          PNSS(1:NSMAX)=PNS(1:NSMAX)
