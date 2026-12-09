@@ -10,6 +10,73 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- **TR registry: CDBM05 and the radiation model, `MDCD05` and `MDLPR`.** `tr_set_param` takes `MDCD05`: 0, the
+  default, is the original CDBM; any other value multiplies CDBM's factor `FS`, and so the turbulent diffusivity of
+  electrons and ions, by `(2 sqrt(kappa) / (1 + kappa**2))**1.5` on each surface, `kappa` its elongation `RKPRHO`
+  (`tr/trcoef_turbulence.f90`), which `MDLKAI` 31 and 32 read and no other model does. Under `MODELG` 2 without
+  experimental data (`MDLUF` 0) `RKPRHO` is `RKAP` on every surface, so the switch is CDBM with `CK0` and `CK1`
+  scaled by that factor: measured on the PLATO case to 2e-14 (`MDLKAI` 31) and 7e-15 (32), and on a burning-plasma
+  study's ITER-size case (`RA` 1.84, 14.2 MA, 2000 s, `kappa` 1.85, factor 0.482) equal in every digit shown to the
+  run with `CK0` and `CK1` 5.789: `QF` 26.871 against CDBM's 14.60. Every integer the registry takes is valid (2 and
+  -1 are 1 bit for bit). `tr_set_param` takes `MDLPR`, the radiation loss of the energy equation (`TRLOSS`,
+  `tr/tradat.f90`): 0, the default, bremsstrahlung and line radiation; 1 also the cyclotron radiation of CYTRAN
+  (`TR_CYTRAN`, with `tr_init`'s wall absorption `SYNCABS` 0.2 and mode reflection `SYNCSELF` 0.95); 2 acts as 1, bit
+  for bit. On the 15 MA ITER-size case at 2000 s, `MDLPR` 1 lowers `T_e(0)` from 25.89 to 24.78 keV and the alpha
+  power from 143.5 to 139.2 MW (`QF` 18.73 to 18.15). Before a run `tr_run` refuses and `tr_validate` reports
+  (`radiation_violations`, `tr/tr_api.f90`) `MDLPR` outside {0, 1, 2} (`OUT_OF_RANGE`): without data `TRLOSS` sums
+  the loss for those three only, so any other value left it at 0 in the energy equation while `POUT` still counted
+  the bremsstrahlung and line radiation as lost (measured with `MDLPR` 3 on the 15 MA case at 2000 s: `T_e(0)` 26.61
+  keV against 25.89 with `MDLPR` 0, and `POUT` 212.9 MW for an input power `PINT` of 185.8 MW); and, as
+  `INCONSISTENT_PAIR`, `MDLPR` 1 or 2 with `MDLUF` other than 0: with experimental data (1, 2, 3) the energy equation
+  takes the data's loss whatever `MDLPR` is, and with any `MDLUF` but 0, under a `MODELG` other than 3, 5, 8 and 9,
+  CYTRAN divides by the geometry `ABB1RHO`, `PVOLRHOG` and `PSURRHOG` that `TRSTGF`'s data branch leaves at 0 (read
+  in the source; not run, no UFILE data being at hand: the library reads them from `tr_init`'s directory `KUFDIR`,
+  relative to the working directory, which the registry does not set). Both names join `value_refused`'s integer list
+  and are structural (`tr_param_class` 0). `tr_mcp` declares both; the README and the sphinx pages (en, ja) have
+  their rows. Tests: `python/trlib/tests/test_registry_cdbm05_radiation.py` (44, on the PLATO case; all fail on a
+  build without this change, and the twelve on the refusals on a build without `radiation_violations`).
+
+- **TR registry: the fixed edge region, `RHOA`.** `tr_set_param` takes `RHOA`, the normalized radius of the edge of
+  the transport region (`tr_init` sets 1, the whole mesh). With `RHOA < 1` the transport equations are solved on the
+  mesh points `NR <= NRAMAX = INT(RHOA*NRMAX)` (`tr/trprep.f90`), so the edge is the face rho = `NRAMAX/NRMAX`, at or
+  below `RHOA` (`INT` truncates in double precision: 0.58*50 is 28.999999999999996, so `RHOA` 0.58 with `NRMAX` 50
+  solves 28 points, the face at 0.56; `RHOA` = (`NRAMAX` + 0.5)/`NRMAX` gives `NRAMAX` points whatever the rounding,
+  and without data the solver uses `RHOA` only through `NRAMAX` and as the switch `RHOA /= 1`). Without experimental
+  data (`MDLUF` 0) the start profile's densities and temperatures on the point `NRAMAX` are the boundary values
+  there, and the points outside keep the start profile (shaped by `PN`, `PT`, `PNS`, `PTS`, `PROFN1`, `PROFN2`, and
+  `PROFT1`, `PROFT2`, which the registry does not set). With the current set (`MDLCD` 0 and `MDLEQB` 1, the defaults)
+  the boundary condition of the poloidal field puts the whole plasma current `RIP` inside that face: `q` on it equals
+  the edge `q` of the plasma cut there (the PLATO case, to 3e-16). The faces outside keep the start profile's
+  enclosed current, so the first point outside carries the difference, and the sums over the whole mesh, `AJT` and
+  `AJTTOR` (which normalizes `ALI`), stay at the start profile's current, `RIPS` at `tr_prep`, continuations
+  included: they equal `RIP` only while `RIP` is still the current at the preparation (PLATO with `RIPE` 0.05: `RIP`
+  0.050, `AJT` 0.0400 in every row, also in a continuation at the constant 0.05). `VLOOP` is the one-turn voltage on
+  the last solved point. The global quantities (`WPT`, `PNFT`, `QF`, the betas) sum over the whole mesh, the points
+  outside included; of `POUT`, the conducted and convected power is the flux through the face, and the radiation,
+  charge-exchange and ionization losses integrate the whole mesh. `tr_get_state` gives every mesh point and
+  `tr_continue` goes on from a run with `RHOA < 1` (`whole_mesh_after_loop`, `tr/tr_api.f90`: `tr_loop` returns with
+  `NRMAX` narrowed to `NRAMAX`). Before a run `tr_run` refuses and `tr_validate` reports (`rhoa_violations`) `RHOA`
+  outside (0, 1] (`OUT_OF_RANGE`; measured: array bounds in `tr_prof` at 0, -0.5 and 1.1) and, as
+  `INCONSISTENT_PAIR`, `RHOA < 1` with fewer than 3 mesh points inside (array bounds with 2), with a `MODELG` other
+  than 2 (under 3, 5, 8 and 9 TR reads EQ's metric through bpsd on the narrowed mesh, which bpsd does not keep:
+  non-finite at the first step under `MODELG` 3 and 9; under the others the frozen points get no start current,
+  `tr_prof_current` running under `MODELG` 2 only, and their `q` is not finite: measured under 0 and 1, which end
+  non-finite at the first step with `RHOA` 1 too), with `MDLUF` other than 0 (the boundary values are the start
+  profile's only without data), or with `MDEDGE` 1 when `NRAMAX` is below the edge model's first point
+  `NINT(0.93*NRMAX)` (`RHOA` 0.9 and 0.92 with `MDEDGE` 1 gave the run of `MDEDGE` 0). `RHOA` is structural
+  (`tr_param_class` 0): `tr_continue` refuses after a set of it and a new `tr_run` takes it. `tr_mcp` declares it;
+  the README and the sphinx pages (en, ja) have its row and the refusals. Tests:
+  `python/trlib/tests/test_registry_rhoa.py` (60, on the PLATO case with `RHOA` 0.9: the points outside keep the
+  start profile to 1e-12, the last solved point stays near the boundary values, `q`, `AJT` and `AJTTOR` as above with
+  and without a current ramp, `VLOOP` within 2 % of the cut plasma's, `POUT` at the measured share of the input
+  power, a run in segments equals one run to 1e-12, the edge model inside the region, the refusals). Measured on a
+  burning-plasma study's ITER-size case (`MODELG` 2, `RA` 2.0, `NRMAX` 50, 2000 s; `RHOA` 0.92 with 4.2 keV and
+  0.85e20 m^-3 on the last solved point, 14.2 MA) against the same case cut at r/a 0.92 (`RA` 1.84, `NRMAX` 46, those
+  values at its edge): alpha power `PNFT` 112.5 and 112.1 MW, `QF` 14.61 and 14.60, `T_e(0)` 25.02 and 24.94 keV, `q`
+  2.02755 on the face rho 0.92 in both; `WPT` +2.3 % (the points outside). With 15 MA in both, 126.8 and 126.1 MW.
+  `DT` 0.05 s changes none of these digits; `NRMAX` 100 with the same values on the last solved point changes `PNFT`
+  by +0.9 % (the cut case's `NRMAX` 92, by -0.4 %).
+
 - **TR registry: the edge model, `MDEDGE` and `CSPRS`.** `tr_set_param` takes `MDEDGE` (0 off, 1 on) and `CSPRS`:
   with `MDEDGE` 1 the weights of the turbulent diffusivities, `CDH` (heat) and `CDP` (particles), are replaced by
   `CSPRS` on the mesh points `NR >= NREDGE = NINT(0.93 NRMAX)` (`trcoef_neoclassical.f90`, `trcoef_adhoc.f90`), a
@@ -538,6 +605,35 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   changed).
 
 ### Fixed
+
+- **TR: five faults on the path of a run with `RHOA < 1`**, which the registry now reaches (`tr2` reached it
+  through its namelist only).
+  - `TRGLOB`'s `DSRHO` and `TRATOT`'s spline arrays `DERIV`, `U0` and `U` (`tr/trrslt_globals.f90`) were sized on
+    entry, where `NRMAX` is still `NRAMAX`, and filled up to `NROMAX`: an array-bounds error at the first step under
+    run-time checks, a write past them without. They are sized `MAX(NRMAX, NROMAX)`.
+  - With `MDLUF` 0, `tr_prof_impurity` (`tr/trprof.f90`) replaced the boundary densities at rho = `RHOA`, `PNSSA`,
+    which `TR_EDGE_DETERMINER` had set to the start profile's on `NRAMAX`, with `PNSA`, which only experimental data
+    set and which is 0 here. Measured on the PLATO case (`RHOA` 0.9, 20 steps of 0.1 ms): on the last solved point
+    `T_e` went from 34.9 to 9.8 eV with the densities fixed, and with them evolved `n_e` went to 0 and `T_e` to 552
+    eV; now 35.8 eV and 0.051e20 m^-3 in both. It now takes the start profile's densities on `NRAMAX`, diluted as the
+    profile is; for `tr2`'s neutrals (`MDLEQ0` 1, which the library does not reach) that moves the boundary densities
+    `PNSSA(7)` and `PNSSA(8)` from 0 to the start profile's as well.
+  - `TRGLOB`'s power and particles leaving the plasma, `POUT` and `SOUT`, took the flux at the last solved face
+    towards rho = 1's boundary values `PNSS` and `PTS` rather than those the solve used there (`PNSSA`, `PTSA`;
+    `RNV` and `RTV` in `tr/trexec.f90`): 47 times the input power on the PLATO case; now 0.79 of it there, and on the
+    ITER-size case above 150.7 MW of 151.0 MW at 2000 s. Of the library's outputs the scalar `POUT` and the
+    history's `POUT` column change (`SOUT` is not among them).
+  - `TRGLOB`'s one-turn voltage `VLOOP` was `EZOH` on the last point of the whole mesh, which keeps the start
+    profile: -0.000975 V in every row on the PLATO case. It is now taken on the last solved point, `NRAMAX`: 1.563 V
+    after 20 steps, against 1.559 V for the plasma cut at rho 0.9 with the same values at its edge.
+  - `tr_bpsd_put` (`tr/trbpsd.f90`), which `tr_loop` calls on the narrowed mesh, converted only the points up to
+    `NRAMAX` into bpsd's `plasmaf`, whose rows run to `NROMAX + 1`: the rows from `NRAMAX + 2` on held unset memory
+    (NaN in a build with `-finit-real=snan`) for any other code in the process that reads `plasmaf`. It now converts
+    the whole mesh, the frozen points included. TR reads back only the rows up to `NRAMAX` (`tr_bpsd_get`), which do
+    not change: the PLATO runs bit-identical.
+
+  With `RHOA` 1 nothing changes: the suite, and a 15 MA ITER-size case under `MODELG` 2 over 2000 s, bit-identical
+  between the builds before and after (the final profiles in double precision, every history column at every step).
 
 - **TR: the edge model's weight stayed on the ions' core.** `TRCFAD`'s loop over the net particle diffusivity
   (`tr/trcoef_adhoc.f90`, "NET PARTICLE PINCH") ran over the species outside and the radius inside: `CDP`, set to

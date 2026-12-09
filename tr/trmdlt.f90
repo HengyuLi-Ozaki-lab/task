@@ -120,8 +120,8 @@
 !     back; this error path has to do the same or the caller keeps the
 !     wider value.  Same shape as the two returns in TRCALC.  Reachable
 !     only from standalone tr2 -- trmenu.f90 is in SRCS_MENU and is not
-!     linked into libtrapi.so -- which is also the only path on which
-!     RHOA can be set away from 1.
+!     linked into libtrapi.so; the library sets RHOA (tr_set_param) but
+!     never reaches this routine.
       IF(RHOA.NE.1.D0) NRMAX=NRAMAX
       RETURN
 

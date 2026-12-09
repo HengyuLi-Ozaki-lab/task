@@ -146,10 +146,10 @@ CONTAINS
     ! Zero-init BP/RDP/RPSI: when libtrapi.so re-ALLOCATEs after a
     ! finalize+init cycle, glibc malloc may return the same chunk that
     ! tst2 freed in DEALLOCATE_TRCOMM, so the new "uninit" memory holds
-    ! the previous run's poloidal-field values. trcalc.f90:102 *does*
+    ! the previous run's poloidal-field values. trcalc.f90:103 *does*
     ! overwrite BP every step, but RDP feeds into that very assignment
     ! (BP=AR1RHOG*RDP/RR), and stale RDP can leak into BP. Same for
-    ! EZOH (trcalc.f90:1168) and any profile that an MDL flag short-circuits
+    ! EZOH (trcalc.f90:1169) and any profile that an MDL flag short-circuits
     ! out of being recomputed.
     BP(:)   = 0.D0
     RDP(:)  = 0.D0
@@ -255,10 +255,10 @@ CONTAINS
       IF(ierr /= 0) RETURN
     ! Zero-init sister arrays of PNSS (PR #119). When NSMAX < NSM
     ! (e.g. tst2 has NSMAX=2 but NSM=4 hard-coded in tr/trcom0.f90:11),
-    ! tr_prof_impurity (trprof.f90:319-322,329-331) only writes
+    ! tr_prof_impurity (trprof.f90:339-346,354-356) only writes
     ! PNSSA(1), PNSSA(2:NSMAX), PNSSA(7), PNSSA(8) -- leaving
     ! PNSSA(NSMAX+1 .. NSM) untouched. TR_EDGE_SELECTOR/DETERMINER
-    ! (trprof.f90:680-720) then reads PNSSA(NS)/PNSA(NS)/PTSA(NS) for
+    ! (trprof.f90:691-755) then reads PNSSA(NS)/PNSA(NS)/PTSA(NS) for
     ! NS=1..NSM=4 in DO NS=1,NSM loops, getting machine-dependent
     ! garbage that cascades to NaN/negative T in libtrapi.so callers
     ! (libtrapi sees non-zero heap from prior Python+numpy mallocs).
@@ -326,7 +326,7 @@ CONTAINS
     ALLOCATE(PNSSO(NSTM),PTSO(NSTM),PNSSAO(NSTM),PTSAO(NSTM),STAT=ierr)
       IF(ierr /= 0) RETURN
     ! Zero-init the saved/restored edge profiles. TR_EDGE_SELECTOR
-    ! (trprof.f90:680-720) saves PNSS->PNSSO, PTS->PTSO, then later
+    ! (trprof.f90:691-755) saves PNSS->PNSSO, PTS->PTSO, then later
     ! restores PNSS<-PNSSO, etc., using DO NS=1,NSM (hard-coded NSM=4).
     ! When NSMAX<4 and the process heap is non-zero (libtrapi.so loaded
     ! by Python), PNSSO(3:4)/PNSSAO(3:4) contain junk on the first save

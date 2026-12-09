@@ -27,7 +27,7 @@
            RG, RM, RN, RT, RW, RNF, &
            BP, EZOH, BETA, BETA0, BETAA, BETAL, BETAN, BETAP, BETAP0, BETAPA, &
            BETAPL, BETAQ, BETAQ0, &
-           PA, PNSS, PTS, GT, &
+           PA, PNSS, PTS, PNSSA, PTSA, GT, &
            AJ, AJBS, AJBST, AJNB, AJNBT, AJOH, AJOHT, AJRF, AJRFT, AJRFV, &
            AJRFVT, AJT, AJTOR, AJTTOR, &
            ANS0, ANSAV, ANF0, ANFAV, ANLAV, &
@@ -49,8 +49,10 @@
       IMPLICIT NONE
       INTEGER:: NEQ, NF, NMK, NR, NRL, NS, NSSN, NSSN1, NSVN, NSVN1, NSW, NW
       REAL(rkind)   :: ANFSUM, C83, DRH, DV53, PAI, PLST, RNSUM, RNTSUM, &
-           & RTSUM, RWSUM, SLST, SUMM, SUML, SUMP, VOL, WPOL
-      REAL(rkind),DIMENSION(NRMAX):: DSRHO
+           & RTSUM, RWSUM, SLST, SUMM, SUML, SUMP, VOL, WPOL, PNSB, PTSB
+!     DSRHO is filled up to NROMAX: sized on entry, where NRMAX is still
+!     NRAMAX when RHOA < 1 (widened on the next line).
+      REAL(rkind),DIMENSION(MAX(NRMAX,NROMAX)):: DSRHO
 
       IF(RHOA.NE.1.D0) NRMAX=NROMAX
 
@@ -279,16 +281,28 @@
          DO NW=1,NEQMAX
             NSSN1=NSS(NW)
             NSVN1=NSV(NW)
+!           The boundary values of the solve (RNV, RTV in trexec.f90): at
+!           rho = RHOA those of the start profile on NRAMAX, not rho = 1's.
+!           NSSN1 is 0 for the field equation (NSVN1 0).
+            IF(NSVN1.EQ.1.OR.NSVN1.EQ.2) THEN
+               IF(RHOA.EQ.1.D0) THEN
+                  PNSB=PNSS(NSSN1)
+                  PTSB=PTS (NSSN1)
+               ELSE
+                  PNSB=PNSSA(NSSN1)
+                  PTSB=PTSA (NSSN1)
+               ENDIF
+            ENDIF
             IF(NSVN1.EQ.1) THEN
                SUML=SUML+(-DD(NEQ,NW,NMK,NSW)/3.D0)*DRH *RN(NRL-1,NSSN1) &
      &                  +  DD(NEQ,NW,NMK,NSW)*3.D0 *DRH *RN(NRL  ,NSSN1) &
      &                  +( VV(NEQ,NW,NMK,NSW)      *DRH &
-     &                    -DD(NEQ,NW,NMK,NSW)*C83 )*DRH *PNSS(NSSN1)
+     &                    -DD(NEQ,NW,NMK,NSW)*C83 )*DRH *PNSB
             ELSEIF(NSVN1.EQ.2) THEN
                SUML=SUML+(-DD(NEQ,NW,NMK,NSW)/3.D0)*DRH *RN(NRL-1,NSSN1)*RT(NRL-1,NSSN1) &
      &                  +  DD(NEQ,NW,NMK,NSW)*3.D0 *DRH *RN(NRL  ,NSSN1)*RT(NRL  ,NSSN1) &
      &                  +( VV(NEQ,NW,NMK,NSW)      *DRH &
-     &                    -DD(NEQ,NW,NMK,NSW)*C83  *DRH)*PNSS(NSSN1)*PTS (NSSN1)
+     &                    -DD(NEQ,NW,NMK,NSW)*C83  *DRH)*PNSB*PTSB
             ENDIF
          ENDDO
          IF(NSVN.EQ.1) THEN
@@ -345,7 +359,13 @@
       WPOL=SUM(ABVRHOG(1:NRMAX)*RDPVRHOG(1:NRMAX)**2*DVRHOG(1:NRMAX))*DR/(2.D0*RMU0)
       ALI=4.D0*WPOL/(RMU0*RR*(AJTTOR*1.D6)**2)
 
-      VLOOP = EZOH(NRMAX)*2.D0*PI*RR
+!     The one-turn voltage at the last solved point: under RHOA < 1 NRMAX is NROMAX here, and EZOH there is
+!     the frozen start profile's.
+      IF(RHOA.NE.1.D0) THEN
+         VLOOP = EZOH(NRAMAX)*2.D0*PI*RR
+      ELSE
+         VLOOP = EZOH(NRMAX)*2.D0*PI*RR
+      ENDIF
 
 !     *** Confinement scalings (TOKAMAKS 3rd p183,184) ***
 !        TAUE89: ITER89-P L-mode scaling
@@ -417,8 +437,9 @@
       IMPLICIT NONE
       INTEGER:: IERR, NR
       REAL(rkind)   :: RMN, F0D
-      REAL(rkind),DIMENSION(NRMAX):: DERIV, U0
-      REAL(rkind),DIMENSION(4,NRMAX):: U
+!     Sized for NROMAX: the spline below runs on the widened NRMAX.
+      REAL(rkind),DIMENSION(MAX(NRMAX,NROMAX)):: DERIV, U0
+      REAL(rkind),DIMENSION(4,MAX(NRMAX,NROMAX)):: U
       REAL(rkind)   :: TRCOFS
       REAL   :: GUCLIP
 

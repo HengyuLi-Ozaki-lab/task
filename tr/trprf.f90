@@ -134,8 +134,8 @@
       END IF   ! end of RF heating + current drive block
 
 ! ----- L-7b-i: external driven current (scalar API, Gaussian profile) -----
-! AJRFT [MA] = SUM(AJRF * DSRHO) * DR / 1.D6  (per trrslt_globals.f90:240)
-! DSRHO(NR) = DVRHO(NR) / (2*PI*RR)            (per trrslt_globals.f90:72)
+! AJRFT [MA] = SUM(AJRF * DSRHO) * DR / 1.D6  (per trrslt_globals.f90:242)
+! DSRHO(NR) = DVRHO(NR) / (2*PI*RR)            (per trrslt_globals.f90:74)
 ! → AJRFT [MA] = SUM(AJRF * DVRHO) * DR / (2*PI*RR * 1.D6)
 ! Choose AJ_ext(NR) such that the integrated total → EXTERNAL_DRIVEN_I [MA] exactly:
 !   SUM(AJ_ext * DVRHO * DR) = EXTERNAL_DRIVEN_I * 1.D6 * 2*PI*RR  [A·m]

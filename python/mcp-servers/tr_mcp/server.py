@@ -121,6 +121,7 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
     # --- plasma arrays (1..NSMM) ------------------------------------
     "NSMAX":  {"type": "int",   "group": "plasma",       "description": "number of species"},
     "NRMAX":  {"type": "int",   "group": "plasma",       "description": "TR radial mesh points"},
+    "RHOA":   {"type": "float", "group": "plasma",       "description": "edge of the transport region, normalized radius (0 < RHOA <= 1, default 1): below 1 the transport is solved on the mesh points NR <= INT(RHOA*NRMAX) only (INT truncates: RHOA = (NRAMAX + 0.5)/NRMAX gives NRAMAX points), with the start profile's values on the last of them as the boundary values and the start profile kept outside; with the current set (MDLCD 0, MDLEQB 1: the defaults) the plasma current RIPS/RIPE flows inside the face NRAMAX/NRMAX (at or below RHOA), while AJT and AJTTOR, summed over the whole mesh, keep the start profile's current (RIPS at the preparation, continuations included). Refused before a run with fewer than 3 mesh points inside, with a MODELG other than 2 (3, 5, 8, 9: bpsd does not keep the narrowed mesh of EQ's metric; the others give the frozen points no start current), with MDLUF other than 0, or with MDEDGE 1 when INT(RHOA*NRMAX) < NINT(0.93*NRMAX) (the edge model would act on frozen points only)"},
     "PA":     {"type": "float[NSMM]", "group": "plasma", "description": "atomic mass per species (1-origin)"},
     "PZ":     {"type": "float[NSMM]", "group": "plasma", "description": "charge number per species"},
     "PN":     {"type": "float[NSMM]", "group": "plasma", "description": "initial density per species [10^20 m^-3]"},
@@ -151,6 +152,7 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
     "CHP":    {"type": "float", "group": "transport",    "description": "tuning coefficient"},
     "CK0":    {"type": "float", "group": "transport",    "description": "tuning coefficient"},
     "CK1":    {"type": "float", "group": "transport",    "description": "tuning coefficient"},
+    "MDCD05": {"type": "int",   "group": "transport",    "description": "CDBM05: 0 = the original CDBM, any other value = CDBM05, which multiplies CDBM's turbulent diffusivity by (2 sqrt(kappa) / (1 + kappa^2))^1.5 on each surface (kappa its elongation); acts with MDLKAI 31 and 32 only"},
     "CDH":    {"type": "float", "group": "transport",    "description": "turbulent heat-diffusivity sum weight"},
     "CNH":    {"type": "float", "group": "transport",    "description": "neoclassical heat-diffusivity sum weight"},
     # --- module switches -------------------------------------------
@@ -161,6 +163,7 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
     "MDLPEL": {"type": "int", "group": "modules", "description": "pellet injection module"},
     "MDLJBS": {"type": "int", "group": "modules", "description": "bootstrap-current model"},
     "MDLST":  {"type": "int", "group": "modules", "description": "sawtooth model"},
+    "MDLPR":  {"type": "int", "group": "modules", "description": "radiation loss in the energy equation: 0 = bremsstrahlung and line radiation, 1 = also cyclotron radiation (CYTRAN, wall absorption 0.2 and mode reflection 0.95 as tr_init sets them); 2 acts as 1; another value is refused before a run (without data it drops the radiation from the energy equation), and so are 1 and 2 with MDLUF other than 0 (with MDLUF 1 to 3 the data give the loss; under a MODELG other than 3, 5, 8, 9 CYTRAN runs on geometry left at 0)"},
     "TPRST":  {"type": "float", "group": "modules", "description": "sawtooth period [s]"},
     "MDLNF":  {"type": "int", "group": "modules", "description": "neutron/fusion module"},
     "MDLUF":  {"type": "int", "group": "modules", "description": "UFILE I/O mode"},
@@ -226,10 +229,10 @@ SCALAR_SCHEMA: Dict[str, Dict[str, str]] = {
     "TAUE2":  {"unit": "s",   "description": "energy confinement time, transient: WPT / (PINT - WPDOT)"},
     "ZEFF0":  {"unit": "",    "description": "effective charge number on axis"},
     "ALI":    {"unit": "",    "description": "internal inductance"},
-    "RQ1":    {"unit": "m",   "description": "distance of the q = 1 surface from the axis (0 when q0 >= 1). When q already exceeds 1 in the first cell, TRGLOB's first-cell branch (tr/trrslt_globals.f90:374) multiplies by DR, which is a normalised radius, not by RA: the value is then a fraction of the minor radius, not metres (for the TASK developers)"},
+    "RQ1":    {"unit": "m",   "description": "distance of the q = 1 surface from the axis (0 when q0 >= 1). When q already exceeds 1 in the first cell, TRGLOB's first-cell branch (tr/trrslt_globals.f90:394) multiplies by DR, which is a normalised radius, not by RA: the value is then a fraction of the minor radius, not metres (for the TASK developers)"},
     "AJRFT":  {"unit": "MA",  "description": "RF and external driven current; a part of AJT: the integral of its parallel current density, so the four parts add up to AJT, not to AJTTOR"},
     "PNFT":   {"unit": "MW",  "description": "power of the charged fusion products (TR's PNF): the alpha power for D-T (MDLNF 1 to 4; P_fus = 5 PNFT), alpha and proton together for D-He3 (MDLNF 5, 6; tr/trpnf.f90:214)"},
-    "QF":     {"unit": "",    "description": "5 PNFT / (POHT + PNBT + PRFST + PEXST), TRGLOB's D-T fusion gain whatever the reaction (tr/trrslt_globals.f90:366): for D-He3 (MDLNF 5, 6) the fusion gain is QF / 5"},
+    "QF":     {"unit": "",    "description": "5 PNFT / (POHT + PNBT + PRFST + PEXST), TRGLOB's D-T fusion gain whatever the reaction (tr/trrslt_globals.f90:386): for D-He3 (MDLNF 5, 6) the fusion gain is QF / 5"},
     "PINT":   {"unit": "MW",  "description": "total input power: POHT + PNBT + PRFST + PNFT + PEXST (the charged fusion products PNFT included)"},
     "POHT":   {"unit": "MW",  "description": "ohmic power"},
     "PNBT":   {"unit": "MW",  "description": "neutral-beam power"},
@@ -240,12 +243,12 @@ SCALAR_SCHEMA: Dict[str, Dict[str, str]] = {
     "AJOHT":  {"unit": "MA",  "description": "ohmic current, AJT - AJNBT - AJRFT - AJBST; a part of AJT: the integral of its parallel current density, so the four parts add up to AJT, not to AJTTOR"},
     "AJNBT":  {"unit": "MA",  "description": "neutral-beam driven current; a part of AJT: the integral of its parallel current density, so the four parts add up to AJT, not to AJTTOR"},
     "AJBST":  {"unit": "MA",  "description": "bootstrap current; a part of AJT: the integral of its parallel current density, so the four parts add up to AJT, not to AJTTOR. TR's own plot of the bootstrap fraction Ibs/Ip divides it by AJTTOR (tr/trgrat.f90)"},
-    "RIP":    {"unit": "MA",  "description": "plasma current at this time: under MODELG 3, 5 and 8 the equilibrium's boundary current, which tr_bpsd_get also writes into RIPS and RIPE (tr/trbpsd.f90:413-416), so not the current that was set; under MDLUF 1 and 3 interpolated from the experimental data (RIPU, tr/trexec.f90:314-319); otherwise RIPS ramping to RIPE over a call of tr_run or continue_run (tr/trloop.f90:44-45, tr/trexec.f90:310)"},
-    "VLOOP":  {"unit": "V",   "description": "one-turn voltage at the edge"},
+    "RIP":    {"unit": "MA",  "description": "plasma current at this time: under MODELG 3, 5 and 8 the equilibrium's boundary current, which tr_bpsd_get also writes into RIPS and RIPE (tr/trbpsd.f90:418-421), so not the current that was set; under MDLUF 1 and 3 interpolated from the experimental data (RIPU, tr/trexec.f90:314-319); otherwise RIPS ramping to RIPE over a call of tr_run or continue_run (tr/trloop.f90:44-45, tr/trexec.f90:310)"},
+    "VLOOP":  {"unit": "V",   "description": "one-turn voltage at the edge: on the last mesh point, the last solved one (NR = INT(RHOA*NRMAX)) under RHOA < 1"},
     "WPDOT":  {"unit": "MW",  "description": "rate of change of WPT between the last two global evaluations"},
     "H98Y2":  {"unit": "",    "description": "H factor: TAUE2 / TAUE98"},
     "TAUE98": {"unit": "s",   "description": "IPB98(y,2) confinement time scaling"},
-    "AJTTOR": {"unit": "MA",  "description": "plasma current: the toroidal current density integrated over the cross-section, the current inside the edge surface by Ampere's law (TR's own plots call it IP), as TRAJOH last computed the density (it does not with MDLEQB 0, MDLJQ other than 1 and MDLUF 1 or 2). With the current set and the poloidal-field equation solved (MDLCD 0, MDLUF 0, MDLEQB 1) it is the RIP the step was solved with, unless a sawtooth crash mixed out to the edge: RIP takes the step's increment after the solve, so during a ramp RIP is ahead of it by DIPDT DT"},
+    "AJTTOR": {"unit": "MA",  "description": "plasma current: the toroidal current density integrated over the cross-section, the current inside the edge surface by Ampere's law (TR's own plots call it IP), as TRAJOH last computed the density (it does not with MDLEQB 0, MDLJQ other than 1 and MDLUF 1 or 2). With the current set and the poloidal-field equation solved (MDLCD 0, MDLUF 0, MDLEQB 1) it is the RIP the step was solved with, unless a sawtooth crash mixed out to the edge: RIP takes the step's increment after the solve, so during a ramp RIP is ahead of it by DIPDT DT. Under RHOA < 1 the solve puts RIP inside the face NRAMAX/NRMAX while the faces outside keep the start profile: AJTTOR and AJT stay at the start profile's current, RIPS at the preparation, continuations included, and equal RIP only while RIP is still the current at the preparation"},
 }
 
 
@@ -272,9 +275,9 @@ HISTORY_SCHEMA: Dict[str, Dict[str, str]] = {
     "PRFD": {"unit": "MW", "description": "RF power into species 2 (first bulk ion)"},
     "PNFT": {"unit": "MW", "description": "power of the charged fusion products: alpha for D-T (MDLNF 1 to 4), alpha and proton for D-He3 (MDLNF 5, 6)"},
     "POUT": {"unit": "MW", "description": "total output power"},
-    "VLOOP": {"unit": "V", "description": "one-turn voltage at the edge"},
+    "VLOOP": {"unit": "V", "description": "one-turn voltage at the edge: on the last mesh point, the last solved one under RHOA < 1"},
     "ALI": {"unit": "", "description": "internal inductance"},
-    "RQ1": {"unit": "m", "description": "distance of the q = 1 surface from the axis; in TRGLOB's first-cell branch (tr/trrslt_globals.f90:374) a normalised radius, not metres (for the TASK developers)"},
+    "RQ1": {"unit": "m", "description": "distance of the q = 1 surface from the axis; in TRGLOB's first-cell branch (tr/trrslt_globals.f90:394) a normalised radius, not metres (for the TASK developers)"},
     "Q0": {"unit": "", "description": "safety factor on axis; under MODELG 9 the row of a step that ends with an EQ re-solve (a multiple of NTEQIT) holds the Q0 of before the re-solve, while get_state's is recomputed after it"},
     "WPDOT": {"unit": "MW", "description": "rate of change of the stored energy"},
     "TAUE1": {"unit": "s", "description": "energy confinement time, steady state"},
@@ -299,7 +302,7 @@ HISTORY_SCHEMA: Dict[str, Dict[str, str]] = {
     "PRLT": {"unit": "MW", "description": "radiation loss (line)"},
     "BETAN": {"unit": "% m T / MA", "description": "normalised toroidal beta, 100 BETAA / (RIP / (RA BB)); computed from the row's columns"},
     "PRFST": {"unit": "MW", "description": "RF power into the four species, sum of the four PRFT columns; computed from the row's columns"},
-    "AJTTOR": {"unit": "MA", "description": "plasma current: the toroidal current density integrated over the cross-section (TR's own plots call it IP); with the current set (MDLCD 0, MDLUF 0, MDLEQB 1) the RIP the row's step was solved with, unless a sawtooth crash mixed out to the edge"},
+    "AJTTOR": {"unit": "MA", "description": "plasma current: the toroidal current density integrated over the cross-section (TR's own plots call it IP); with the current set (MDLCD 0, MDLUF 0, MDLEQB 1) the RIP the row's step was solved with, unless a sawtooth crash mixed out to the edge; under RHOA < 1 the start profile's current, RIPS at the preparation (RIP flows inside the face NRAMAX/NRMAX)"},
 }
 
 
