@@ -113,7 +113,7 @@ CONTAINS
       USE trcomm
       INTEGER :: ierr
 ! local variables
-      INTEGER :: ns,nr
+      INTEGER :: ns,nr,nrw
       REAL(rkind)    :: temp(nrmp,nsm,3)
 !=======================================================================
 
@@ -128,13 +128,18 @@ CONTAINS
       call bpsd_put_data(device,ierr)
 
       plasmaf%time=t
+! Under RHOA < 1 tr_loop calls this on the narrowed mesh (NRMAX = NRAMAX), while plasmaf has the
+! whole mesh's NROMAX+1 rows (tr_bpsd_init): convert the whole mesh, the frozen points included,
+! so that no row is left unset. The rows up to NRAMAX, which tr_bpsd_get reads back, are unchanged.
+      nrw=nrmax
+      if(rhoa.ne.1.d0) nrw=nromax
       do ns=1,nsmax
-         call mesh_convert_mtog(rn(1:nrmax,ns),temp(1:plasmaf%nrmax,ns,1), &
-                                nrmax)
-         call mesh_convert_mtog(rt(1:nrmax,ns),temp(1:plasmaf%nrmax,ns,2), &
-                                nrmax)
-         call mesh_convert_mtog(ru(1:nrmax,ns),temp(1:plasmaf%nrmax,ns,3), &
-                                nrmax)
+         call mesh_convert_mtog(rn(1:nrw,ns),temp(1:plasmaf%nrmax,ns,1), &
+                                nrw)
+         call mesh_convert_mtog(rt(1:nrw,ns),temp(1:plasmaf%nrmax,ns,2), &
+                                nrw)
+         call mesh_convert_mtog(ru(1:nrw,ns),temp(1:plasmaf%nrmax,ns,3), &
+                                nrw)
       enddo
       do nr=1,plasmaf%nrmax
          do ns=1,plasmaf%nsmax

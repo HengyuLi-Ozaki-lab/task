@@ -142,10 +142,9 @@
 !        Entry widened NRMAX to NROMAX; the normal exit below narrows it back
 !        to NRAMAX.  An early RETURN has to do the same, or the caller keeps
 !        a session whose NRMAX is the wider value.
-!        Reachable only from standalone tr2: RHOA has no CASE in
-!        tr_param_registry and trinit sets it to 1.D0, so through the C ABI
-!        it is always 1 and these lines are defensive there.  trparm's
-!        NAMELIST /TR/ does accept it, and trmenu re-runs on a live session.
+!        RHOA < 1 comes from trparm's NAMELIST /TR/ (tr2, whose trmenu
+!        re-runs on a live session) or from tr_param_registry (the library,
+!        whose tr_api widens NRMAX again when tr_loop returns).
          IF(IERR.NE.0) THEN
             IF(RHOA.NE.1.D0) NRMAX=NRAMAX
             RETURN

@@ -15,7 +15,7 @@ TR が読み込み得る支援データファイルの地図です — eqdata
 ## eqdata ファイル (EQDSK 系)
 
 `MODELG ∈ {3, 5, 8, 9}` で TR の BPSD 経由 equilibrium
-pull が走ります (`tr/trbpsd.f90:213`). この 4 値はすべて
+pull が走ります (`tr/trbpsd.f90:239`). この 4 値はすべて
 `eq` 側でも実際に外部 load を駆動しますが, 値ごとに loader
 ルーチンが異なります:
 
@@ -31,7 +31,7 @@ dispatch テーブルは `eq/eqfile.f90:186-221` にあります.
 パスは `KNAMEQ` (文字列パラメータ) で指定します. Python
 からの設定方法は {doc}`parameter-setting` 参照. ファイル
 自体は `eq` 側で読まれ, `tr` は結果の equilibrium / metric
-を BPSD broker 経由で pull するだけです (`tr/trbpsd.f90:213-245`
+を BPSD broker 経由で pull するだけです (`tr/trbpsd.f90:239-424`
 — geometry-aware な pull は `MODELG` で条件分岐).
 
 EQDSK format 自体の canonical な仕様は `eq` chapter および
@@ -60,7 +60,7 @@ TR は interpretive run の駆動入力として ufile を取り込めます.
 は namelist 専用です.** legacy `&trn` namelist 入力
 (`tr/trparm.f90:110-114`) には登場しますが,
 `tr/tr_param_registry.f90` には登録されておらず (registry
-側の "future additions" コメントは `:365-367`),
+側の "future additions" コメントは `:379-381`),
 `tr.set_param_str` 経由では設定できません. ufile dir を
 変えたいユーザは:
 

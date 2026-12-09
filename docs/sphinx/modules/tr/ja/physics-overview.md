@@ -102,9 +102,9 @@ TR は 7 個の輸送方程式スイッチ (`MDLEQ*` 群) を持ち,
 TR は「すべてのプロファイル量が単一の半径座標で indexing
 される」という意味で 1 次元です. 2 次元の equilibrium
 ジオメトリは `eq` モジュールから BPSD ブローカー経由で
-入ってきます: `tr_bpsd_get` (`tr/trbpsd.f90:160-183`) が
+入ってきます: `tr_bpsd_get` (`tr/trbpsd.f90:167-238`) が
 device + plasma の量を pull し, equilibrium / metric の pull
-は `tr/trbpsd.f90:213-245` で geometry-aware な `MODELG`
+は `tr/trbpsd.f90:239-424` で geometry-aware な `MODELG`
 設定のときだけ走ります (analytic-equilibrium 経路では skip).
 全体像は "1.5 次元" (1 次元輸送 + 2 次元 equilibrium) で,
 標準的な輸送コードのスタイルです.
@@ -127,7 +127,7 @@ TR の輸送係数は複数の独立なソースから来ており, それぞれ
 
 **公開 parameter registry に露出されている選択肢** (実行時に
 `tr.set_param` から設定可能,
-`tr/tr_param_registry.f90:56-62,194-197`):
+`tr/tr_param_registry.f90:59-65,198-201`):
 
 - **`MDLKAI` — 乱流熱輸送.** 乱流 (anomalous) 熱輸送モデル
   を選択. 選択肢は CDBM, IFS-PPPL, GLF23, mixed Bohm /
@@ -181,10 +181,10 @@ TR の輸送係数は複数の独立なソースから来ており, それぞれ
 
 - **Sawtooth 振動.** `MDLST` selector
   (`tr/trinit.f90:393-403`). 混合は `TRSAWT` で実装
-  (header が `tr/trcalc.f90:1180`,
+  (header が `tr/trcalc.f90:1185`,
   `tr/trloop.f90:61-67` から呼ばれる) され,
   温度 / 密度 / `q` の再分配ステップは
-  `tr/trcalc.f90:1235-1258` にあります. 現象論的な
+  `tr/trcalc.f90:1234-1260` にあります. 現象論的な
   reconnection / mixing モデルで, kink モードを解いている
   わけではありません.
 - **ELM 縮約.** `MDLELM` selector (`tr/trinit.f90:757-766`).
