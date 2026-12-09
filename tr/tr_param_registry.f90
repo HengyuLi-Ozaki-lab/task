@@ -44,6 +44,10 @@
 ! The fixed edge region (no transport outside rho = RHOA):
 !   - edge of the region     (RHOA)
 !
+! CDBM05 and the radiation model:
+!   - CDBM's elongation factor (MDCD05)
+!   - radiation model        (MDLPR)
+!
 ! Strings (KNAMEQ) are handled through a separate entry point:
 !   - tr_param_set_str("KNAMEQ", "eqdata.ITER01")
 !
@@ -76,6 +80,7 @@ MODULE tr_param_registry
        MDLPSC, NPSCMAX, PSCTOT, PSCR0, PSCRW, NSPSC, &
        MDEDGE, CSPRS, &
        RHOA, &
+       MDCD05, MDLPR, &
        KNAMEQ
   IMPLICIT NONE
   PRIVATE
@@ -203,6 +208,10 @@ CONTAINS
     CASE ("CHP");    CHP   = value
     CASE ("CK0");    CK0   = value
     CASE ("CK1");    CK1   = value
+    ! CDBM05 (trcoef_turbulence.f90, MDLKAI 31 and 32 only): any value but 0
+    ! multiplies CDBM's FS by (2 SQRT(kappa) / (1 + kappa**2))**1.5, kappa
+    ! the elongation RKPRHO of each surface.
+    CASE ("MDCD05"); MDCD05 = INT(value)
     ! chi_s = CDH*chi_turb + CNH*chi_NC (neoclassical, AKNC) sum weights
     ! (trcoef_neoclassical.f90:192, ENTRY TRCFDW_AKDW). Variables
     ! already existed in trcomm_param/trinit with 1.0 (neutral) defaults;
@@ -217,6 +226,10 @@ CONTAINS
     CASE ("MDLPEL"); MDLPEL = INT(value)
     CASE ("MDLJBS"); MDLJBS = INT(value)
     CASE ("MDLST");  MDLST  = INT(value)
+    ! The radiation loss in the energy equation (TRLOSS, tradat.f90): 0
+    ! bremsstrahlung and line, 1 and 2 also cyclotron (TR_CYTRAN, called for
+    ! any value above 0); others leave it 0 (radiation_violations, tr_api).
+    CASE ("MDLPR");  MDLPR  = INT(value)
     CASE ("NTEQIT")
        IF (value < 0.0_rkind) THEN; ierr = 1; ELSE; NTEQIT = INT(value); END IF
     CASE ("TPRST")
@@ -361,7 +374,7 @@ CONTAINS
           "MDLNB", "MDLEC", "MDLLH", "MDLIC", "MDLPEL", "MDLJBS", &
           "MDLST", "MDLNF", "MODEL_PNF", "MDLUF", &
           "MDNCLS", "MDLEQB", "MDLEQN", "MDLEQE", "MDLPSC", "NPSCMAX", &
-          "NSPSC", "NTEQIT", "NRMAX", "MDEDGE")
+          "NSPSC", "NTEQIT", "NRMAX", "MDEDGE", "MDCD05", "MDLPR")
        refused = ABS(value) > REAL(HUGE(0), rkind)
     END SELECT
   END FUNCTION value_refused
@@ -532,7 +545,7 @@ CONTAINS
   FUNCTION tr_param_class(name) RESULT(cls)
     CHARACTER(LEN=*), INTENT(IN) :: name
     INTEGER :: cls
-    CHARACTER(LEN=18), PARAMETER :: KNOWN_NAMES(93) = [ CHARACTER(LEN=18) :: &
+    CHARACTER(LEN=18), PARAMETER :: KNOWN_NAMES(95) = [ CHARACTER(LEN=18) :: &
          "RR", "RA", "RKAP", "RDLT", "BB", "PHIA", "MODELG", "NSMAX", &
          "PA", "PZ", "PN", "PNS", "PT", "PTS", "PROFN1", "PROFN2", "PNC", "MDLIMP", &
          "RIPS", "RIPE", "DT", "NTMAX", "NTSTEP", "EPSLTR", "LMAXTR", "NGTSTP", "NGRSTP", &
@@ -546,7 +559,7 @@ CONTAINS
          "EXTERNAL_DRIVEN_I", "EXTERNAL_DRIVEN_R0", "EXTERNAL_DRIVEN_RW", &
          "MDNCLS", "MDLEQB", "MDLEQN", "MDLEQE", "PROFJ1", "PROFJ2", "AD0", "AV0", "CDP", "CNP", &
          "MDLPSC", "NPSCMAX", "PSCTOT", "PSCR0", "PSCRW", "NSPSC", &
-         "MDEDGE", "CSPRS", "RHOA", &
+         "MDEDGE", "CSPRS", "RHOA", "MDCD05", "MDLPR", &
          "KNAMEQ" ]
     CHARACTER(LEN=32) :: b
     INTEGER :: idx

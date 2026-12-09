@@ -83,7 +83,7 @@ ms 以下の `DT` が必要になるのはまれですが, ソース駆動の
 
 ### `tr_run` `ierr=3` (`CALC_FAILED`) の診断
 
-`tr_api_run` (`tr/tr_api.f90:385,415`) は内部の `tr_prep` /
+`tr_api_run` (`tr/tr_api.f90:387,417`) は内部の `tr_prep` /
 `tr_loop` のいずれからの **非ゼロ戻り値** もすべて
 `TR_ERR_CALC_FAILED` に集約します. ラッパは故意に下流の
 失敗クラス全部を 1 つの ABI コードに潰しているため, `ierr=3`
@@ -148,23 +148,23 @@ KID 7/8 モード) には 4 個のスカラーが出ます:
 `TrDiagCode` 値のいずれかを持ちます. enum は 5 カテゴリを予約
 しており, `tr_api_validate` はそのうち 4 つを emit します.
 `MISSING_REQUIRED` は将来のカテゴリ用に予約されています
-(`tr/tr_api.f90:576`):
+(`tr/tr_api.f90:579`):
 
 - **`OUT_OF_RANGE`** — `tr_api_validate` がチェックする範囲を
   外れたパラメータ値. 例えば validate の `NSMAX` チェックは
   実行時の種数上限 `NSM = 4` (C ABI のコンパイル時上限
   `TR_MAX_NSMAX = 8` ではない) と比較するので, `NSMAX = 5` は
-  validate に到達しここで報告されます (`tr/tr_api.f90:606`).
+  validate に到達しここで報告されます (`tr/tr_api.f90:609`).
   注意: registry の宣言範囲を超える値 (例: `NSMAX > 8`) は
   validate が走る **前** に `set_param` で拒否されます
-  (`tr/tr_param_registry.f90:168-170`) ので, この診断リストには
+  (`tr/tr_param_registry.f90:173-175`) ので, この診断リストには
   現れません. validate の役割は registry が受理したが実行時には
   使えない値を catch することです. 同じコードで #189 の種ごとの
   分布, 方程式のスイッチと粒子源 ({doc}`parameters` の 14 節),
   周辺モデル (0, 1 以外の `MDEDGE`, `MDEDGE = 1` での負の `CSPRS`),
-  (0, 1] の外の `RHOA`,
+  (0, 1] の外の `RHOA`, {0, 1, 2} の外の `MDLPR`,
   `EXTERNAL_DRIVEN_I != 0` での `EXTERNAL_DRIVEN_RW <= 0`
-  (`tr/tr_api.f90:660-663`; 対ですが `INCONSISTENT_PAIR` ではなく
+  (`tr/tr_api.f90:664-667`; 対ですが `INCONSISTENT_PAIR` ではなく
   ここで報告) も報告されます.
 
 - **`OUT_OF_RANGE_AFTER_DEP`** — 自分の範囲は通るが他のパラメータ
@@ -176,7 +176,8 @@ KID 7/8 モード) には 4 個のスカラーが出ます:
   なし・UFILE なしの 2 種の水素系プラズマ以外での `MDLEQE = 2`
   ({doc}`parameters` の 14 節), 内側の格子点が 3 未満, 2 以外の `MODELG`, 0 以外の
   `MDLUF`, または周辺モデルの格子点がすべて外側にある `MDEDGE = 1` での `RHOA < 1`
-  ({doc}`parameters` の 6 節). また報告だけのものとして, イオンの
+  ({doc}`parameters` の 6 節), 0 以外の `MDLUF` での `MDLPR` 1 か 2 (サイクロトロン放射は
+  データなしでだけ扱う; {doc}`parameters` の 8 節). また報告だけのものとして, イオンの
   電荷密度から大きい方の 1e-3 を超えて離れた `PN[1]` または
   `PNS[1]` (準中性, {doc}`parameters` の 3 節; task-web-client #200).
   UFILE モードでは報告せず, 種ごとの分布のチェック (`MODELG = 9` での

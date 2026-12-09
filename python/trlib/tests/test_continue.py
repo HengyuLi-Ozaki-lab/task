@@ -383,9 +383,9 @@ def _setter_names_in_the_source():
 def test_the_known_names_are_the_cases_of_the_setter():
     """KNOWN_NAMES against the setter's CASEs, read from the source: a new CASE must be listed."""
     setter, listed = _setter_names_in_the_source()
-    assert len(setter) == 93, sorted(setter)       # today's names: a new one changes the count here too
+    assert len(setter) == 95, sorted(setter)       # today's names: a new one changes the count here too
     assert {"NTEQIT", "TPRST", "NRMAX", "MDNCLS", "MDLEQB", "MDLPSC", "NSPSC", "MDEDGE", "CSPRS", "RHOA",
-            "KNAMEQ"} <= setter
+            "MDCD05", "MDLPR", "KNAMEQ"} <= setter
     assert listed == setter, (sorted(listed - setter), sorted(setter - listed))
     assert CONTROL <= setter
 

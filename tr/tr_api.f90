@@ -85,8 +85,9 @@ MODULE tr_api
   ! density / temperature), species bounded by TR_MAX_NSMAX.
   ! + RIPS, RIPE (current_for_eq); + the equation switches, NPSCMAX and three per particle source
   ! (source_and_equation_violations; NPSCM = 10, tr/trcomm_const.f90); + NRMAX (mesh_violation); + the ten EQ mesh sizes
-  ! (eq_mesh_violation); + MDEDGE and CSPRS (edge_model_violations); + RHOA (rhoa_violations)
-  INTEGER, PARAMETER :: SPC_MAX_VIOL = 3 * TR_MAX_NSMAX + 2 + 6 + 3 * 10 + 1 + 10 + 2 + 1
+  ! (eq_mesh_violation); + MDEDGE and CSPRS (edge_model_violations); + RHOA (rhoa_violations); + MDLPR
+  ! (radiation_violations)
+  INTEGER, PARAMETER :: SPC_MAX_VIOL = 3 * TR_MAX_NSMAX + 2 + 6 + 3 * 10 + 1 + 10 + 2 + 1 + 1
 
   LOGICAL, SAVE :: g_initialized = .FALSE.
   LOGICAL, SAVE :: g_prepared    = .FALSE.
@@ -363,6 +364,7 @@ CONTAINS
        CALL source_and_equation_violations(nviol, vnames, vcodes, vmsgs)
        CALL edge_model_violations(nviol, vnames, vcodes, vmsgs)
        CALL rhoa_violations(nviol, vnames, vcodes, vmsgs)
+       CALL radiation_violations(nviol, vnames, vcodes, vmsgs)
        CALL mesh_violation(nviol, vnames, vcodes, vmsgs)
        CALL eq_mesh_violation(nviol, vnames, vcodes, vmsgs)
        IF (nviol > 0) THEN
@@ -567,6 +569,7 @@ CONTAINS
   !                 MODELG other than 2, with MDLUF other than 0, or
   !                 with MDEDGE 1 and every point of the edge model
   !                 outside it (see rhoa_violations).
+  !   OUT_OF_RANGE / INCONSISTENT_PAIR: MDLPR (see radiation_violations).
   !   OUT_OF_RANGE_AFTER_DEP: an NRMAX other than the process's first
   !                 (see mesh_violation).
   !   INCONSISTENT_PAIR, reported only (tr_run does not refuse it):
@@ -647,6 +650,7 @@ CONTAINS
     CALL source_and_equation_violations(nviol, vnames, vcodes, vmsgs)
     CALL edge_model_violations(nviol, vnames, vcodes, vmsgs)
     CALL rhoa_violations(nviol, vnames, vcodes, vmsgs)
+    CALL radiation_violations(nviol, vnames, vcodes, vmsgs)
     CALL mesh_violation(nviol, vnames, vcodes, vmsgs)
     CALL eq_mesh_violation(nviol, vnames, vcodes, vmsgs)
     DO i = 1, nviol
@@ -1886,5 +1890,40 @@ CONTAINS
     END SUBROUTINE add
 
   END SUBROUTINE rhoa_violations
+
+  ! ----- The radiation model (MDLPR) ------------------------------------
+  ! Without experimental data (MDLUF 0) TRLOSS (tr/tradat.f90) sums the radiation loss of the energy equation, PRSUM,
+  ! for MDLPR 0 (bremsstrahlung and line radiation) and for 1 and 2 alike (with cyclotron radiation, TR_CYTRAN, which
+  ! TRCALC calls for any MDLPR above 0); for any other value it leaves PRSUM at the 0 TRCALC set it to, while PRBT and
+  ! PRLT, and so POUT, still count the bremsstrahlung and line radiation as lost. With MDLUF other than 0 tr_prep
+  ! reads experimental data: with 1, 2 or 3 the energy equation takes the data's loss (PRLU) whatever MDLPR is, and
+  ! with any of them, under a MODELG other than 3, 5, 8 and 9 (whose tr_bpsd_get fills them), TR_CYTRAN divides by
+  ! ABB1RHO, PVOLRHOG and PSURRHOG, which TRSTGF's data branch (tr/trmetric.f90) leaves at 0 (read in the source,
+  ! not run: no UFILE data at hand; the library reads them from tr_init's KUFDIR, relative to the working directory,
+  ! which the registry does not set). tr_run refuses and tr_validate reports MDLPR outside {0, 1, 2} (OUT_OF_RANGE)
+  ! and, as INCONSISTENT_PAIR, MDLPR 1 or 2 with MDLUF other than 0: cyclotron radiation is taken without data only.
+  ! Not run in tr_continue: MDLPR and MDLUF are structural.
+  SUBROUTINE radiation_violations(nviol, vnames, vcodes, vmsgs)
+    USE trcomm, ONLY : MDLPR, MDLUF
+    USE tr_state, ONLY : TR_DIAG_INCONSISTENT_PAIR
+    INTEGER,                          INTENT(INOUT) :: nviol
+    CHARACTER(LEN=TR_DIAG_PARAM_LEN), INTENT(INOUT) :: vnames(:)
+    INTEGER(C_INT),                   INTENT(INOUT) :: vcodes(:)
+    CHARACTER(LEN=TR_DIAG_MSG_LEN),   INTENT(INOUT) :: vmsgs(:)
+
+    IF (MDLPR == 0 .OR. ((MDLPR == 1 .OR. MDLPR == 2) .AND. MDLUF == 0)) RETURN
+    IF (nviol >= MIN(SIZE(vnames), SIZE(vcodes), SIZE(vmsgs))) RETURN
+    nviol = nviol + 1
+    vnames(nviol) = "MDLPR"
+    IF (MDLPR < 0 .OR. MDLPR > 2) THEN
+       vcodes(nviol) = TR_DIAG_OUT_OF_RANGE
+       vmsgs(nviol)  = "MDLPR is the radiation model: 0 bremsstrahlung and line radiation, 1 or 2 also cyclotron; " // &
+            "without data others drop it"
+    ELSE
+       vcodes(nviol) = TR_DIAG_INCONSISTENT_PAIR
+       vmsgs(nviol)  = "MDLPR 1 or 2 with MDLUF other than 0: cyclotron radiation (CYTRAN) is taken without " // &
+            "experimental data only"
+    END IF
+  END SUBROUTINE radiation_violations
 
 END MODULE tr_api

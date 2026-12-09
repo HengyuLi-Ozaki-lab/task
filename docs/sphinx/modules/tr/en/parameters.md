@@ -271,6 +271,7 @@ family models.
 | `CHP`    | double     | 0.0 | semi-empirical correction coefficient |
 | `CK0`    | double     | 12.0 | electron χ coefficient |
 | `CK1`    | double     | 12.0 | ion χ coefficient |
+| `MDCD05` | int switch | 0   | CDBM05: 0 the original CDBM; any other value multiplies CDBM's turbulent χ by (2√κ / (1 + κ²))^1.5 on each surface, κ its elongation (0.482 at κ 1.85), under `MODELG` 2 with `MDLUF` 0 (κ = `RKAP`) the same as scaling `CK0` and `CK1` by it. Read with `MDLKAI` 31 and 32 only |
 | `CDH`    | double     | 1.0 | turbulent χ sum weight (χ_s = CDH·χ_turb + CNH·χ_NC, χ_NC the neoclassical χ `AKNC`) |
 | `CNH`    | double     | 1.0 | neoclassical χ sum weight (same sum) |
 | `MDNCLS` | int switch | 0   | 0: the neoclassical models of `MDLAD`, `MDLETA`, `MDLJBS`; else NCLASS for the neoclassical transport (particle and heat), the resistivity (from the first step on; the start profile takes `MDLETA`'s) and the bootstrap current, and `MDLAD`, `MDLAVK` and `MDLJBS` are not used |
@@ -343,6 +344,7 @@ the bootstrap-current Sauter model (`MDLJBS=5`) are active.
 | `MDLPEL` | int switch | 1 | pellet-injection model |
 | `MDLJBS` | int switch | 5 | bootstrap-current model |
 | `MDLST`  | int switch | 0 | sawtooth model |
+| `MDLPR`  | int switch | 0 | radiation loss in the energy equation: 0 bremsstrahlung and line radiation; 1 also cyclotron radiation (CYTRAN, with `tr_init`'s wall absorption 0.2 and mode reflection 0.95); 2 acts as 1; refused outside {0, 1, 2} (without data any other value left the radiation out of the energy equation while `POUT` still counted it) refused as 1 or 2 with `MDLUF` other than 0: with data (1, 2, 3) the energy equation takes the data's loss whatever `MDLPR` is, and with any `MDLUF` but 0, under a `MODELG` other than 3, 5, 8 and 9, CYTRAN runs on geometry the data branch of `TRSTGF` leaves at 0 (read in the source; not run: no UFILE data at hand) |
 | `TPRST`  | double | 0.1 | sawtooth period [s], > 0 |
 | `MDLNF`  | int switch | 0 | fusion-reaction model |
 | `MODEL_PNF` | int switch | 0 | multi-reaction fusion model ported from `trx` (see below) |

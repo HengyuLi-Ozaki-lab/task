@@ -512,5 +512,16 @@ class TestRhoaRegistry(unittest.TestCase):
         self.assertEqual(got, {"type": "float", "group": "plasma"})
 
 
+class TestCdbm05AndRadiationRegistry(unittest.TestCase):
+    """MDCD05 beside CDBM's coefficients (transport), MDLPR beside the other module switches; both integers."""
+
+    def test_mdcd05_and_mdlpr_are_described_as_integers_in_their_groups(self) -> None:
+        described = srv.handle_describe_parameters()["parameters"]
+        got = {name: {key: described.get(name, {}).get(key) for key in ("type", "group")}
+               for name in ("MDCD05", "MDLPR")}
+        self.assertEqual(got, {"MDCD05": {"type": "int", "group": "transport"},
+                               "MDLPR": {"type": "int", "group": "modules"}})
+
+
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()
