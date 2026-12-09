@@ -85,8 +85,8 @@ MODULE tr_api
   ! density / temperature), species bounded by TR_MAX_NSMAX.
   ! + RIPS, RIPE (current_for_eq); + the equation switches, NPSCMAX and three per particle source
   ! (source_and_equation_violations; NPSCM = 10, tr/trcomm_const.f90); + NRMAX (mesh_violation); + the ten EQ mesh sizes
-  ! (eq_mesh_violation)
-  INTEGER, PARAMETER :: SPC_MAX_VIOL = 3 * TR_MAX_NSMAX + 2 + 6 + 3 * 10 + 1 + 10
+  ! (eq_mesh_violation); + MDEDGE and CSPRS (edge_model_violations)
+  INTEGER, PARAMETER :: SPC_MAX_VIOL = 3 * TR_MAX_NSMAX + 2 + 6 + 3 * 10 + 1 + 10 + 2
 
   LOGICAL, SAVE :: g_initialized = .FALSE.
   LOGICAL, SAVE :: g_prepared    = .FALSE.
@@ -361,6 +361,7 @@ CONTAINS
        ! TR_ERR_INVALID returned, handle stays usable.
        CALL species_profile_violations(nviol, vnames, vcodes, vmsgs)
        CALL source_and_equation_violations(nviol, vnames, vcodes, vmsgs)
+       CALL edge_model_violations(nviol, vnames, vcodes, vmsgs)
        CALL mesh_violation(nviol, vnames, vcodes, vmsgs)
        CALL eq_mesh_violation(nviol, vnames, vcodes, vmsgs)
        IF (nviol > 0) THEN
@@ -557,6 +558,8 @@ CONTAINS
   !
   !   OUT_OF_RANGE / INCONSISTENT_PAIR: the equation switches and the
   !                 particle sources (see source_and_equation_violations).
+  !   OUT_OF_RANGE: the edge model's switch and its weight (see
+  !                 edge_model_violations).
   !   OUT_OF_RANGE_AFTER_DEP: an NRMAX other than the process's first
   !                 (see mesh_violation).
   !   INCONSISTENT_PAIR, reported only (tr_run does not refuse it):
@@ -635,6 +638,7 @@ CONTAINS
     ! ---- The equation switches and the particle source (see
     !      source_and_equation_violations), also refused by tr_run.
     CALL source_and_equation_violations(nviol, vnames, vcodes, vmsgs)
+    CALL edge_model_violations(nviol, vnames, vcodes, vmsgs)
     CALL mesh_violation(nviol, vnames, vcodes, vmsgs)
     CALL eq_mesh_violation(nviol, vnames, vcodes, vmsgs)
     DO i = 1, nviol
@@ -1047,6 +1051,45 @@ CONTAINS
     END SUBROUTINE add
 
   END SUBROUTINE source_and_equation_violations
+
+  ! ----- The edge model ------------------------------------------------
+  ! With MDEDGE 1 the turbulent weights CDH and CDP are replaced by CSPRS
+  ! on the mesh points NR >= NREDGE (trcoef_neoclassical.f90,
+  ! trcoef_adhoc.f90). Appends to the findings in vnames(1:nviol):
+  !   - MDEDGE outside {0, 1}: the coefficients test for 1 only, and any
+  !     other value ran as 0 without a word (measured: MDEDGE 2 and -1
+  !     with CSPRS 0.1 give the run of MDEDGE 0).
+  !   - CSPRS below 0 with MDEDGE 1: a negative weight of the turbulent
+  !     diffusivities (measured on the PLATO case: the run ends with
+  !     ierr 3). With MDEDGE 0 CSPRS is not read and nothing is asked of
+  !     it. CSPRS 0, tr_init's value, is taken: no turbulent diffusion.
+  ! tr_run refuses them, tr_validate reports them.
+  SUBROUTINE edge_model_violations(nviol, vnames, vcodes, vmsgs)
+    USE trcomm, ONLY : MDEDGE, CSPRS
+    INTEGER,                          INTENT(INOUT) :: nviol
+    CHARACTER(LEN=TR_DIAG_PARAM_LEN), INTENT(INOUT) :: vnames(:)
+    INTEGER(C_INT),                   INTENT(INOUT) :: vcodes(:)
+    CHARACTER(LEN=TR_DIAG_MSG_LEN),   INTENT(INOUT) :: vmsgs(:)
+
+    IF (MDEDGE /= 0 .AND. MDEDGE /= 1) THEN
+       CALL add("MDEDGE", "MDEDGE takes 0 (no edge model) or 1 (CSPRS as the weight of the turbulent diffusivities " // &
+            "in the edge region)")
+    ELSE IF (MDEDGE == 1 .AND. CSPRS < 0.D0) THEN
+       CALL add("CSPRS", "CSPRS below 0 with MDEDGE 1: a negative weight of the turbulent diffusivities in the edge region")
+    END IF
+
+  CONTAINS
+
+    SUBROUTINE add(name_in, msg_in)
+      CHARACTER(LEN=*), INTENT(IN) :: name_in, msg_in
+      IF (nviol >= MIN(SIZE(vnames), SIZE(vcodes), SIZE(vmsgs))) RETURN
+      nviol = nviol + 1
+      vnames(nviol) = name_in
+      vcodes(nviol) = TR_DIAG_OUT_OF_RANGE
+      vmsgs(nviol)  = msg_in
+    END SUBROUTINE add
+
+  END SUBROUTINE edge_model_violations
 
   ! ----- One TR mesh per process -------------------------------------
   ! bpsd sizes its equilibrium and metric splines at the first get and keeps

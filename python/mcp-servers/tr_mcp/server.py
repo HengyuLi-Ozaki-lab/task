@@ -196,6 +196,9 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
     "AV0":    {"type": "float", "group": "transport", "description": "turbulent inward pinch factor (MDLAD 1, 2, 4)"},
     "CDP":    {"type": "float", "group": "transport", "description": "turbulent particle-diffusivity sum weight"},
     "CNP":    {"type": "float", "group": "transport", "description": "neoclassical particle-diffusivity sum weight"},
+    # --- edge model: CSPRS replaces CDH and CDP on the mesh points NR >= NINT(0.93*NRMAX)
+    "MDEDGE": {"type": "int",   "group": "transport", "description": "edge model: 0 = off, 1 = CSPRS replaces the weights CDH and CDP of the turbulent heat and particle diffusivities on the mesh points NR >= NINT(0.93*NRMAX) (a transport barrier at the edge); another value is refused before a run"},
+    "CSPRS":  {"type": "float", "group": "transport", "description": "with MDEDGE 1, the weight of the turbulent diffusivities in the edge region (>= 0, refused below 0; the default 0 removes the turbulent diffusion there; the turbulent particle diffusivity carries it twice where it is taken from the heat diffusivity, as with the defaults MDLAD 3 and MDDW 0, and once with MDLAD 1 and MDNCLS 0; a turbulent heat pinch keeps CDH)"},
     # --- particle source (gas puff), arrays 1..NPSCM = 10 -------------
     "MDLPSC":  {"type": "int",          "group": "fueling", "description": "particle source: 0 = none, 1 = Gaussian sources"},
     "NPSCMAX": {"type": "int",          "group": "fueling", "description": "number of particle sources (0..10)"},

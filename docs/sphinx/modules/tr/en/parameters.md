@@ -252,6 +252,8 @@ family models.
 | `AV0`    | double     | 0.0 | turbulent inward pinch factor (`MDLAD` 1, 2 and 4; not with `MDLAD` 3 or NCLASS) |
 | `CDP`    | double     | 1.0 | turbulent particle-diffusivity sum weight (D_s = CDP·D_turb + CNP·D_NC; with the default `MDLAD` 3 and with NCLASS, D_turb = AD0·χ_turb) |
 | `CNP`    | double     | 1.0 | neoclassical particle-diffusivity sum weight (same sum) |
+| `MDEDGE` | int switch | 0   | edge model. 0: off; 1: on the mesh points `NR ≥ NINT(0.93·NRMAX)` the weights of the turbulent diffusivities, `CDH` (heat) and `CDP` (particles), are replaced by `CSPRS` (a transport barrier over the outer 7 % of the minor radius). `tr_run` refuses any other value (it ran as 0) |
+| `CSPRS`  | double     | 0.0 | with `MDEDGE = 1`, the weight of the turbulent heat and particle diffusivities in the edge region, ≥ 0 (a negative value is refused). Where the turbulent particle diffusivity is taken from the turbulent heat diffusivity (so with the defaults, `MDLAD = 3` and `MDDW = 0`, with or without NCLASS) it carries `CSPRS` twice; with `MDLAD = 1` and `MDNCLS = 0` once; a turbulent heat pinch (GLF23) keeps `CDH`. The default 0 removes the turbulent diffusion from the edge region. Not read with `MDEDGE = 0` |
 
 Selectable transport models for `MDLKAI` (representative values;
 families are organized in groups of 10):

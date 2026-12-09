@@ -38,6 +38,9 @@
 !   - particle source        (MDLPSC, NPSCMAX, PSCTOT[i], PSCR0[i],
 !                             PSCRW[i], NSPSC[i])
 !
+! The edge model (a transport barrier over the outer mesh points):
+!   - switch and edge weight (MDEDGE, CSPRS)
+!
 ! Strings (KNAMEQ) are handled through a separate entry point:
 !   - tr_param_set_str("KNAMEQ", "eqdata.ITER01")
 !
@@ -68,6 +71,7 @@ MODULE tr_param_registry
        MDNCLS, MDLEQB, MDLEQN, MDLEQE, PROFJ1, PROFJ2, &
        AD0, AV0, CDP, CNP, &
        MDLPSC, NPSCMAX, PSCTOT, PSCR0, PSCRW, NSPSC, &
+       MDEDGE, CSPRS, &
        KNAMEQ
   IMPLICIT NONE
   PRIVATE
@@ -289,6 +293,18 @@ CONTAINS
     CASE ("PSCR0");  IF (idx < 1 .OR. idx > SIZE(PSCR0))  THEN; ierr = 1; ELSE; PSCR0(idx)  = value; END IF
     CASE ("PSCRW");  IF (idx < 1 .OR. idx > SIZE(PSCRW))  THEN; ierr = 1; ELSE; PSCRW(idx)  = value; END IF
     CASE ("NSPSC");  IF (idx < 1 .OR. idx > SIZE(NSPSC))  THEN; ierr = 1; ELSE; NSPSC(idx)  = INT(value); END IF
+    ! --- edge model ------------------------------------------------
+    !     With MDEDGE 1 the weights of the turbulent diffusivities, CDH
+    !     (heat) and CDP (particles), are replaced by CSPRS on the mesh
+    !     points NR >= NREDGE = NINT(0.93*NRMAX) (trcoef_neoclassical.f90,
+    !     trcoef_adhoc.f90; NREDGE in TR_EQS_SELECT, trprep.f90). A
+    !     particle diffusivity taken from the heat diffusivity (MDLAD 2
+    !     to 4, NCLASS) carries CSPRS twice there; MDLAD 1 with MDNCLS 0
+    !     once; a turbulent heat pinch keeps CDH. tr_init leaves both 0:
+    !     MDEDGE 1 alone removes the turbulent diffusion from the edge
+    !     region. Checked by edge_model_violations (tr_api.f90).
+    CASE ("MDEDGE"); MDEDGE = INT(value)   ! 0 off, 1 the edge model
+    CASE ("CSPRS");  CSPRS  = value        ! weight of the turbulent diffusivities in the edge region
     CASE DEFAULT
        ierr = 1   ! unknown name
     END SELECT
@@ -331,7 +347,7 @@ CONTAINS
           "MDLNB", "MDLEC", "MDLLH", "MDLIC", "MDLPEL", "MDLJBS", &
           "MDLST", "MDLNF", "MODEL_PNF", "MDLUF", &
           "MDNCLS", "MDLEQB", "MDLEQN", "MDLEQE", "MDLPSC", "NPSCMAX", &
-          "NSPSC", "NTEQIT", "NRMAX")
+          "NSPSC", "NTEQIT", "NRMAX", "MDEDGE")
        refused = ABS(value) > REAL(HUGE(0), rkind)
     END SELECT
   END FUNCTION value_refused
@@ -502,7 +518,7 @@ CONTAINS
   FUNCTION tr_param_class(name) RESULT(cls)
     CHARACTER(LEN=*), INTENT(IN) :: name
     INTEGER :: cls
-    CHARACTER(LEN=18), PARAMETER :: KNOWN_NAMES(90) = [ CHARACTER(LEN=18) :: &
+    CHARACTER(LEN=18), PARAMETER :: KNOWN_NAMES(92) = [ CHARACTER(LEN=18) :: &
          "RR", "RA", "RKAP", "RDLT", "BB", "PHIA", "MODELG", "NSMAX", &
          "PA", "PZ", "PN", "PNS", "PT", "PTS", "PROFN1", "PROFN2", "PNC", "MDLIMP", &
          "RIPS", "RIPE", "DT", "NTMAX", "NTSTEP", "EPSLTR", "LMAXTR", "NGTSTP", "NGRSTP", &
@@ -516,6 +532,7 @@ CONTAINS
          "EXTERNAL_DRIVEN_I", "EXTERNAL_DRIVEN_R0", "EXTERNAL_DRIVEN_RW", &
          "MDNCLS", "MDLEQB", "MDLEQN", "MDLEQE", "PROFJ1", "PROFJ2", "AD0", "AV0", "CDP", "CNP", &
          "MDLPSC", "NPSCMAX", "PSCTOT", "PSCR0", "PSCRW", "NSPSC", &
+         "MDEDGE", "CSPRS", &
          "KNAMEQ" ]
     CHARACTER(LEN=32) :: b
     INTEGER :: idx
