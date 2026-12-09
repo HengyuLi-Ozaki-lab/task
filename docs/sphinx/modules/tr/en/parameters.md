@@ -397,7 +397,17 @@ in `trx`, once five defects of `trx` are corrected and its rate fit is made TR's
 (`test_run/baselines/tr_fus_dt_hot/SOURCE.md`). It has not been
 compared with a measurement.
 
-`MDLST`: 0 (OFF, default) / 1 (ON).
+`MDLST`: 0 (OFF, default); otherwise the sum of what a crash mixes inside the mixing radius: 1 the temperatures (each
+species' to its density-weighted mean there), 2 the densities (to their volume mean), 4 the q profile (`1/q - 1 = C
+rho^2`: 1 on the axis and above 1 from there to the mixing radius, with `C` such that the profile holds the helical
+flux the crash removes). The mixing radius is the first mesh point where the helical flux, the sum from the axis of
+`1/q - 1` weighted with the cross-section's area between two surfaces, is back below its value on the axis. With q
+above 1 on the first mesh point that is the first point, and the crash changes nothing, whatever q is further out.
+When the flux is back below its axis value on no mesh point, the mixing radius is the last one: the crash mixes the
+whole plasma, and bit 4 rewrites q up to the edge (to values below 1 if q was below 1 on every point), which leaves
+the plasma current `AJTTOR` off `RIP` for that step. A crash comes when q on the axis has been below 1 for `TPRST` in
+all since the last one (to half a step; with `TPRST` below `DT`/2, at every step whatever q is). Under `MODELG` 3, 5
+and 8 q is the equilibrium file's at every step, and bit 4 changes nothing.
 
 `MDLUF`:
 

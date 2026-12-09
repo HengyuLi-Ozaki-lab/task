@@ -1231,8 +1231,8 @@
  2000 IONE=NR
 
       SUML = SUM((1.D0/ABS(QP(IONE:IZEROX))-1.D0)*DVRHOG(IONE:IZEROX))/(2.D0*PI*RR)*DR
-
-      QONE(1:IZEROX) = 1.D0+SUML*4.D0*RG(1:IZEROX)**2/RG(IZEROX)**4
+!     1/q-1 = C rho**2 up to the mixing radius; its sum there, weighted as SUML is, equals SUML (the flux removed)
+      QONE(1:IZEROX) = 1.D0+SUML*RG(1:IZEROX)**2/(SUM(RG(1:IZEROX)**2*DVRHOG(1:IZEROX))/(2.D0*PI*RR)*DR)
 
       IF(LT.EQ.1) THEN
          DO NS=1,NSMAX

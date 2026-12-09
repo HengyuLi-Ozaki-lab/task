@@ -564,6 +564,26 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   `validate()` reports, on `RB` as `INCONSISTENT_PAIR`, an analytic solve whose grid `RR -/+ RB` reaches R <= 0
   (`RB >= RR`: PLATO with the default wall), with a wall that fits or, when `RA >= RR`, that none does. No result
   changes (ten cases bit-identical before and after).
+- **TR: a sawtooth crash's q profile (`MDLST` bit 4) holds the helical flux the crash removes** (task-web-client
+  #228). `TRSAWT` (`tr/trcalc.f90`) sets `1/q - 1 = C rho**2` on the mesh points up to the mixing radius `IZEROX`. `C`
+  was `SUML * 4 / RG(IZEROX)**4`, where `SUML`, the helical flux between the q = 1 surface and the mixing radius, is
+  summed with the area between two surfaces (`DVRHOG / (2 pi RR)`, in m**2) and `RG` is a radius normalised to 1: the
+  change of 1/q was `2 pi kappa a**2 (1 + 1/IZEROX)**2` times what that flux gives. `C` is now `SUML` over the sum of
+  `rho**2` with the same weight on the points 1 to `IZEROX`: the new profile's own sum equals `SUML` on the mesh,
+  whatever the metric. Measured after one crash under `MODELG` 2 with `NRMAX` 50, as the sum of the new `1/q - 1` over
+  the removed flux, q at the mixing radius and the lowest q: PLATO's shape at 50 kA, 0.429, 1.033 and 1.000 before,
+  1.000, 1.079 and 1.000 now; ITER's size at 9 MA, 48.6, -0.35 and -9.7 before, 1.000, 1.087 and 1.000 now; at 15 MA,
+  44.6, -0.09 and -7.7 before, 1.000, 1.400 and 1.000 now (40 steps with `MDLST` 5 and a crash every five, `TPRST` 5
+  ms, ended with `ierr` 3 before and run now). A crash that finds q above 1 on the first mesh point (`TPRST` below
+  `DT`/2 fires one at every step) leaves q as it is; before, ITER01 at 15 MA under `MODELG` 9 went from q 1.41 to
+  -0.02 there. Not changed: when the helical flux is back below its axis value on no mesh point, the mixing radius is
+  the last one and bit 4 rewrites q up to the edge, so that the plasma current is off `RIP` for that step (ITER's size
+  at 18 MA: `AJTTOR` 23.1 MA for one step; on that case the new profile holds the removed flux and stays above 1,
+  where q went negative). Runs without bit 4 are unchanged (`MDLST` 0 to 3 on two cases, 40 steps with crashes: the
+  same profiles, scalars and history, bit for bit, before and after). Under `MODELG` 3, 5 and 8 bit 4 had and has no
+  effect: q is the equilibrium file's at every step. The sphinx parameter pages (en, ja) say what the bits of `MDLST`
+  are, where the mixing radius is and when a crash comes. The copies of the line in `trx/`, `trm/`, `trn/trcore/old/`
+  and `tr/f77/`, which no `lib*api.so` takes, are as they were.
 - **`Tot.run` took any integer as a C int.** `2**32 + 5` ran 5 steps and `2**31` read as negative. It checks 0 to
   2**31 - 1 as `Trlib.run` does and raises `TotlibInvalidParamError` before the call.
 - **EQ: a load of a file that is not of the format `MODELG` names returns an error where it ended the process**
