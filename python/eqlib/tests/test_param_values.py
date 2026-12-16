@@ -164,7 +164,8 @@ def _integer_names_in_the_source():
         return [([name.upper() for name in re.findall(r"""["']([A-Za-z_0-9]+)["']""", m.group(1))], text[m.end():end])
                 for m, end in zip(marks, ends)]
 
-    setter = code(source[source.index("SUBROUTINE eq_param_set(name, value, ierr)"):source.index("END SUBROUTINE eq_param_set")])
+    # The CASE list is eq_param_set_impl's: eq_param_set calls it and counts the sets that succeed (eq_save reads the count).
+    setter = code(source[source.index("SUBROUTINE eq_param_set_impl(name, value, ierr)"):source.index("END SUBROUTINE eq_param_set_impl")])
     converted = set()
     for names, body in cases(setter):
         if re.search(r"\bN?INT\s*\(\s*value\b", body, flags=re.I):   # either intrinsic, however it is written
