@@ -907,6 +907,43 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   `RIPS` or `RIPE` < 0. Not covered: the EQ menu's C command, TR's menu, a
   UFILE current.
 
+- **CI: the pytest job may take 20 minutes, not 10.** The job takes 5 to
+  9 minutes, and slow apt downloads on 2026-11-18 (the install step took
+  up to 7.5 minutes instead of under one) ran three jobs into the
+  10-minute limit (one on `develop`, one each on two pull requests),
+  which GitHub reports as cancelled; the one on `develop` had finished
+  its tests (1161 passed). Its comment no longer says the job takes ~12 s.
+- **CI: pytest is held below 9.2 (#277).** pytest 9.2.0 (2026-10-27) puts a
+  `NodeId` object in every test report, which pytest-forked 1.7.5 cannot
+  marshal back from the forked child, so under `--forked` every test, a
+  passing one too, failed with "running the test EXITED with status 3": the
+  two `pytest` jobs failed, and so did the mono job at its first pytest
+  step, on `develop` at `a180d39e` and on the pull requests pushed since.
+  Both install steps of `python-tests.yml`, and the local recipe of
+  `docs/baseline-policy.md`, now ask for `'pytest<9.2'`, until
+  pytest-dev/pytest-forked#113 is fixed in a release.
+- **CI: `python-tests.yml` runs on `ubuntu-24.04`, not `ubuntu-latest`.**
+  The 1e-10 equivalence baselines are gfortran 13's, and `ubuntu-latest`
+  is now `ubuntu-26.04`, whose gfortran 15.2.0 (13.3.0 on the last green
+  run, 2026-10-23) moves five cases, FP `dt1` and `iter01` and WRX `demo`,
+  `iter01` and `jt60`, by 1e-10 to 1e-7: with pytest held below 9.2, they
+  were the two `pytest` jobs' only failures. `regen-baselines.yml` already
+  pinned `ubuntu-24.04` and foresaw this; its comment now says it
+  happened.
+- **trx: the fusion reaction path** (#269; issues #229, #234, #235, #236,
+  #268). `sigmav_nf` returned its tables in cm^3/s where `tr_pnf` takes
+  m^3/s, so every `model_pnf` rate was 1e6 too large (#238's 10 keV D-T
+  deck stopped with negative temperatures). `tr_pnf` took the slowing-down
+  species from a stale loop index, applied `RKEV` twice to the product's
+  speed (so `TAUF` was round-off) and added `PNF_NSNNFNR` up over its
+  calls; `PNF_NSNNFNR` and `PNFIN_NSNNFNR` are now zeroed on each call
+  (nothing else writes `PNFIN_NSNNFNR`, so its totals stay 0). Also in
+  `libnf`: `pm_local` is a `REAL`, both modules are `IMPLICIT NONE`, the
+  D-D branch to He3 gives He3 for `model_pnf` 2, 3 and 4 and He4 for the
+  reduced 12 (which ran past an array bound before), the dd2 block sets
+  its own `enn_idnf`, and the species check refuses `model_pnf=14` with
+  its own message, since no He5 species can be defined. Results of every
+  `model_pnf>0` run change.
 - **MCP servers: the `mcp` dependency is pinned to `>=1.2,<2`** in the
   seven server `pyproject.toml` files, the CI workflow, the servers' own
   "not installed" message, the READMEs, the Sphinx MCP pages, the
@@ -954,6 +991,16 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   overflows and a step never ends); `NSAMAX` above `NSBMAX`; an evolved
   species number outside 1 to `MIN(NSMAX, NSBMAX)`; a background species
   number outside 1 to `NSMAX`.
+- **trx: the per-channel power integrals of `TRGLOB` are in MW** (#270;
+  issue #238). Ten of them (`PIC_NSNIC`, `PLH_NSNLH`, `PEC_NSNEC`,
+  `PNB_NSNNB`, `PNBIN_NSNNB`, `PNBCL_NSNNB`, `PNF_NSNNF`, `PNFIN_NSNNF`,
+  `PNFCL_NSNNF`, `PNFNN_NNF`) stayed in W where `PINT`, `QF` and the
+  confinement times take MW, so `PNF_TOT` entered `PINT` 1e6 too large and
+  corrupted `PINT`, `QF`, `TAUE1`, `TAUE2` and, through fractional powers,
+  `TAUE89`, `TAUE98` and `H98Y2` of runs with fusion. In NBI runs the
+  printed beam collisional powers (`PBCLE` to `PBCLA`) are now in MW;
+  `PNB_TOT` and `PRF_TOT` are not fixed by this, since the arrays they
+  integrate are never filled in trx (#238).
 - **MCP servers `eq_mcp`, `tr_mcp`, `tot_mcp`: Fortran output no longer
   reaches the JSON-RPC pipe.** A stdio server's fd 1 is the pipe to its
   client, and the library's `WRITE(6,...)` went into it: in one stdio
@@ -1145,6 +1192,27 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   so every run failed on the same tree that had passed.
   `regen-baselines.yml` already pinned `ubuntu-24.04`; moving to a newer
   image is a regeneration of the baselines with it.
+- **EQ library: `eq_save` also refuses after a set of tot's `eq:` parameters**
+  (as #253 did for tr, fp and ti). tot's `eq:` dispatcher calls
+  `eq_param_registry` directly, so the flag that `eq_set_param` cleared stayed
+  set and `eq_save` wrote the parameters as they stood over fields computed
+  for the old ones. The registry now counts every successful numeric set
+  (`eq_param_generation()`) except `MODEFR` and `MODEFW`; `eq_run` records
+  the count when it computes or loads the equilibrium, and `eq_save` refuses
+  when it moved. String sets (`KNAMEQ` and the other `KNAM*`) are not counted,
+  as before. What no registry sees in the mono image (another module's
+  `eq_init`, `eq_load`, `eq_calc`, a `plcomm` variable set through another
+  module's registry) is #260; `eq_api.h` and the eqlib README say so. Smaller
+  points from the review of #256: the eq_mcp `save` tool says that the
+  `MODEFW` it sets stays; a sentence in `eq/eqfile.f90` (comment only) that
+  the length comparison depends on the run-time reporting the unit's
+  length; `test_save.py` accepts a short file of at most the limit;
+  `_encode_name` says 80 bytes for a value.
+- **MCP stdio servers: two edge cases of the fd isolation** (from the review
+  of #257). `python/_fd_isolation.py` repairs fd 2 only when `fstat` says
+  `EBADF`; another error means fd 2 is there, so it is left alone and the
+  installation fails before changing anything. A host's `sys.stdout` whose
+  `flush` raises an `Exception` no longer stops the installation.
 
 ## TR Phase L — library-ization (2026-04-18)
 
