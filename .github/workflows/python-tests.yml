@@ -24,7 +24,8 @@ jobs:
     # 2026-10-28 and 2026-11-08 ubuntu-latest became ubuntu-26.04, whose
     # gfortran 15.2 moves six of them (eq tst2, fp dt1 and iter01, wrx demo,
     # iter01 and jt60) by 1e-10 to 1e-9. regen-baselines.yml pins the same
-    # image; move both together, with the baselines regenerated.
+    # image; move both together, with every 1e-10 baseline regenerated on
+    # the new image (that workflow makes the eq, tr and tot ones only).
     runs-on: ubuntu-24.04
     # Hard upper bound on the whole job: if any test enters a genuine
     # infinite loop inside libXapi.so (runaway physics iteration, not a
