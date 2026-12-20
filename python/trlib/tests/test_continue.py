@@ -333,7 +333,7 @@ def test_continue_refuses_what_run_refuses():
     ''')
     got = _lines(p, "CONT")
     assert len(got) == 1 and got[0].startswith("REFUSED") and "RIPE" in got[0], p.stdout[-1500:] + p.stderr[-1500:]
-    # The reason (about 110 characters after "RIPE: ") fills the record: the message says it may be cut (#216).
+    # The reason (104 characters after "RIPE: ") fills the record: the message says it may be cut (#216).
     assert _lines(p, "CUT") == ["True True"], p.stdout[-1500:]
     assert _lines(p, "NT") == ["2"]
 
