@@ -330,13 +330,17 @@ CONTAINS
     CHARACTER(LEN=TR_DIAG_PARAM_LEN) :: vnames(SPC_MAX_VIOL)
     INTEGER(C_INT)                   :: vcodes(SPC_MAX_VIOL)
     CHARACTER(LEN=TR_DIAG_MSG_LEN)   :: vmsgs(SPC_MAX_VIOL)
+    CHARACTER(LEN=16) :: more
 
     CALL tr_failure_clear()      ! the record of the last failure belongs to one tr_run
     IF (.NOT. g_initialized) THEN
        ierr = TR_ERR_NOT_INIT
        RETURN
     END IF
+    ! tr_run's own refusals record their reason as REFUSED (code 0), as tr_continue's do: a caller that reads
+    ! no log (tr_mcp, task-web's jobs) gets it from tr_last_error (task-web-client#216).
     IF (ntmax_in < 0) THEN
+       CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), 'the step count is negative')
        ierr = TR_ERR_INVALID
        RETURN
     END IF
@@ -353,6 +357,8 @@ CONTAINS
        IF (NSMAX > NSM) THEN
           WRITE(6, '(A,I0,A,I0)') 'XX tr_run: NSMAX=', NSMAX, &
                ' exceeds the compile-time maximum NSM=', NSM
+          CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), &
+               'NSMAX: exceeds the compile-time maximum NSM of the solver')
           ierr = TR_ERR_INVALID
           RETURN
        END IF
@@ -371,6 +377,14 @@ CONTAINS
           DO i = 1, nviol
              WRITE(6, '(A)') 'XX tr_run: '//TRIM(vnames(i))//': '//TRIM(vmsgs(i))
           END DO
+          ! The first finding, and how many more the log has (tr_last_error cuts its text at 127 characters).
+          IF (nviol > 1) THEN
+             WRITE(more, '(I0)') nviol - 1
+             CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), TRIM(vnames(1))//' (and '//TRIM(more)// &
+                  ' more on unit 6): '//TRIM(vmsgs(1)))
+          ELSE
+             CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), TRIM(vnames(1))//': '//TRIM(vmsgs(1)))
+          END IF
           ierr = TR_ERR_INVALID
           RETURN
        END IF
@@ -402,6 +416,8 @@ CONTAINS
     IF (ntmax_in > HUGE(NT) - NT) THEN
        WRITE(6, '(A,I0,A,I0,A)') 'XX tr_run: ', INT(ntmax_in), ' steps after step ', NT, &
             ' would take the step counter past its largest value'
+       CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), &
+            'the step count would take the step counter past its largest value')
        ierr = TR_ERR_INVALID
        RETURN
     END IF

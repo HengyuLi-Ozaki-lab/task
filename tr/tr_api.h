@@ -156,8 +156,10 @@ int tr_validate(tr_diag_entry_t* diag, int diag_cap, int* ndiag_out);
 
 /* The first failure of the last tr_run or tr_continue, in the layout of a diagnostic entry.
    param: NONE, EQ_FAILED, NONFINITE, TR_CHECK, PREP_FAILED, OTHER, or REFUSED
-   (tr_continue refused to run, code 0: see tr_continue; tr_run's own refusals
-   return TR_ERR_INVALID with no record);
+   (tr_run or tr_continue refused to run, code 0: see tr_continue; for tr_run's
+   own checks the text is the first finding, "<name>: <why>", or
+   "<name> (and <n> more on unit 6): <why>" when there are several; also NSMAX
+   above NSM, a negative count, and a count past the step counter);
    code: the Fortran status; msg: "nt=<step> t=<time> s: <what failed>", cut at
    127 characters; for EQ_FAILED the text ends with EQ's own reason (EQ_ERRMSG)
    when EQ set one.

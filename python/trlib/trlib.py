@@ -250,7 +250,11 @@ class Trlib:
         Raises :class:`TrlibParamError`, before the library is called, for
         a count outside 0 to 2**31 - 1: ``tr_run`` takes a C ``int``, and a
         larger count would arrive modulo 2**32 (``2**32 + 20`` ran twenty
-        steps).
+        steps). When ``tr_run`` refuses (a value its checks refuse, ``NSMAX``
+        above the solver's ``NSM``, a count past the step counter), the
+        :class:`TrlibParamError` carries the ``REFUSED`` record as ``failure``
+        and its detail in the message (task-web-client#216). :class:`TrlibRunError`
+        with ``failure`` when the preparation or the loop fails.
         """
         if self._closed:
             raise TrlibError("run on closed Trlib")
@@ -264,6 +268,11 @@ class Trlib:
         if ierr == _ffi.TR_ERR_CALC_FAILED:
             # The library records the first failure of the run: say what it was.
             raise TrlibRunError(f"tr_run({ntmax}): ierr={ierr}", failure=self._failure_or_none())
+        if ierr == _ffi.TR_ERR_INVALID:
+            # tr_run's own checks record their first finding as REFUSED (task-web-client#216).
+            failure = self._failure_or_none()
+            if failure is not None and failure.kind == "REFUSED":
+                raise TrlibParamError(f"tr_run({ntmax}) refused: {failure.detail}", failure=failure)
         raise_for_ierr(f"tr_run({ntmax})", ierr)
 
     def continue_run(self, nsteps: int) -> None:
