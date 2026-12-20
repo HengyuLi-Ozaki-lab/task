@@ -59,10 +59,13 @@ ions as collision partners.
 
 ## Q5. The `MODELE` / `MODELS` and similar switches
 
-`MODELE` (energy operator):
+`MODELE` (the initial electric field, read only when `MODEL_DISRUPT` is not 0):
 
-- 1 (default): linear Fokker-Planck
-- 2: relativistic Fokker-Planck
+- 0 (default): from the initial ohmic current and the Spitzer conductivity
+- 1: uniform, `E0` times the central Dreicer field
+- 2: `E0 (1 - r^1.5)`
+
+Relativistic effects are `MODELR` (0, the default: without; 1: with).
 
 `MODELS` (source operator):
 

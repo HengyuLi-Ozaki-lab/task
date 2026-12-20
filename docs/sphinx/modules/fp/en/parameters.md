@@ -125,7 +125,7 @@ $N_R \times N_P \times N_\theta \times N_{SA} \times 80$ bytes
 
 | Name | Type | Default | Unit | Meaning |
 |---|---|---|---|---|
-| `E0`    | double | 0.0 | V/m | Inductive electric field on axis |
+| `E0`    | double | 0.0 | V/m | Inductive electric field on axis (with `MODELE` 1 and `MODEL_DISRUPT` not 0, in units of the central Dreicer field) |
 | `ZEFF`  | double | 1.0 | — | Effective charge (background plasma) |
 
 ## 7. Wave heating
@@ -144,7 +144,7 @@ $N_R \times N_P \times N_\theta \times N_{SA} \times 80$ bytes
 | Name | Type | Default | Meaning |
 |---|---|---|---|
 | `MODELG` | int | 2 | Geometry model (2: analytic, 3: TASK/EQ, 5: EQDSK) |
-| `MODELE` | int | 0 | Initial electric-field profile, read only when `MODEL_DISRUPT` is not 0 (0: from the initial ohmic current and the Spitzer conductivity; 1: uniform, `E0` times the central Dreicer field of the first species, so `E0` is in Dreicer units there; 2: `E0 (1 - r^1.5)`; any other value leaves the field unset). With `MODEL_DISRUPT` = 0 the field is `E0` on every surface; it evolves with `MODEL_DISRUPT` = 1, and with the namelist's `MODEL_CD`, which the registry does not take. The comment in `fp/fpinit.f90` and the printout of `fp/fpparm.f90` (0 fixed, 1 predicted or consistent) are not what the code does |
+| `MODELE` | int | 0 | Initial electric-field profile, read only when `MODEL_DISRUPT` is not 0 (0: from the initial ohmic current and the Spitzer conductivity; 1: uniform, `E0` times the central Dreicer field of the first species, so `E0` is in Dreicer units there; 2: `E0 (1 - r^1.5)`; any other value leaves the field unset). With `MODEL_DISRUPT` = 0 the field is `E0` on every surface; it evolves with `MODEL_DISRUPT` = 1, and with the namelist's `MODEL_CD`, which the registry does not take. The comment in `fp/fpinit.f90` and the printout of `fp/fpparm.f90` (0 fixed, 1 predicted or consistent, 2 unknown) are not what the code does |
 | `MODELR` | int | 0 | Relativistic effects (0: without, 1: with) |
 | `MODELS` | int | 0 | Fusion reaction (0: none; 1: a constant isotropic fast-ion source; 2, 3, -2: self-consistent rates) |
 | `MODELD` | int | 0 | Radial transport (0: without, 1: with) |
