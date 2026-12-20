@@ -28,7 +28,7 @@ C から呼ばれる関数は **6 つ** (`eq` と同じ拡張 ABI).
 
 - **5D グリッド寸法**: `NRMAX`, `NPMAX`, `NTHMAX`, `NSAMAX`, `NSBMAX`
 - **位相空間境界**: `PMAX[i]` (種別ごとの最大運動量)
-- **物理スイッチ**: `MODELE` (相対論モード), `MODELS` (粒子源), `MODELC`
+- **物理スイッチ**: `MODELR` (相対論効果), `MODELS` (粒子源), `MODELC`
   (衝突), `MODELW` (波動)
 
 `KNAMEQ` は `fp_param_set_str` で. 内部では `pl_init` から `KNAMEQ` を継承

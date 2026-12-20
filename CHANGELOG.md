@@ -613,7 +613,11 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   MODELR, MODELS and MODELD descriptions among them); it now says that
   no calculation uses the `RF_WM` a user sets (`MODELW` 4 takes the WM
   file's frequency, `MODELW` 3 reads none) and that `MODELC` and
-  `MODELW` need a species subscript. EQ's design page called the main
+  `MODELW` need a species subscript. `MODELE` sets the initial field
+  only under `MODEL_DISRUPT` (1 scales `E0` by the central Dreicer
+  field); the FAQ, design, sensitivity and parameter-setting pages and
+  `fp_mcp`'s parameter descriptions called it an energy operator, a
+  relativistic mode or a coupling model. EQ's design page called the main
   solver a free-boundary calculation; the free-boundary solver
   `eqcalx.f` is not built and nothing calls it, so `MDLEQX`, which only
   it reads, changes nothing. TR's physics overview said the equilibrium
