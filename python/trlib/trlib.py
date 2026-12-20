@@ -272,7 +272,9 @@ class Trlib:
             # tr_run's own checks record their first finding as REFUSED (task-web-client#216).
             failure = self._failure_or_none()
             if failure is not None and failure.kind == "REFUSED":
-                raise TrlibParamError(f"tr_run({ntmax}) refused: {failure.detail}", failure=failure)
+                # The record's text is cut at the C buffer; tr_run wrote every finding in full on unit 6.
+                more = " ... (cut; the full text is on unit 6)" if failure.cut else ""
+                raise TrlibParamError(f"tr_run({ntmax}) refused: {failure.detail}{more}", failure=failure)
         raise_for_ierr(f"tr_run({ntmax})", ierr)
 
     def continue_run(self, nsteps: int) -> None:
@@ -343,7 +345,8 @@ class Trlib:
         m = re.match(r"nt=(-?\d+) t=\s*(\S+) s: (.*)$", msg)
         if m:
             nt, time, detail = int(m.group(1)), float(m.group(2)), m.group(3)
-        return TrFailure(kind=kind, code=int(e.code), nt=nt, time=time, detail=detail)
+        cut = len(msg) >= _ffi.TR_DIAG_MSG_LEN - 1
+        return TrFailure(kind=kind, code=int(e.code), nt=nt, time=time, detail=detail, cut=cut)
 
     def get_state(self) -> TrState:
         """Copy the current simulation state into a :class:`TrState`."""

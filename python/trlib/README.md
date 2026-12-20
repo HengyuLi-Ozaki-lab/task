@@ -124,7 +124,7 @@ detail)`, and `TrlibRunError.failure` carries it when `run` or `continue_run` ra
 | `NONFINITE` | Q0, the stored energy or a central temperature is not finite (`code` -3) |
 | `TR_CHECK` | `TRCHCK`: a negative temperature |
 | `PREP_FAILED`, `OTHER` | the preparation failed (for `MODELG = 7`, a VMEC file `pl_vmec` could not open: `detail` names `KNAMEQ`); any other non-zero status of the loop |
-| `REFUSED` | `tr_continue` refused to run (`code` 0, nothing run): no prepared case, the last run failed (until a `run` prepares again), a structural parameter set since the preparation (`detail` names the last one), a negative count (the C function only: `continue_run` refuses a count outside 0 to 2**31 - 1 before the call, with `failure` `None`), or a value `tr_run`'s own checks refuse; `continue_run` raises `TrlibParamError` with it as `.failure`. Also `tr_run` refused to run (`code` 0, nothing run): a value its checks refuse (`detail` is the first finding, `<name>: <why>`, or `<name> (and <n> more on unit 6): <why>`; each is a line on unit 6), `NSMAX` above the solver's `NSM`, a negative count or one that would take the step counter past its largest value (the C function only for the last two: `run` refuses a count outside 0 to 2**31 - 1 before the call); `run` raises `TrlibParamError` with it as `.failure` and its `detail` in the message |
+| `REFUSED` | `tr_continue` refused to run (`code` 0, nothing run): no prepared case, the last run failed (until a `run` prepares again), a structural parameter set since the preparation (`detail` names the last one), a negative count (the C function only: `continue_run` refuses a count outside 0 to 2**31 - 1 before the call, with `failure` `None`), or a value `tr_run`'s own checks refuse; `continue_run` raises `TrlibParamError` with it as `.failure`. Also `tr_run` refused to run (`code` 0, nothing run): a value its checks refuse (`detail` is the first finding, `<name>: <why>`, or `<name> (and <n> more on unit 6): <why>`; each is a line on unit 6), `NSMAX` above the solver's `NSM`, a negative count (the C function only: `run` refuses a count outside 0 to 2**31 - 1 before the call) or one that would take the step counter past its largest value (2**31 - 1 after a step does); `run` raises `TrlibParamError` with it as `.failure` and its `detail` in the message, which ends "(cut; the full text is on unit 6)" when `.failure.cut` says the record's text was cut at the C buffer |
 
 EQ's own codes 102 and 103 (`EQAXIS`), 110 (a flux-surface extremum at the edge of the contour array), 111 and 112
 (`EQMAGS` could not trace the surface in the loop, or the edge surface) come with a reason in EQ's `EQ_ERRMSG`
@@ -463,7 +463,7 @@ Every `tr_*` return code maps to a concrete subclass of `TrlibError`:
 | ierr | class | meaning |
 |---|---|---|
 | 0 | — | success |
-| 1 | `TrlibParamError` | invalid parameter name / index / value, or a `continue_run` that `tr_continue` refused (`.failure`) |
+| 1 | `TrlibParamError` | invalid parameter name / index / value, or a `run` or `continue_run` that the library refused (`.failure`, a `REFUSED` record) |
 | 2 | `TrlibStateError` | API call before `tr_init` or after `close` |
 | 3 | `TrlibRunError` | calculation or `tr_get_state` failed |
 | 4 | `TrlibNotImplementedError` | Phase L-2 stub return |

@@ -331,6 +331,7 @@ CONTAINS
     INTEGER(C_INT)                   :: vcodes(SPC_MAX_VIOL)
     CHARACTER(LEN=TR_DIAG_MSG_LEN)   :: vmsgs(SPC_MAX_VIOL)
     CHARACTER(LEN=16) :: more
+    CHARACTER(LEN=160) :: why
 
     CALL tr_failure_clear()      ! the record of the last failure belongs to one tr_run
     IF (.NOT. g_initialized) THEN
@@ -357,8 +358,8 @@ CONTAINS
        IF (NSMAX > NSM) THEN
           WRITE(6, '(A,I0,A,I0)') 'XX tr_run: NSMAX=', NSMAX, &
                ' exceeds the compile-time maximum NSM=', NSM
-          CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), &
-               'NSMAX: exceeds the compile-time maximum NSM of the solver')
+          WRITE(why, '(A,I0,A,I0)') 'NSMAX: ', NSMAX, ' exceeds the compile-time maximum NSM of the solver, ', NSM
+          CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), TRIM(why))
           ierr = TR_ERR_INVALID
           RETURN
        END IF
@@ -416,8 +417,9 @@ CONTAINS
     IF (ntmax_in > HUGE(NT) - NT) THEN
        WRITE(6, '(A,I0,A,I0,A)') 'XX tr_run: ', INT(ntmax_in), ' steps after step ', NT, &
             ' would take the step counter past its largest value'
-       CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), &
-            'the step count would take the step counter past its largest value')
+       WRITE(why, '(A,I0,A,I0,A)') 'the step count ', INT(ntmax_in), ' after step ', NT, &
+            ' would take the step counter past its largest value'
+       CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), TRIM(why))
        ierr = TR_ERR_INVALID
        RETURN
     END IF
@@ -1168,7 +1170,7 @@ CONTAINS
   ! tr_last_error : the first failure of the last tr_run or tr_continue.
   !
   ! param = the kind (NONE, EQ_FAILED, NONFINITE, TR_CHECK, PREP_FAILED,
-  ! OTHER, or REFUSED: tr_continue refused to run, with code 0), code =
+  ! OTHER, or REFUSED: tr_run or tr_continue refused to run, with code 0), code =
   ! the Fortran status, msg = "nt=<step> t=<time> s: <what failed>" (for
   ! EQ_FAILED the text ends with EQ's EQ_ERRMSG). Cleared at the start of every tr_run and tr_continue. Always TR_OK.
   !-------------------------------------------------------------------

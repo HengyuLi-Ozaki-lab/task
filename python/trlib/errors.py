@@ -48,11 +48,14 @@ class TrFailure:
     an equilibrium solve of ``MODELG=9``: the initial q-scaling or the periodic re-solve), ``NONFINITE`` (Q0, the
     stored energy or a central temperature is not finite), ``TR_CHECK`` (negative temperature), ``PREP_FAILED`` (the
     preparation, e.g. the VMEC file of ``MODELG=7`` it could not open), ``OTHER``, or ``REFUSED`` (``tr_run`` or
-    ``tr_continue`` refused to run, ``code`` 0: a value ``tr_run``'s own checks refuse, whose first finding
-    ``detail`` gives as ``<name>: <why>`` or ``<name> (and <n> more on unit 6): <why>``; for ``tr_continue`` also no
-    prepared case, the last run failed, a structural parameter set since the preparation, which ``detail`` names; a
-    negative count); ``code`` is the Fortran status, ``nt`` the step and ``time`` the time in seconds; ``detail``
-    says what failed.
+    ``tr_continue`` refused to run, ``code`` 0). ``tr_run`` refuses a negative count, a count that would take the
+    step counter past its largest value, ``NSMAX`` above the solver's ``NSM``, and the values its own checks find,
+    whose first finding ``detail`` gives as ``<name>: <why>`` or ``<name> (and <n> more on unit 6): <why>``;
+    ``tr_continue`` refuses a negative count, one past the step counter, no prepared case, a failed last run and a
+    structural parameter set since the preparation, which ``detail`` names. ``code`` is the Fortran status, ``nt``
+    the step and ``time`` the time in seconds; ``detail`` says what failed. ``cut`` is true when the message filled
+    ``tr_last_error``'s buffer (127 characters, with its ``nt=... t=... s:`` prefix), so ``detail`` may end
+    mid-word.
     """
 
     kind: str
@@ -60,6 +63,7 @@ class TrFailure:
     nt: int
     time: float
     detail: str
+    cut: bool = False
 
 
 class TrlibRunError(TrlibError):
