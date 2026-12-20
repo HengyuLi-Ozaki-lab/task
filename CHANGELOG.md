@@ -606,6 +606,18 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- **Docs: TR's `MDLEQB`, `PNFT`, `QF` and `RIP` say what the code does** (task-web-client#211, #221). The parameter page
+  (en, ja) said `MDLEQB` changes nothing under `MODELG = 3`. The current profile stays the equilibrium's, but with 1
+  each step uses the current its B_θ equation solved, in the ohmic heating and in the q of the transport and bootstrap
+  models (with 0 no B_θ equation is solved); the temperatures moved by up to 0.6 % on the cases measured. The output
+  texts (`tr/tr_api.h`, `tr/tr_api.f90`, `Trlib.get_scalar`, the README, `tr_mcp`'s state and history schemas, the
+  sphinx design pages) left out that `MODEL_PNF` 1's alpha power fills the fast-ion energy and heats no thermal species,
+  that `MODEL_PNF` 2, 3, 4, 12 and 14 compute their reactions and publish none (`tr/trpnf_multi.f90`), so that `PNFT`
+  is 0 there and `QF` too unless the input power is 0, and that under `MODELG 7` `RIP` is the VMEC file's boundary current
+  at the preparation, to which each step adds the ramp from `RIPS` to `RIPE`; `pl_vmec` gives that current in A, not MA
+  (read in `pl/plvmec.f90`, not measured: the repository has no VMEC file). The continuation texts and the parameter
+  page's current section say where the ramp from `RIPS` to `RIPE` holds. Left in #221: the per-mode RF columns under
+  `MDLUF` 1 and 3, and two LOW notes on fork PR #26's own texts.
 - **TR: `tr_run`'s refusals carry a record** (task-web-client#216). `tr_run` refused, before any work, the values its
   checks find (`species_profile_violations` to `eq_mesh_violation` in `tr/tr_api.f90`), `NSMAX` above `NSM`, a negative
   count and a count past the step counter with a line on unit 6 and `TR_ERR_INVALID` but no failure record, so a caller
