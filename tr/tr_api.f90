@@ -216,7 +216,7 @@ CONTAINS
              ierr = TR_ERR_INVALID
              RETURN
           END IF
-          CALL eq_param_set(fname(4:n), REAL(value, rkind), eq_rc)
+          CALL eq_param_set(fname(4:n), REAL(value, rkind), eq_rc)   ! if taken, eq_param_generation moves (not for MODEFR/MODEFW)
           IF (eq_rc /= 0) THEN
              ierr = TR_ERR_INVALID
           ELSE

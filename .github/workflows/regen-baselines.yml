@@ -330,7 +330,7 @@ jobs:
         # The six committed eqdata fixture paths are FOUR distinct blobs
         # (eqlib/ and trlib/ carry byte-identical copies of ITER01 and
         # TST-2), and all four currently pin NTVMAX=200 while
-        # eq/eqinit.f90:269 defaults to 400. eq/eqfile.f90:162 (EQRTSK)
+        # eq/eqinit.f90:269 defaults to 400. eq/eqfile.f90:368 (EQRTSK)
         # reads NTVMAX back OUT of the blob and overwrites the in-memory
         # value, so a stale blob silently reverts the parameter for every
         # consumer -- which is what failed tot_ht6m_short with 210
