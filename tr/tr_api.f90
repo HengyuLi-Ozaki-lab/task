@@ -415,10 +415,9 @@ CONTAINS
     ! NT + ntmax_in must fit a default integer: past it NTMAX turned negative, the loop left at once and the call
     ! reported success without a step.
     IF (ntmax_in > HUGE(NT) - NT) THEN
-       WRITE(6, '(A,I0,A,I0,A)') 'XX tr_run: ', INT(ntmax_in), ' steps after step ', NT, &
-            ' would take the step counter past its largest value'
        WRITE(why, '(A,I0,A,I0,A)') 'the step count ', INT(ntmax_in), ' after step ', NT, &
-            ' would take the step counter past its largest value'
+            ' overflows the step counter'
+       WRITE(6, '(A)') 'XX tr_run: '//TRIM(why)
        CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), TRIM(why))
        ierr = TR_ERR_INVALID
        RETURN
@@ -1729,7 +1728,7 @@ CONTAINS
     ! negative, the loop left at once and the call reported success without a step.
     IF (nsteps > HUGE(NT) - NT) THEN
        WRITE(step_text, '(A,I0,A,I0,A)') 'the step count ', INT(nsteps), ' after step ', NT, &
-            ' would take the step counter past its largest value'
+            ' overflows the step counter'
        CALL refuse(TRIM(step_text))
        RETURN
     END IF

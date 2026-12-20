@@ -611,10 +611,11 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   count and a count past the step counter with a line on unit 6 and `TR_ERR_INVALID` but no failure record, so a caller
   that reads no log (`tr_mcp`, task-web's jobs) said only "tr_run(N): ierr=1". Each now records `REFUSED` (code 0), as
   `tr_continue`'s refusals do; for the checks the detail is the first finding, `<name>: <why>` or `<name> (and <n> more
-  on unit 6): <why>`, and the others give their numbers. `tr_last_error` cuts its message, the `nt=... t=... s:` prefix
-  included, at 127 characters, which leaves a reason about 100: `TrFailure.cut` (new, default false) says when it was
-  cut. `Trlib.run` raises `TrlibParamError("tr_run(N) refused: <detail>", failure=...)`, its message ending "(cut; the
-  full text is on unit 6)" when the detail was cut. `python/trlib/tests/test_run_refusal_record.py`.
+  on unit 6): <why>`, and the `NSMAX` and step-counter records give their numbers. `tr_last_error` cuts its message,
+  the `nt=... t=... s:` prefix included, at 127 characters, which leaves a reason about 100: `TrFailure.cut` (new,
+  default false) says when the message reached that end. `Trlib.run` raises `TrlibParamError("tr_run(N) refused:
+  <detail>", failure=...)`; its message, and `continue_run`'s on a refusal, ends "(may be cut; the full text is on
+  unit 6)" when `cut` is set. `python/trlib/tests/test_run_refusal_record.py`.
 - **TR: five faults on the path of a run with `RHOA < 1`**, which the registry now reaches (`tr2` reached it
   through its namelist only).
   - `TRGLOB`'s `DSRHO` and `TRATOT`'s spline arrays `DERIV`, `U0` and `U` (`tr/trrslt_globals.f90`) were sized on

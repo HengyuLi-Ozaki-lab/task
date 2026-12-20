@@ -53,8 +53,8 @@ def test_a_refused_run_says_why_in_its_exception_and_its_record(case):
         assert failure.detail.startswith(start) and "MDEDGE takes 0" in failure.detail, failure
         assert str(raised.value).startswith(f"tr_run(1) refused: {start}"), str(raised.value)
         assert tr.last_error() == failure
-        # MDEDGE's reason is longer than the ~100 characters the C buffer leaves it: the exception says it was cut
-        assert failure.cut and str(raised.value).endswith(" ... (cut; the full text is on unit 6)"), str(raised.value)
+        # MDEDGE's reason is longer than the ~100 characters the C buffer leaves it: the exception says it may be cut
+        assert failure.cut and str(raised.value).endswith(" ... (may be cut; the full text is on unit 6)"), str(raised.value)
 
 
 def test_nsmax_above_the_solvers_maximum_is_refused_with_both_numbers():
@@ -64,7 +64,7 @@ def test_nsmax_above_the_solvers_maximum_is_refused_with_both_numbers():
             tr.run(1)
         failure = raised.value.failure
         assert failure is not None and failure.kind == "REFUSED", failure
-        assert failure.detail.startswith("NSMAX: 5 exceeds the compile-time maximum NSM of the solver, "), failure
+        assert failure.detail == "NSMAX: 5 exceeds the compile-time maximum NSM of the solver, 4", failure
         assert not failure.cut and "cut;" not in str(raised.value), str(raised.value)
 
 
@@ -95,5 +95,5 @@ def test_a_count_past_the_step_counter_reaching_the_library_is_recorded():
             tr.run(2**31 - 1)
         failure = raised.value.failure
         assert failure is not None and failure.kind == "REFUSED" and "step counter" in failure.detail, failure
-        assert failure.detail.startswith(f"the step count {2**31 - 1} after step 1 "), failure
+        assert failure.detail == f"the step count {2**31 - 1} after step 1 overflows the step counter", failure
         assert failure.nt == 1, failure

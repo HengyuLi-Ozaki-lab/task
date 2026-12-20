@@ -51,11 +51,12 @@ class TrFailure:
     ``tr_continue`` refused to run, ``code`` 0). ``tr_run`` refuses a negative count, a count that would take the
     step counter past its largest value, ``NSMAX`` above the solver's ``NSM``, and the values its own checks find,
     whose first finding ``detail`` gives as ``<name>: <why>`` or ``<name> (and <n> more on unit 6): <why>``;
-    ``tr_continue`` refuses a negative count, one past the step counter, no prepared case, a failed last run and a
-    structural parameter set since the preparation, which ``detail`` names. ``code`` is the Fortran status, ``nt``
-    the step and ``time`` the time in seconds; ``detail`` says what failed. ``cut`` is true when the message filled
-    ``tr_last_error``'s buffer (127 characters, with its ``nt=... t=... s:`` prefix), so ``detail`` may end
-    mid-word.
+    ``tr_continue`` refuses a negative count, one past the step counter, no prepared case, a failed last run, a
+    structural parameter set since the preparation, and the values ``tr_run``'s checks find, which ``detail`` names.
+    ``code`` is the Fortran status, ``nt`` the step and ``time`` the time in seconds; ``detail`` says what failed.
+    ``cut`` is true when the message reached the end of ``tr_last_error``'s buffer (127 characters, with its
+    ``nt=... t=... s:`` prefix): ``detail`` may then end mid-word (a message of exactly 127 characters is whole, and
+    looks the same).
     """
 
     kind: str

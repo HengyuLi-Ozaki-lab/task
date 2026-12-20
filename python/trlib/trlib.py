@@ -103,6 +103,12 @@ class TrDiagEntryPy:
 _C_INT_MAX = 2**31 - 1
 
 
+def _cut_note(failure: TrFailure) -> str:
+    """The end of a refusal's message when the record filled the C buffer: tr_run and tr_continue wrote the finding
+    in full on unit 6 (a record of exactly the buffer's length was not cut, and cannot be told apart)."""
+    return " ... (may be cut; the full text is on unit 6)" if failure.cut else ""
+
+
 class Trlib:
     """In-process handle to libtrapi.so. One instance per process.
 
@@ -272,9 +278,7 @@ class Trlib:
             # tr_run's own checks record their first finding as REFUSED (task-web-client#216).
             failure = self._failure_or_none()
             if failure is not None and failure.kind == "REFUSED":
-                # The record's text is cut at the C buffer; tr_run wrote every finding in full on unit 6.
-                more = " ... (cut; the full text is on unit 6)" if failure.cut else ""
-                raise TrlibParamError(f"tr_run({ntmax}) refused: {failure.detail}{more}", failure=failure)
+                raise TrlibParamError(f"tr_run({ntmax}) refused: {failure.detail}{_cut_note(failure)}", failure=failure)
         raise_for_ierr(f"tr_run({ntmax})", ierr)
 
     def continue_run(self, nsteps: int) -> None:
@@ -305,7 +309,7 @@ class Trlib:
             raise TrlibRunError(f"tr_continue({nsteps}): ierr={ierr}", failure=self._failure_or_none())
         if ierr == _ffi.TR_ERR_INVALID:
             failure = self._failure_or_none()
-            why = f": {failure.detail}" if failure is not None else ""
+            why = f": {failure.detail}{_cut_note(failure)}" if failure is not None else ""
             raise TrlibParamError(f"tr_continue({nsteps}) refused{why}", failure=failure)
         raise_for_ierr(f"tr_continue({nsteps})", ierr)
 
