@@ -53,7 +53,7 @@ fp.set_params(NSMAX=2, NSAMAX=2, NSBMAX=2,
 ### Wave-driven electron acceleration
 
 ```python
-fp.set_params(NSMAX=1,
+fp.set_params(NSMAX=1,                      # species 1 alone: the electrons
               MODEL_WAVE=1,                 # wave drive ON
               PABS_LH=1.0)                  # LH absorbed power [MW]
 ```

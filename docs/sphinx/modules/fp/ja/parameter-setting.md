@@ -51,7 +51,7 @@ fp.set_params(NSMAX=2, NSAMAX=2, NSBMAX=2,
 ### 波動による電子加速
 
 ```python
-fp.set_params(NSMAX=1,
+fp.set_params(NSMAX=1,                      # 粒子種 1 のみ: 電子
               MODEL_WAVE=1,                 # 波動駆動 ON
               PABS_LH=1.0)                  # LH 波の吸収パワー [MW]
 ```

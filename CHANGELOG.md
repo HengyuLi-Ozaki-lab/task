@@ -615,9 +615,12 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   file's frequency, `MODELW` 3 reads none) and that `MODELC` and
   `MODELW` need a species subscript. `MODELE` sets the initial field
   only under `MODEL_DISRUPT` (1 scales `E0` by the central Dreicer
-  field); the FAQ, design, sensitivity and parameter-setting pages and
-  `fp_mcp`'s parameter descriptions called it an energy operator, a
-  relativistic mode or a coupling model. EQ's design page called the main
+  field); the FAQ, design and sensitivity pages and `fp_mcp`'s
+  parameter descriptions called it an energy operator, a relativistic
+  mode or a coupling model, and two parameter-setting examples passed
+  `MODELE=1`, which does nothing there. `E0` is a field in V/m, in
+  Dreicer units under `MODELE` 1 with `MODEL_DISRUPT` not 0 (`fp_mcp`
+  called it a loop voltage in V). EQ's design page called the main
   solver a free-boundary calculation; the free-boundary solver
   `eqcalx.f` is not built and nothing calls it, so `MDLEQX`, which only
   it reads, changes nothing. TR's physics overview said the equilibrium
