@@ -214,7 +214,7 @@ $$F(\psi) = B_T R + \mathrm{FF}_0 (1-\psi^{P_{R0}})^{P_{F0}} + \cdots$$
 | `MDLEQF` | int switch | 0 | 与えるプロファイルの種類 |
 | `MDLEQA` | int switch | 0 | $\rho$ の取り方 |
 | `MDLEQC` | int switch | 0 | ポロイダル座標の選択 |
-| `MDLEQX` | int switch | 0 | 自由境界計算の方式 |
+| `MDLEQX` | int switch | 0 | 自由境界計算の方式. これを読むのはビルドされない自由境界ソルバ `eqcalx.f` だけなので, 何も変えない |
 | `MDLEQV` | int switch | 3 | 真空領域での $\psi$ 外挿次数 |
 | `NPRINT` | int switch | 0 | 出力詳細度 |
 | `IDEBUG` | int switch | 0 | デバッグ出力フラグ |

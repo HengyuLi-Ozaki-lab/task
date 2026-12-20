@@ -121,6 +121,19 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- **Docs: the FP, EQ and TR pages say what the code does
+  (task-web-client#252).** FP's parameter page (en, ja) gave 20 defaults
+  or meanings that `fp/fpinit.f90` and `pl/plinit.f90` do not set (RA
+  1.2 for 1.0, NTHMAX, DELT, EPSFP, LMAXFP, R1, NAVMAX and the MODELE,
+  MODELR, MODELS and MODELD descriptions among them); it now says that
+  no calculation uses the `RF_WM` a user sets (`MODELW` 4 takes the WM
+  file's frequency, `MODELW` 3 reads none) and that `MODELC` and
+  `MODELW` need a species subscript. EQ's design page called the main
+  solver a free-boundary calculation; the free-boundary solver
+  `eqcalx.f` is not built and nothing calls it, so `MDLEQX`, which only
+  it reads, changes nothing. TR's physics overview said the equilibrium
+  is re-solved within each transport step; TR recomputes it only with
+  `MODELG = 9` and `NTEQIT` not 0, and `NTEQIT` defaults to 0.
 - **CI: the pytest job may take 20 minutes, not 10.** The job takes 5 to
   9 minutes, and slow apt downloads on 2026-11-18 (the install step took
   up to 7.5 minutes instead of under one) ran three jobs into the

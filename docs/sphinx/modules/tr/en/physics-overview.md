@@ -118,12 +118,16 @@ transport-code style.
 ### Quasi-stationary equilibrium
 
 The equilibrium is assumed to vary on a slower time scale than
-transport, so the BPSD coupling runs as `eq.run()` push → tr
-pull within each transport step. TR does NOT solve a
+transport. TR recomputes it during a run only with `MODELG = 9`
+and `NTEQIT` not 0, every `NTEQIT` steps (`tr_loop`,
+`tr/trloop.f90`). `NTEQIT` defaults to 0, the initial equilibrium
+only (`tr/trinit.f90`), so by default a run keeps one equilibrium
+for all its steps: the BPSD exchange of each step (`tr_bpsd_put`,
+`tr_bpsd_get`) does not recompute it. TR does NOT solve a
 self-consistent dynamic equilibrium. For scenarios where the
 equilibrium evolves rapidly (transient disruption studies, e.g.)
-the user must either re-run `eq` more frequently or accept the
-quasi-stationary approximation.
+the user must either set `MODELG = 9` and a non-zero `NTEQIT` or
+accept the quasi-stationary approximation.
 
 ### Transport-model selector landscape
 

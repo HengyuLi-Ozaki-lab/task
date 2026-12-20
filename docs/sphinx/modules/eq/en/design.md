@@ -106,7 +106,7 @@ The ≈32 `.f90` files in `eq/` group by role as follows.
 | Group | Main files | Role |
 |---|---|---|
 | **API layer**           | `eq_api.f90`, `eq_param_registry.f90`, `eq_state.f90` | C ABI entry; does not touch the physics kernel |
-| **Main solver**         | `eqcalq.f90`, `eqcalc.f90`, `eqcalv.f90`, `equnit.f90` | Grad-Shafranov iteration, free-boundary calculation |
+| **Main solver**         | `eqcalq.f90`, `eqcalc.f90`, `eqcalv.f90`, `equnit.f90` | Grad-Shafranov iteration inside a given boundary (the free-boundary solver `eqcalx.f`, EQCALX, is not built: it is in no source list of `eq/Makefile` and nothing calls it) |
 | **Profiles**            | `eqfunc.f90`, `eqsub.f90`, `eqsplf.f90`, `eqgetp.f90` | evaluation of $p(\psi)$, $F(\psi)$, $q(\psi)$ |
 | **Common modules**      | `eqcom0_mod.f90` … `eqcom3_mod.f90`, `equcom.f90` | global state (COMMON blocks lifted into MODULE) |
 | **I/O**                 | `eqfile.f90`, `equread.f90`, `eq-eqdsk.f90`, `eqgout.f90` | EQDSK reader, result output |

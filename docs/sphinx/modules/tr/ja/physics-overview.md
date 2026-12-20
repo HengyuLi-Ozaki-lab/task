@@ -112,12 +112,16 @@ device + plasma の量を pull し, equilibrium / metric の pull
 ### 準定常 equilibrium
 
 equilibrium は輸送よりも遅い時間スケールで変動するという
-仮定を置いており, BPSD 結合は各輸送ステップ内で
-`eq.run()` push → tr pull の流れで動きます. TR は自己
-無撞着な動的 equilibrium を解いていません. equilibrium が
-急速に変化するシナリオ (transient disruption 研究等) では,
-ユーザは `eq` の再走頻度を上げるか, この準定常近似を受け入れる
-必要があります.
+仮定を置いています. TR が run の途中で equilibrium を計算し直すのは
+`MODELG = 9` かつ `NTEQIT` が 0 でないときだけで, `NTEQIT`
+ステップごとです (`tr/trloop.f90` の `tr_loop`). `NTEQIT` の既定値は
+0 (初期 equilibrium のみ, `tr/trinit.f90`) なので, 既定では run は
+全ステップで一つの equilibrium を使います. 各ステップの BPSD の
+やりとり (`tr_bpsd_put`, `tr_bpsd_get`) は equilibrium を計算し直し
+ません. TR は自己無撞着な動的 equilibrium を解いていません.
+equilibrium が急速に変化するシナリオ (transient disruption 研究等)
+では, ユーザは `MODELG = 9` と 0 でない `NTEQIT` を設定するか, この
+準定常近似を受け入れる必要があります.
 
 ### 輸送モデル選択肢の地図
 
