@@ -19,14 +19,14 @@
 | 名前 | 既定値 | 推奨上書き |
 |---|---|---|
 | `RR`     | 3.0 m | 装置に応じて |
-| `RA`     | 1.2 m | 同上 |
+| `RA`     | 1.0 m | 同上 |
 | `BB`     | 3.0 T | 同上 |
 | `RIP`    | 3.0 MA | 同上 |
-| `NSMAX`  | (1) | 解析対象の種数 |
-| `NSAMAX` | (1) | active species 数 |
+| `NSMAX`  | 2 | 解析対象の種数 |
+| `NSAMAX` | 1 | active species 数 |
 | `NPMAX`  | 50  | 80–200 (解析精度に応じて) |
-| `NTHMAX` | 25  | 50–100 |
-| `DELT`   | 0.001 s | 高速イオン解析なら 0.0001 程度 |
+| `NTHMAX` | 50  | 50–100 |
+| `DELT`   | 0.01 s | 高速イオン解析なら 0.0001 程度 |
 
 ### 推奨ワークフロー
 
@@ -57,8 +57,8 @@ with Fplib() as fp:
 | 名前 | 型 | 既定値 | 単位 | 意味 |
 |---|---|---|---|---|
 | `RR`    | double | 3.0 | m | プラズマ大半径 |
-| `RA`    | double | 1.2 | m | プラズマ小半径 |
-| `RB`    | double | 1.4 | m | 壁の小半径 |
+| `RA`    | double | 1.0 | m | プラズマ小半径 |
+| `RB`    | double | 1.2 | m | 壁の小半径 |
 | `RKAP`  | double | 1.0 | — | elongation |
 | `RDLT`  | double | 0.0 | — | triangularity |
 | `BB`    | double | 3.0 | T | トロイダル磁場 |
@@ -70,11 +70,11 @@ with Fplib() as fp:
 
 | 名前 | 型 | 既定値 | 意味 |
 |---|---|---|---|
-| `NRMAX`  | int | 20 | 半径方向メッシュ点数 |
+| `NRMAX`  | int | 1 | 半径方向メッシュ点数 |
 | `NPMAX`  | int | 50 | 運動量空間メッシュ点数 |
-| `NTHMAX` | int | 25 | ピッチ角空間メッシュ点数 |
-| `NTMAX`  | int | 100 | 時間ステップ数 |
-| `NAVMAX` | int | 100 | 平均化用ステップ数 |
+| `NTHMAX` | int | 50 | ピッチ角空間メッシュ点数 |
+| `NTMAX`  | int | 10 | 時間ステップ数 |
+| `NAVMAX` | int | 100 | バウンス平均 (衝突, 波動, バウンス積分) のポロイダル積分の分割数 |
 
 ```{note}
 メモリ消費量は約 $N_R \times N_P \times N_\theta \times N_{SA} \times 80$ bytes
@@ -105,18 +105,18 @@ with Fplib() as fp:
 
 | 名前 | 型 | 既定値 | 単位 | 意味 |
 |---|---|---|---|---|
-| `DELT`   | double | 0.001 | s | 時間ステップ幅 |
-| `EPSFP`  | double | 1e-6 | — | 内部反復の収束判定 |
-| `LMAXFP` | int    | 100  | — | 内部反復の最大数 |
+| `DELT`   | double | 0.01 | s | 時間ステップ幅 |
+| `EPSFP`  | double | 1e-9 | — | 内部反復の収束判定 |
+| `LMAXFP` | int    | 10   | — | 内部反復の最大数 |
 
 ## 5. 半径領域 (Radial domain)
 
 | 名前 | 型 | 既定値 | 単位 | 意味 |
 |---|---|---|---|---|
-| `R1`    | double | 0.0 | — | 内側境界 (規格化半径) |
-| `DELR1` | double | 0.05 | — | メッシュ幅 |
-| `RMIN`  | double | 0.0 | — | 計算範囲の最小値 |
-| `RMAX`  | double | 1.0 | — | 計算範囲の最大値 |
+| `R1`    | double | `fp_init` 時の 0.1 × `RR` (0.3) | — | `NRMAX` = 1 のときの半径位置 (r/a) |
+| `DELR1` | double | 0.1 | — | `NRMAX` = 1 のときの半径幅 (r/a) |
+| `RMIN`  | double | 0.05 | — | `NRMAX` ≠ 1 のときの最小半径 (r/a) |
+| `RMAX`  | double | 0.3 | — | `NRMAX` ≠ 1 のときの最大半径 (r/a) |
 
 ## 6. 物理パラメータ (Physical parameters)
 
@@ -134,19 +134,19 @@ with Fplib() as fp:
 | `PABS_FW` | double | 0.0 | MW | Fast wave 吸収パワー |
 | `PABS_WR` | double | 0.0 | MW | レイトレース起源 |
 | `PABS_WM` | double | 0.0 | MW | フルウェーブ起源 |
-| `RF_WM`   | double | 0.0 | Hz | フルウェーブ周波数 |
+| `RF_WM`   | double | 64.0 | MHz | 波動周波数. ここで設定した値を使う計算はない: `MODELW` = 4 は WM ファイルの周波数で置き換え (`fp/fpwmin.f90`), `MODELW` = 3 はこれを読まない (そこで使う周波数は設定されない. 欠陥) |
 
 ## 8. モード切替 (Mode switches)
 
 | 名前 | 型 | 既定値 | 意味 |
 |---|---|---|---|
 | `MODELG` | int | 2 | 幾何モデル (2: 解析, 3: TASK/EQ, 5: EQDSK) |
-| `MODELE` | int | 1 | エネルギー作用素 (1: 線形, 2: 相対論的) |
-| `MODELR` | int | — | 半径方向モデル |
-| `MODELS` | int | 0 | 粒子源モデル |
-| `MODELD` | int | — | 拡散モデル |
-| `MODELC` | int | 0 | 衝突モデル |
-| `MODELW` | int | 0 | 波動モデル |
+| `MODELE` | int | 0 | 電場 (0: 固定, 1: 予測) |
+| `MODELR` | int | 0 | 相対論効果 (0: なし, 1: あり) |
+| `MODELS` | int | 0 | 核融合反応 (0: なし; 1: 一定の等方的高速イオン源; 2, 3, -2: 自己無撞着な反応率) |
+| `MODELD` | int | 0 | 径方向輸送 (0: なし, 1: あり) |
+| `MODELC[i]` | int | 0 | 粒子種 i の衝突モデル (添字が必要) |
+| `MODELW[i]` | int | 0 | 粒子種 i の波動モデル (添字が必要) |
 
 ## 9. 物理サブモジュール切替 (`MODEL_*`)
 

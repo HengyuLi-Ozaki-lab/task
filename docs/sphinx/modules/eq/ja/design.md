@@ -105,7 +105,7 @@ typedef struct {
 | グループ | 主なファイル | 役割 |
 |---|---|---|
 | **API 層**           | `eq_api.f90`, `eq_param_registry.f90`, `eq_state.f90` | C ABI エントリ. 物理カーネルには触れない |
-| **メインソルバ**     | `eqcalq.f90`, `eqcalc.f90`, `eqcalv.f90`, `equnit.f90` | Grad-Shafranov 反復, 自由境界計算 |
+| **メインソルバ**     | `eqcalq.f90`, `eqcalc.f90`, `eqcalv.f90`, `equnit.f90` | 与えた境界の内側での Grad-Shafranov 反復 (自由境界ソルバ `eqcalx.f` の EQCALX はビルドされない: `eq/Makefile` のどのソースリストにもなく, 呼び出す箇所もない) |
 | **プロファイル**     | `eqfunc.f90`, `eqsub.f90`, `eqsplf.f90`, `eqgetp.f90` | $p(\psi)$, $F(\psi)$, $q(\psi)$ の評価 |
 | **共通モジュール**   | `eqcom0_mod.f90`〜`eqcom3_mod.f90`, `equcom.f90` | グローバル状態 (COMMON ブロックを MODULE 化) |
 | **入出力**           | `eqfile.f90`, `equread.f90`, `eq-eqdsk.f90`, `eq-qst.f90`, `eqgout.f90` | 平衡ファイル読み (TASK/EQ, G-EQDSK, QST/JAEA, `eqdb.dat`), 結果出力 |
