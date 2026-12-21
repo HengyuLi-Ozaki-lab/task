@@ -56,10 +56,13 @@
 
 ## Q5. `MODELE` / `MODELS` などのスイッチ
 
-`MODELE` (Energy operator):
+`MODELE` (電場の初期分布. `MODEL_DISRUPT` が 0 でないときだけ読まれる):
 
-- 1 (既定): 線形 Fokker-Planck
-- 2: 相対論的 Fokker-Planck
+- 0 (既定): 初期のオーム電流と Spitzer 電気伝導度から
+- 1: 一様で, `E0` に中心の Dreicer 電場を掛けた値
+- 2: `E0 (1 - r^1.5)`
+
+相対論効果は `MODELR` (0, 既定: なし; 1: あり) です.
 
 `MODELS` (Source operator):
 

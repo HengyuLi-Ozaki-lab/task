@@ -29,7 +29,7 @@ Registers 55 `CASE` entries. The `fp`-specific groups are:
 
 - **5D grid dimensions**: `NRMAX`, `NPMAX`, `NTHMAX`, `NSAMAX`, `NSBMAX`
 - **Phase-space bounds**: `PMAX[i]` (per-species maximum momentum)
-- **Physics switches**: `MODELE` (relativistic mode), `MODELS`
+- **Physics switches**: `MODELR` (relativistic effects), `MODELS`
   (particle source), `MODELC` (collisions), `MODELW` (waves)
 
 `KNAMEQ` is set via `fp_param_set_str`. It is inherited from `pl_init`

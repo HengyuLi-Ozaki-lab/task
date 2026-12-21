@@ -216,7 +216,7 @@ These are checked against the compile-time maxima by `validate()`.
 | `MDLEQF` | int switch | 0 | which profiles to supply |
 | `MDLEQA` | int switch | 0 | choice of $\rho$ |
 | `MDLEQC` | int switch | 0 | poloidal-coordinate selector |
-| `MDLEQX` | int switch | 0 | free-boundary calculation method |
+| `MDLEQX` | int switch | 0 | free-boundary calculation method; read only by the free-boundary solver `eqcalx.f`, which is not built, so it changes nothing |
 | `MDLEQV` | int switch | 3 | $\psi$-extrapolation order in vacuum |
 | `NPRINT` | int switch | 0 | output verbosity |
 | `IDEBUG` | int switch | 0 | debug output flag |

@@ -24,7 +24,7 @@ is restricted to **(1) algebraically determined relations** and
 | `MODEL_NBI = 0` | NBI source | none | — |
 | `MODEL_WAVE = 0` | Wave-drive term | none | — |
 | `MODEL_DISRUPT = 0` | Runaway | none | Steady state |
-| `MODELE = 1` (non-relativistic) | Energy operator | linear | Errors at high particle energies |
+| `MODELR = 0` (non-relativistic) | Relativistic effects | without | Errors at high particle energies |
 | `EPSFP / LMAXFP` | Iterative accuracy | ↓ raises accuracy, ↑ raises cost | — |
 
 ## 2. Known physical-scaling tendencies

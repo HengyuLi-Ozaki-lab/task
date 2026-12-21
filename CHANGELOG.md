@@ -606,6 +606,26 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- **Docs: the FP, EQ and TR pages say what the code does
+  (task-web-client#252).** FP's parameter page (en, ja) gave 20 defaults
+  or meanings that `fp/fpinit.f90` and `pl/plinit.f90` do not set (RA
+  1.2 for 1.0, NTHMAX, DELT, EPSFP, LMAXFP, R1, NAVMAX and the MODELE,
+  MODELR, MODELS and MODELD descriptions among them); it now says that
+  no calculation uses the `RF_WM` a user sets (`MODELW` 4 takes the WM
+  file's frequency, `MODELW` 3 reads none) and that `MODELC` and
+  `MODELW` need a species subscript. `MODELE` sets the initial field
+  only under `MODEL_DISRUPT` (1 scales `E0` by the central Dreicer
+  field); the FAQ, design and sensitivity pages and `fp_mcp`'s
+  parameter descriptions called it an energy operator, a relativistic
+  mode or a coupling model, and two parameter-setting examples passed
+  `MODELE=1`, which does nothing there. `E0` is a field in V/m, in
+  Dreicer units under `MODELE` 1 with `MODEL_DISRUPT` not 0 (`fp_mcp`
+  called it a loop voltage in V). EQ's design page called the main
+  solver a free-boundary calculation; the free-boundary solver
+  `eqcalx.f` is not built and nothing calls it, so `MDLEQX`, which only
+  it reads, changes nothing. TR's physics overview said the equilibrium
+  is re-solved within each transport step; TR recomputes it only with
+  `MODELG = 9` and `NTEQIT` not 0, and `NTEQIT` defaults to 0.
 - **Docs: TR's `MDLEQB`, `PNFT`, `QF` and `RIP` say what the code does** (task-web-client#211, #221). The parameter page
   (en, ja) said `MDLEQB` changes nothing under `MODELG = 3`. The current profile stays the equilibrium's, but with 1
   each step uses the current its B_θ equation solved, in the ohmic heating and in the q of the transport and bootstrap

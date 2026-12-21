@@ -174,7 +174,7 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
     "DELR1": {"type": "float", "group": "radial",  "description": "radial profile parameter"},
     "RMIN":  {"type": "float", "group": "radial",  "description": "inner radial boundary (normalised)"},
     "RMAX":  {"type": "float", "group": "radial",  "description": "outer radial boundary (normalised)"},
-    "E0":    {"type": "float", "group": "radial",  "description": "initial loop voltage [V]"},
+    "E0":    {"type": "float", "group": "radial",  "description": "inductive electric field on axis [V/m] (with MODELE 1 and MODEL_DISRUPT not 0, in units of the central Dreicer field)"},
     "ZEFF":  {"type": "float", "group": "radial",  "description": "effective charge Z_eff"},
     # --- wave heating ----------------------------------------------
     "PABS_EC": {"type": "float", "group": "wave", "description": "ECRF absorbed power [MW]"},
@@ -185,7 +185,7 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
     "RF_WM":   {"type": "float", "group": "wave", "description": "WM wave frequency [Hz]"},
     # --- model switches (scalar int) -------------------------------
     "MODELG": {"type": "int", "group": "models", "description": "geometry / equilibrium model (pl_init default 2; 3 = load the TASK/EQ file named by KNAMEQ)"},
-    "MODELE": {"type": "int", "group": "models", "description": "equilibrium coupling model"},
+    "MODELE": {"type": "int", "group": "models", "description": "initial electric-field profile, read only when MODEL_DISRUPT is not 0: 0 from the initial ohmic current, 1 uniform (E0 times the central Dreicer field), 2 E0 (1 - r^1.5)"},
     "MODELR": {"type": "int", "group": "models", "description": "relativistic model switch"},
     "MODELS": {"type": "int", "group": "models", "description": "source-term model switch"},
     "MODELD": {"type": "int", "group": "models", "description": "radial-diffusion model switch"},
