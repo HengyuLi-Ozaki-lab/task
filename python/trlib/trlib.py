@@ -103,6 +103,12 @@ class TrDiagEntryPy:
 _C_INT_MAX = 2**31 - 1
 
 
+def _cut_note(failure: TrFailure) -> str:
+    """The end of a refusal's message when the record filled the C buffer: tr_run and tr_continue wrote the finding
+    in full on unit 6 (a record of exactly the buffer's length was not cut, and cannot be told apart)."""
+    return " ... (may be cut; the full text is on unit 6)" if failure.cut else ""
+
+
 class Trlib:
     """In-process handle to libtrapi.so. One instance per process.
 
@@ -250,7 +256,11 @@ class Trlib:
         Raises :class:`TrlibParamError`, before the library is called, for
         a count outside 0 to 2**31 - 1: ``tr_run`` takes a C ``int``, and a
         larger count would arrive modulo 2**32 (``2**32 + 20`` ran twenty
-        steps).
+        steps). When ``tr_run`` refuses (a value its checks refuse, ``NSMAX``
+        above the solver's ``NSM``, a count past the step counter), the
+        :class:`TrlibParamError` carries the ``REFUSED`` record as ``failure``
+        and its detail in the message (task-web-client#216). :class:`TrlibRunError`
+        with ``failure`` when the preparation or the loop fails.
         """
         if self._closed:
             raise TrlibError("run on closed Trlib")
@@ -264,6 +274,11 @@ class Trlib:
         if ierr == _ffi.TR_ERR_CALC_FAILED:
             # The library records the first failure of the run: say what it was.
             raise TrlibRunError(f"tr_run({ntmax}): ierr={ierr}", failure=self._failure_or_none())
+        if ierr == _ffi.TR_ERR_INVALID:
+            # tr_run's own checks record their first finding as REFUSED (task-web-client#216).
+            failure = self._failure_or_none()
+            if failure is not None and failure.kind == "REFUSED":
+                raise TrlibParamError(f"tr_run({ntmax}) refused: {failure.detail}{_cut_note(failure)}", failure=failure)
         raise_for_ierr(f"tr_run({ntmax})", ierr)
 
     def continue_run(self, nsteps: int) -> None:
@@ -271,7 +286,8 @@ class Trlib:
 
         The control parameters set since the last :meth:`run` or :meth:`continue_run` (:meth:`param_class` 1:
         RIPE, PNBTOT, PICTOT, PECTOT, PLHTOT, NTEQIT, TPRST) take effect at its first step; ``nt`` and the history
-        go on, and RIP ramps from the last call's RIPE to RIPE over these steps. It equals ``tr2``'s ``C`` on the
+        go on, and RIP ramps from the last call's RIPE to RIPE over these steps where it is the current set
+        (:meth:`get_scalar`'s ``RIP``; under ``MODELG`` 7 the call adds ``RIPE - RIPS`` to it). It equals ``tr2``'s ``C`` on the
         same cut (not with NCLASS: ``tr/tr_api.h``); a run in several calls is not bit for bit one call (each call
         begins with the loop's prologue).
 
@@ -294,7 +310,7 @@ class Trlib:
             raise TrlibRunError(f"tr_continue({nsteps}): ierr={ierr}", failure=self._failure_or_none())
         if ierr == _ffi.TR_ERR_INVALID:
             failure = self._failure_or_none()
-            why = f": {failure.detail}" if failure is not None else ""
+            why = f": {failure.detail}{_cut_note(failure)}" if failure is not None else ""
             raise TrlibParamError(f"tr_continue({nsteps}) refused{why}", failure=failure)
         raise_for_ierr(f"tr_continue({nsteps})", ierr)
 
@@ -334,7 +350,8 @@ class Trlib:
         m = re.match(r"nt=(-?\d+) t=\s*(\S+) s: (.*)$", msg)
         if m:
             nt, time, detail = int(m.group(1)), float(m.group(2)), m.group(3)
-        return TrFailure(kind=kind, code=int(e.code), nt=nt, time=time, detail=detail)
+        cut = len(msg) >= _ffi.TR_DIAG_MSG_LEN - 1
+        return TrFailure(kind=kind, code=int(e.code), nt=nt, time=time, detail=detail, cut=cut)
 
     def get_state(self) -> TrState:
         """Copy the current simulation state into a :class:`TrState`."""
@@ -380,12 +397,15 @@ class Trlib:
 
         TRGLOB computes them on output steps and on the last step of a run, so they are current after
         :meth:`run` or :meth:`continue_run` of one step or more. ``run(0)`` evaluates no step: after a preparation (the first run, or a
-        run after a changed parameter) what it sets is new (``T`` 0; ``RIP``, which is ``RIPS`` or, under ``MODELG``
-        3, 5 and 8, the equilibrium's boundary current; ``Q0`` under ``MODELG`` 2, 3, 5, 7, 8 and 9) and what only a
+        run after a changed parameter) what it sets is new (``T`` 0; ``RIP``, which is ``RIPS``, the equilibrium's
+        boundary current under ``MODELG`` 3, 5 and 8, or VMEC's under ``MODELG`` 7; ``Q0`` under ``MODELG`` 2, 3, 5, 7, 8 and 9) and what only a
         step computes (the powers, ``WPT``) is still the run before's. Units are those of
         ``tr/trrslt_globals.f90`` (``tr_mcp``'s state schema lists them; ``PNFT`` is the charged fusion products'
-        power, alpha only for D-T, and ``RIP`` the equilibrium's boundary current under ``MODELG`` 3, 5 and 8 and the
-        experimental data's under ``MDLUF`` 1 and 3).
+        power, alpha only for D-T; under ``MODEL_PNF`` 1 the alpha power, which heats no thermal species, and 0 under
+        ``MODEL_PNF`` 2, 3, 4, 12 and 14, which publish no reaction; ``RIP`` the equilibrium's boundary current
+        under ``MODELG`` 3, 5 and 8, the VMEC file's at the preparation under ``MODELG`` 7 (in A, not MA: read in
+        ``pl/plvmec.f90``, not measured) with each step's ramp from ``RIPS`` to ``RIPE`` added, and the experimental
+        data's under ``MDLUF`` 1 and 3).
         An unknown name raises :class:`TrlibParamError`.
         """
         if self._closed:

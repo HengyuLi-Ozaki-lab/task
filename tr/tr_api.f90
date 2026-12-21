@@ -330,13 +330,18 @@ CONTAINS
     CHARACTER(LEN=TR_DIAG_PARAM_LEN) :: vnames(SPC_MAX_VIOL)
     INTEGER(C_INT)                   :: vcodes(SPC_MAX_VIOL)
     CHARACTER(LEN=TR_DIAG_MSG_LEN)   :: vmsgs(SPC_MAX_VIOL)
+    CHARACTER(LEN=16) :: more
+    CHARACTER(LEN=160) :: why
 
     CALL tr_failure_clear()      ! the record of the last failure belongs to one tr_run
     IF (.NOT. g_initialized) THEN
        ierr = TR_ERR_NOT_INIT
        RETURN
     END IF
+    ! tr_run's own refusals record their reason as REFUSED (code 0), as tr_continue's do: a caller that reads
+    ! no log (tr_mcp, task-web's jobs) gets it from tr_last_error (task-web-client#216).
     IF (ntmax_in < 0) THEN
+       CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), 'the step count is negative')
        ierr = TR_ERR_INVALID
        RETURN
     END IF
@@ -353,6 +358,8 @@ CONTAINS
        IF (NSMAX > NSM) THEN
           WRITE(6, '(A,I0,A,I0)') 'XX tr_run: NSMAX=', NSMAX, &
                ' exceeds the compile-time maximum NSM=', NSM
+          WRITE(why, '(A,I0,A,I0)') 'NSMAX: ', NSMAX, ' exceeds the compile-time maximum NSM of the solver, ', NSM
+          CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), TRIM(why))
           ierr = TR_ERR_INVALID
           RETURN
        END IF
@@ -371,6 +378,14 @@ CONTAINS
           DO i = 1, nviol
              WRITE(6, '(A)') 'XX tr_run: '//TRIM(vnames(i))//': '//TRIM(vmsgs(i))
           END DO
+          ! The first finding, and how many more the log has (tr_last_error cuts its text at 127 characters).
+          IF (nviol > 1) THEN
+             WRITE(more, '(I0)') nviol - 1
+             CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), TRIM(vnames(1))//' (and '//TRIM(more)// &
+                  ' more on unit 6): '//TRIM(vmsgs(1)))
+          ELSE
+             CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), TRIM(vnames(1))//': '//TRIM(vmsgs(1)))
+          END IF
           ierr = TR_ERR_INVALID
           RETURN
        END IF
@@ -400,8 +415,10 @@ CONTAINS
     ! NT + ntmax_in must fit a default integer: past it NTMAX turned negative, the loop left at once and the call
     ! reported success without a step.
     IF (ntmax_in > HUGE(NT) - NT) THEN
-       WRITE(6, '(A,I0,A,I0,A)') 'XX tr_run: ', INT(ntmax_in), ' steps after step ', NT, &
-            ' would take the step counter past its largest value'
+       WRITE(why, '(A,I0,A,I0,A)') 'the step count ', INT(ntmax_in), ' after step ', NT, &
+            ' overflows the step counter'
+       WRITE(6, '(A)') 'XX tr_run: '//TRIM(why)
+       CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), TRIM(why))
        ierr = TR_ERR_INVALID
        RETURN
     END IF
@@ -1152,7 +1169,7 @@ CONTAINS
   ! tr_last_error : the first failure of the last tr_run or tr_continue.
   !
   ! param = the kind (NONE, EQ_FAILED, NONFINITE, TR_CHECK, PREP_FAILED,
-  ! OTHER, or REFUSED: tr_continue refused to run, with code 0), code =
+  ! OTHER, or REFUSED: tr_run or tr_continue refused to run, with code 0), code =
   ! the Fortran status, msg = "nt=<step> t=<time> s: <what failed>" (for
   ! EQ_FAILED the text ends with EQ's EQ_ERRMSG). Cleared at the start of every tr_run and tr_continue. Always TR_OK.
   !-------------------------------------------------------------------
@@ -1325,7 +1342,11 @@ CONTAINS
   !   T s; WPT, WPDOT MJ and MW; AJT, AJRFT, AJOHT, AJNBT, AJBST, RIP, AJTTOR MA;
   !   POHT, PNBT, PNFT, PRFST, PEXST, PRLT, POUT MW (PNFT is the charged fusion
   !   products' power: alpha for D-T, MDLNF 1-4; alpha and proton for D-He3,
-  !   MDLNF 5, 6, trpnf.f90; QF = 5 PNFT / input is TRGLOB's D-T gain);
+  !   MDLNF 5, 6, trpnf.f90; alpha for MODEL_PNF 1, which fills the fast-ion
+  !   energy and heats no thermal species; 0 under MODEL_PNF 2, 3, 4, 12
+  !   and 14, which publish none, trpnf_multi.f90;
+  !   QF = 5 PNFT / input is TRGLOB's D-T gain, so 0 where PNFT is 0
+  !   unless the input power is 0 too);
   !   PINT MW and includes PNFT (POHT+PNBT+PRFST+PNFT+PEXST);
   !   VLOOP V; TAUE1, TAUE2, TAUE98 s; RQ1 m; the rest have no unit.
   ! AJT and its parts AJOHT, AJNBT, AJRFT, AJBST integrate the parallel current
@@ -1349,8 +1370,11 @@ CONTAINS
   ! radiation, charge-exchange and ionization parts integrate the whole mesh (TRGLOB).
   ! The order here is the order tr_scalar_name enumerates. RIP is the
   ! equilibrium's boundary current under MODELG 3, 5 and 8 (tr_bpsd_get,
-  ! trbpsd.f90), the experimental data's under MDLUF 1 and 3 (tr_exec), the
-  ! current set (RIPS to RIPE) otherwise. A tr_run of 0 steps evaluates no step
+  ! trbpsd.f90); under MODELG 7 the VMEC file's, which pl_vmec puts in bpsd in
+  ! A, not MA (pl/plvmec.f90), and tr_bpsd_get takes at the preparation; each
+  ! step then adds the ramp from RIPS to RIPE (MA) and puts RIP back into bpsd,
+  ! where a later call starts from; the experimental data's under MDLUF 1 and 3
+  ! (tr_exec); the current set (RIPS to RIPE) otherwise. A tr_run of 0 steps evaluates no step
   ! (tr_loop returns before tr_eval): what the preparation sets is new (T 0,
   ! RIP; Q0 under MODELG 2, 3, 5, 7, 8 and 9), what only a step computes is not.
   !-------------------------------------------------------------------
@@ -1671,7 +1695,9 @@ CONTAINS
   ! NT /= 0 (tr/trcoef_resistivity.f90:123), so tr2's C takes the classical
   ! one on its first step and tr_continue does not (measured on tr_iter01:
   ! 1.2e-4 from tr2's C, 5e-14 from one call). RIP ramps from RIPS (the
-  ! last call's RIPE) to RIPE over this call's steps (tr/trloop.f90, DIPDT).
+  ! last call's RIPE) to RIPE over this call's steps (tr/trloop.f90, DIPDT)
+  ! where RIP is the current set (tr_get_scalar's RIP; under MODELG 7 the call
+  ! adds RIPE - RIPS to the current RIP).
   !
   ! A run in several calls is not bit for bit one call: each call begins
   ! with that prologue (the plan's findings F2; test_continue.py measures
@@ -1711,7 +1737,7 @@ CONTAINS
     ! negative, the loop left at once and the call reported success without a step.
     IF (nsteps > HUGE(NT) - NT) THEN
        WRITE(step_text, '(A,I0,A,I0,A)') 'the step count ', INT(nsteps), ' after step ', NT, &
-            ' would take the step counter past its largest value'
+            ' overflows the step counter'
        CALL refuse(TRIM(step_text))
        RETURN
     END IF

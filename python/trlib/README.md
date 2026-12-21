@@ -124,7 +124,7 @@ detail)`, and `TrlibRunError.failure` carries it when `run` or `continue_run` ra
 | `NONFINITE` | Q0, the stored energy or a central temperature is not finite (`code` -3) |
 | `TR_CHECK` | `TRCHCK`: a negative temperature |
 | `PREP_FAILED`, `OTHER` | the preparation failed (for `MODELG = 7`, a VMEC file `pl_vmec` could not open: `detail` names `KNAMEQ`); any other non-zero status of the loop |
-| `REFUSED` | `tr_continue` refused to run (`code` 0, nothing run): no prepared case, the last run failed (until a `run` prepares again), a structural parameter set since the preparation (`detail` names the last one), a negative count (the C function only: `continue_run` refuses a count outside 0 to 2**31 - 1 before the call, with `failure` `None`), or a value `tr_run`'s own checks refuse; `continue_run` raises `TrlibParamError` with it as `.failure`. `tr_run`'s own refusals return `TR_ERR_INVALID` with no record |
+| `REFUSED` | `tr_continue` refused to run (`code` 0, nothing run): no prepared case, the last run failed (until a `run` prepares again), a structural parameter set since the preparation (`detail` names the last one), a negative count (the C function only: `continue_run` refuses a count outside 0 to 2**31 - 1 before the call, with `failure` `None`), or a value `tr_run`'s own checks refuse; `continue_run` raises `TrlibParamError` with it as `.failure` and its `detail` in the message, with the same cut note as `run`'s. Also `tr_run` refused to run (`code` 0, nothing run): a value its checks refuse (`detail` is the first finding, `<name>: <why>`, or `<name> (and <n> more on unit 6): <why>`; each is a line on unit 6), `NSMAX` above the solver's `NSM`, a negative count (the C function only: `run` refuses a count outside 0 to 2**31 - 1 before the call) or one that would take the step counter past its largest value (2**31 - 1 after a step does); `run` raises `TrlibParamError` with it as `.failure` and its `detail` in the message, which ends "(may be cut; the full text is on unit 6)" when `.failure.cut` says the record reached the end of the C buffer (127 characters; one of exactly that length is whole and looks the same) |
 
 EQ's own codes 102 and 103 (`EQAXIS`), 110 (a flux-surface extremum at the edge of the contour array), 111 and 112
 (`EQMAGS` could not trace the surface in the loop, or the edge surface) come with a reason in EQ's `EQ_ERRMSG`
@@ -156,13 +156,17 @@ time=12 s; <detail>]`.
 `TRGLOB` last computed it, in the units of `tr/trrslt_globals.f90` (powers in MW, currents in MA, energy in MJ; `PINT`
 includes `PNFT`, the power of the charged fusion products: the alpha power for D-T, `MDLNF` 1 to 4, with `P_fus = 5 PNFT`;
 alpha and proton together for D-He3, `MDLNF` 5 and 6, where `QF`, TRGLOB's D-T gain `5 PNFT / input`, is five times the
-gain; `RIP` is the equilibrium's boundary current under `MODELG` 3, 5 and 8, the experimental data's under `MDLUF` 1 and 3,
-the current set otherwise; `AJTTOR` is the plasma current, the integral of the toroidal current density, while `AJT` and
+gain; with `MODEL_PNF`, the alpha power of `MODEL_PNF` 1 only, which fills the fast-ion energy and heats no thermal
+species (`PINT` and `QF` count it all the same): `MODEL_PNF` 2, 3, 4, 12 and 14 compute their reactions and publish
+none (`tr/trpnf_multi.f90`), so `PNFT` is 0 there, and `QF` too unless the input power is 0; `RIP` is the equilibrium's
+boundary current under `MODELG` 3, 5 and 8, the VMEC file's at the preparation under `MODELG` 7, to which each step adds
+the ramp from `RIPS` to `RIPE` (`pl_vmec` gives it in A, not MA: read in `pl/plvmec.f90`, not measured, as the
+repository has no VMEC file), the experimental data's under `MDLUF` 1 and 3, the current set otherwise; `AJTTOR` is the plasma current, the integral of the toroidal current density, while `AJT` and
 its parts `AJOHT`, `AJNBT`, `AJRFT`, `AJBST` integrate the parallel current density `<j.B>/B0`: the two agree when
 `TTRHO` is `RR BB` on every surface (`MODELG` 2 with `MDLUF` 0, among others), and otherwise differ in size and sign as
 the profiles give; on the ITER-size cases of task-web-client #269 `AJT` was 2 to 12 % above the plasma current). They are current
 after a `run` or `continue_run` of one step or more; between `Trlib()` and the first `run` they are the previous lifecycle's, and `run(0)`
-evaluates no step: what the preparation sets (`T` 0; `RIP`, which is `RIPS` or, under `MODELG` 3, 5 and 8, the equilibrium's boundary current; `Q0` under `MODELG` 2, 3, 5, 7, 8 and 9) is new, what only
+evaluates no step: what the preparation sets (`T` 0; `RIP`, which is `RIPS`, the equilibrium's boundary current under `MODELG` 3, 5 and 8, or VMEC's under `MODELG` 7; `Q0` under `MODELG` 2, 3, 5, 7, 8 and 9) is new, what only
 a step computes (the powers, `WPT`) is still the run before's. An unknown or inexact name raises `TrlibParamError`. `get_state().scalars` holds all
 32; `to_dict()` keeps the 14 of the C struct. `tr_mcp`'s `describe_state_schema` gives each name its unit and meaning.
 
@@ -463,7 +467,7 @@ Every `tr_*` return code maps to a concrete subclass of `TrlibError`:
 | ierr | class | meaning |
 |---|---|---|
 | 0 | — | success |
-| 1 | `TrlibParamError` | invalid parameter name / index / value, or a `continue_run` that `tr_continue` refused (`.failure`) |
+| 1 | `TrlibParamError` | invalid parameter name / index / value, or a `run` or `continue_run` that the library refused (`.failure`, a `REFUSED` record) |
 | 2 | `TrlibStateError` | API call before `tr_init` or after `close` |
 | 3 | `TrlibRunError` | calculation or `tr_get_state` failed |
 | 4 | `TrlibNotImplementedError` | Phase L-2 stub return |
