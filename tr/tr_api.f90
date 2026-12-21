@@ -330,13 +330,18 @@ CONTAINS
     CHARACTER(LEN=TR_DIAG_PARAM_LEN) :: vnames(SPC_MAX_VIOL)
     INTEGER(C_INT)                   :: vcodes(SPC_MAX_VIOL)
     CHARACTER(LEN=TR_DIAG_MSG_LEN)   :: vmsgs(SPC_MAX_VIOL)
+    CHARACTER(LEN=16) :: more
+    CHARACTER(LEN=160) :: why
 
     CALL tr_failure_clear()      ! the record of the last failure belongs to one tr_run
     IF (.NOT. g_initialized) THEN
        ierr = TR_ERR_NOT_INIT
        RETURN
     END IF
+    ! tr_run's own refusals record their reason as REFUSED (code 0), as tr_continue's do: a caller that reads
+    ! no log (tr_mcp, task-web's jobs) gets it from tr_last_error (task-web-client#216).
     IF (ntmax_in < 0) THEN
+       CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), 'the step count is negative')
        ierr = TR_ERR_INVALID
        RETURN
     END IF
@@ -353,6 +358,8 @@ CONTAINS
        IF (NSMAX > NSM) THEN
           WRITE(6, '(A,I0,A,I0)') 'XX tr_run: NSMAX=', NSMAX, &
                ' exceeds the compile-time maximum NSM=', NSM
+          WRITE(why, '(A,I0,A,I0)') 'NSMAX: ', NSMAX, ' exceeds the compile-time maximum NSM of the solver, ', NSM
+          CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), TRIM(why))
           ierr = TR_ERR_INVALID
           RETURN
        END IF
@@ -371,6 +378,14 @@ CONTAINS
           DO i = 1, nviol
              WRITE(6, '(A)') 'XX tr_run: '//TRIM(vnames(i))//': '//TRIM(vmsgs(i))
           END DO
+          ! The first finding, and how many more the log has (tr_last_error cuts its text at 127 characters).
+          IF (nviol > 1) THEN
+             WRITE(more, '(I0)') nviol - 1
+             CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), TRIM(vnames(1))//' (and '//TRIM(more)// &
+                  ' more on unit 6): '//TRIM(vmsgs(1)))
+          ELSE
+             CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), TRIM(vnames(1))//': '//TRIM(vmsgs(1)))
+          END IF
           ierr = TR_ERR_INVALID
           RETURN
        END IF
@@ -400,8 +415,10 @@ CONTAINS
     ! NT + ntmax_in must fit a default integer: past it NTMAX turned negative, the loop left at once and the call
     ! reported success without a step.
     IF (ntmax_in > HUGE(NT) - NT) THEN
-       WRITE(6, '(A,I0,A,I0,A)') 'XX tr_run: ', INT(ntmax_in), ' steps after step ', NT, &
-            ' would take the step counter past its largest value'
+       WRITE(why, '(A,I0,A,I0,A)') 'the step count ', INT(ntmax_in), ' after step ', NT, &
+            ' overflows the step counter'
+       WRITE(6, '(A)') 'XX tr_run: '//TRIM(why)
+       CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), TRIM(why))
        ierr = TR_ERR_INVALID
        RETURN
     END IF
@@ -1152,7 +1169,7 @@ CONTAINS
   ! tr_last_error : the first failure of the last tr_run or tr_continue.
   !
   ! param = the kind (NONE, EQ_FAILED, NONFINITE, TR_CHECK, PREP_FAILED,
-  ! OTHER, or REFUSED: tr_continue refused to run, with code 0), code =
+  ! OTHER, or REFUSED: tr_run or tr_continue refused to run, with code 0), code =
   ! the Fortran status, msg = "nt=<step> t=<time> s: <what failed>" (for
   ! EQ_FAILED the text ends with EQ's EQ_ERRMSG). Cleared at the start of every tr_run and tr_continue. Always TR_OK.
   !-------------------------------------------------------------------
@@ -1711,7 +1728,7 @@ CONTAINS
     ! negative, the loop left at once and the call reported success without a step.
     IF (nsteps > HUGE(NT) - NT) THEN
        WRITE(step_text, '(A,I0,A,I0,A)') 'the step count ', INT(nsteps), ' after step ', NT, &
-            ' would take the step counter past its largest value'
+            ' overflows the step counter'
        CALL refuse(TRIM(step_text))
        RETURN
     END IF

@@ -328,10 +328,13 @@ def test_continue_refuses_what_run_refuses():
             t.continue_run(1)
         except TrlibParamError as e:
             print("CONT", e.failure.kind, e.failure.detail)
+            print("CUT", e.failure.cut, str(e).endswith(" ... (may be cut; the full text is on unit 6)"))
         print("NT", t.get_state().nt)
     ''')
     got = _lines(p, "CONT")
     assert len(got) == 1 and got[0].startswith("REFUSED") and "RIPE" in got[0], p.stdout[-1500:] + p.stderr[-1500:]
+    # The reason (104 characters after "RIPE: ") fills the record: the message says it may be cut (#216).
+    assert _lines(p, "CUT") == ["True True"], p.stdout[-1500:]
     assert _lines(p, "NT") == ["2"]
 
 

@@ -103,6 +103,12 @@ class TrDiagEntryPy:
 _C_INT_MAX = 2**31 - 1
 
 
+def _cut_note(failure: TrFailure) -> str:
+    """The end of a refusal's message when the record filled the C buffer: tr_run and tr_continue wrote the finding
+    in full on unit 6 (a record of exactly the buffer's length was not cut, and cannot be told apart)."""
+    return " ... (may be cut; the full text is on unit 6)" if failure.cut else ""
+
+
 class Trlib:
     """In-process handle to libtrapi.so. One instance per process.
 
@@ -250,7 +256,11 @@ class Trlib:
         Raises :class:`TrlibParamError`, before the library is called, for
         a count outside 0 to 2**31 - 1: ``tr_run`` takes a C ``int``, and a
         larger count would arrive modulo 2**32 (``2**32 + 20`` ran twenty
-        steps).
+        steps). When ``tr_run`` refuses (a value its checks refuse, ``NSMAX``
+        above the solver's ``NSM``, a count past the step counter), the
+        :class:`TrlibParamError` carries the ``REFUSED`` record as ``failure``
+        and its detail in the message (task-web-client#216). :class:`TrlibRunError`
+        with ``failure`` when the preparation or the loop fails.
         """
         if self._closed:
             raise TrlibError("run on closed Trlib")
@@ -264,6 +274,11 @@ class Trlib:
         if ierr == _ffi.TR_ERR_CALC_FAILED:
             # The library records the first failure of the run: say what it was.
             raise TrlibRunError(f"tr_run({ntmax}): ierr={ierr}", failure=self._failure_or_none())
+        if ierr == _ffi.TR_ERR_INVALID:
+            # tr_run's own checks record their first finding as REFUSED (task-web-client#216).
+            failure = self._failure_or_none()
+            if failure is not None and failure.kind == "REFUSED":
+                raise TrlibParamError(f"tr_run({ntmax}) refused: {failure.detail}{_cut_note(failure)}", failure=failure)
         raise_for_ierr(f"tr_run({ntmax})", ierr)
 
     def continue_run(self, nsteps: int) -> None:
@@ -294,7 +309,7 @@ class Trlib:
             raise TrlibRunError(f"tr_continue({nsteps}): ierr={ierr}", failure=self._failure_or_none())
         if ierr == _ffi.TR_ERR_INVALID:
             failure = self._failure_or_none()
-            why = f": {failure.detail}" if failure is not None else ""
+            why = f": {failure.detail}{_cut_note(failure)}" if failure is not None else ""
             raise TrlibParamError(f"tr_continue({nsteps}) refused{why}", failure=failure)
         raise_for_ierr(f"tr_continue({nsteps})", ierr)
 
@@ -334,7 +349,8 @@ class Trlib:
         m = re.match(r"nt=(-?\d+) t=\s*(\S+) s: (.*)$", msg)
         if m:
             nt, time, detail = int(m.group(1)), float(m.group(2)), m.group(3)
-        return TrFailure(kind=kind, code=int(e.code), nt=nt, time=time, detail=detail)
+        cut = len(msg) >= _ffi.TR_DIAG_MSG_LEN - 1
+        return TrFailure(kind=kind, code=int(e.code), nt=nt, time=time, detail=detail, cut=cut)
 
     def get_state(self) -> TrState:
         """Copy the current simulation state into a :class:`TrState`."""
