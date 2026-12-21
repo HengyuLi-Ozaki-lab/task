@@ -1342,7 +1342,11 @@ CONTAINS
   !   T s; WPT, WPDOT MJ and MW; AJT, AJRFT, AJOHT, AJNBT, AJBST, RIP, AJTTOR MA;
   !   POHT, PNBT, PNFT, PRFST, PEXST, PRLT, POUT MW (PNFT is the charged fusion
   !   products' power: alpha for D-T, MDLNF 1-4; alpha and proton for D-He3,
-  !   MDLNF 5, 6, trpnf.f90; QF = 5 PNFT / input is TRGLOB's D-T gain);
+  !   MDLNF 5, 6, trpnf.f90; alpha for MODEL_PNF 1, which fills the fast-ion
+  !   energy and heats no thermal species; 0 under MODEL_PNF 2, 3, 4, 12
+  !   and 14, which publish none, trpnf_multi.f90;
+  !   QF = 5 PNFT / input is TRGLOB's D-T gain, so 0 where PNFT is 0
+  !   unless the input power is 0 too);
   !   PINT MW and includes PNFT (POHT+PNBT+PRFST+PNFT+PEXST);
   !   VLOOP V; TAUE1, TAUE2, TAUE98 s; RQ1 m; the rest have no unit.
   ! AJT and its parts AJOHT, AJNBT, AJRFT, AJBST integrate the parallel current
@@ -1366,8 +1370,11 @@ CONTAINS
   ! radiation, charge-exchange and ionization parts integrate the whole mesh (TRGLOB).
   ! The order here is the order tr_scalar_name enumerates. RIP is the
   ! equilibrium's boundary current under MODELG 3, 5 and 8 (tr_bpsd_get,
-  ! trbpsd.f90), the experimental data's under MDLUF 1 and 3 (tr_exec), the
-  ! current set (RIPS to RIPE) otherwise. A tr_run of 0 steps evaluates no step
+  ! trbpsd.f90); under MODELG 7 the VMEC file's, which pl_vmec puts in bpsd in
+  ! A, not MA (pl/plvmec.f90), and tr_bpsd_get takes at the preparation; each
+  ! step then adds the ramp from RIPS to RIPE (MA) and puts RIP back into bpsd,
+  ! where a later call starts from; the experimental data's under MDLUF 1 and 3
+  ! (tr_exec); the current set (RIPS to RIPE) otherwise. A tr_run of 0 steps evaluates no step
   ! (tr_loop returns before tr_eval): what the preparation sets is new (T 0,
   ! RIP; Q0 under MODELG 2, 3, 5, 7, 8 and 9), what only a step computes is not.
   !-------------------------------------------------------------------
@@ -1688,7 +1695,9 @@ CONTAINS
   ! NT /= 0 (tr/trcoef_resistivity.f90:123), so tr2's C takes the classical
   ! one on its first step and tr_continue does not (measured on tr_iter01:
   ! 1.2e-4 from tr2's C, 5e-14 from one call). RIP ramps from RIPS (the
-  ! last call's RIPE) to RIPE over this call's steps (tr/trloop.f90, DIPDT).
+  ! last call's RIPE) to RIPE over this call's steps (tr/trloop.f90, DIPDT)
+  ! where RIP is the current set (tr_get_scalar's RIP; under MODELG 7 the call
+  ! adds RIPE - RIPS to the current RIP).
   !
   ! A run in several calls is not bit for bit one call: each call begins
   ! with that prologue (the plan's findings F2; test_continue.py measures

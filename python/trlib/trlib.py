@@ -286,7 +286,8 @@ class Trlib:
 
         The control parameters set since the last :meth:`run` or :meth:`continue_run` (:meth:`param_class` 1:
         RIPE, PNBTOT, PICTOT, PECTOT, PLHTOT, NTEQIT, TPRST) take effect at its first step; ``nt`` and the history
-        go on, and RIP ramps from the last call's RIPE to RIPE over these steps. It equals ``tr2``'s ``C`` on the
+        go on, and RIP ramps from the last call's RIPE to RIPE over these steps where it is the current set
+        (:meth:`get_scalar`'s ``RIP``; under ``MODELG`` 7 the call adds ``RIPE - RIPS`` to it). It equals ``tr2``'s ``C`` on the
         same cut (not with NCLASS: ``tr/tr_api.h``); a run in several calls is not bit for bit one call (each call
         begins with the loop's prologue).
 
@@ -396,12 +397,15 @@ class Trlib:
 
         TRGLOB computes them on output steps and on the last step of a run, so they are current after
         :meth:`run` or :meth:`continue_run` of one step or more. ``run(0)`` evaluates no step: after a preparation (the first run, or a
-        run after a changed parameter) what it sets is new (``T`` 0; ``RIP``, which is ``RIPS`` or, under ``MODELG``
-        3, 5 and 8, the equilibrium's boundary current; ``Q0`` under ``MODELG`` 2, 3, 5, 7, 8 and 9) and what only a
+        run after a changed parameter) what it sets is new (``T`` 0; ``RIP``, which is ``RIPS``, the equilibrium's
+        boundary current under ``MODELG`` 3, 5 and 8, or VMEC's under ``MODELG`` 7; ``Q0`` under ``MODELG`` 2, 3, 5, 7, 8 and 9) and what only a
         step computes (the powers, ``WPT``) is still the run before's. Units are those of
         ``tr/trrslt_globals.f90`` (``tr_mcp``'s state schema lists them; ``PNFT`` is the charged fusion products'
-        power, alpha only for D-T, and ``RIP`` the equilibrium's boundary current under ``MODELG`` 3, 5 and 8 and the
-        experimental data's under ``MDLUF`` 1 and 3).
+        power, alpha only for D-T; under ``MODEL_PNF`` 1 the alpha power, which heats no thermal species, and 0 under
+        ``MODEL_PNF`` 2, 3, 4, 12 and 14, which publish no reaction; ``RIP`` the equilibrium's boundary current
+        under ``MODELG`` 3, 5 and 8, the VMEC file's at the preparation under ``MODELG`` 7 (in A, not MA: read in
+        ``pl/plvmec.f90``, not measured) with each step's ramp from ``RIPS`` to ``RIPE`` added, and the experimental
+        data's under ``MDLUF`` 1 and 3).
         An unknown name raises :class:`TrlibParamError`.
         """
         if self._closed:
