@@ -183,12 +183,17 @@ void tr_check_bpsd_pull(int *ok);
      name not listed (*value is left as it was). After tr_init and before the first tr_run the values are those of
      the previous lifecycle in this process (as tr_get_state's scalars are), 0 in a fresh process: read them after
      a tr_run or tr_continue of one step or more. A tr_run of 0 steps evaluates no step: after a preparation (a first run, or a run
-     after a changed parameter) what it sets is new (T 0; RIP, which is RIPS or, under MODELG 3, 5 and 8, the equilibrium's boundary current; Q0 under MODELG 2, 3, 5, 7, 8 and 9) and what only a
+     after a changed parameter) what it sets is new (T 0; RIP, which is RIPS, the equilibrium's boundary current under MODELG 3, 5 and 8, or VMEC's under MODELG 7; Q0 under MODELG 2, 3, 5, 7, 8 and 9) and what only a
      step computes (the powers, WPT) is still the run before's.
    PNFT is the power of the charged fusion products (alpha for D-T, MDLNF 1 to 4; alpha and proton for D-He3, MDLNF
-     5 and 6) and QF = 5 PNFT / (POHT + PNBT + PRFST + PEXST) is the D-T gain whatever the reaction. RIP is the
-     equilibrium's boundary current under MODELG 3, 5 and 8, the experimental data's (RIPU) under MDLUF 1 and 3, the
-     current set (RIPS to RIPE) otherwise. */
+     5 and 6; alpha for MODEL_PNF 1, which fills the fast-ion energy and heats no thermal species, though PINT and QF
+     count it; 0 under MODEL_PNF 2, 3, 4, 12 and 14, which compute their reactions and publish none,
+     tr/trpnf_multi.f90, so that QF is 0 too unless the input power is 0; a MODEL_PNF outside 0 to 4, 12 and 14 fails
+     the preparation, tr/libnf.f90) and QF = 5 PNFT / (POHT + PNBT + PRFST + PEXST) is the D-T gain whatever the
+     reaction. RIP is the equilibrium's boundary current under MODELG 3, 5 and 8;
+     under MODELG 7 the VMEC file's at the preparation (pl_vmec gives it in A, not MA: read in pl/plvmec.f90, not
+     measured), to which each step adds the ramp from RIPS to RIPE in MA; the experimental data's (RIPU) under MDLUF
+     1 and 3; the current set (RIPS to RIPE) otherwise. */
 int tr_scalar_count(void);
 int tr_scalar_name(int i, char* buf, int buflen);
 int tr_get_scalar(const char* name, double* value);
@@ -223,7 +228,8 @@ int tr_history_get(const char* name, double* buf, int n, int* got);
 /* Run control (PR 3 of #96).
    tr_continue: advance the prepared case nsteps more steps without preparing again. The control parameters
      set since the last tr_run or tr_continue (tr_param_class 1: RIPE, PNBTOT, PICTOT, PECTOT, PLHTOT, NTEQIT,
-     TPRST) take effect at its first step. RIP ramps from RIPS (the last call's RIPE) to RIPE over these nsteps.
+     TPRST) take effect at its first step. RIP ramps from RIPS (the last call's RIPE) to RIPE over these nsteps where
+     RIP is the current set (tr_get_scalar's RIP above; under MODELG 7 the call adds RIPE - RIPS to the current RIP).
      NT, T and the history go on: NT counts on across calls, where tr2's C starts it at 0, so the steps chosen by
      NT (the equilibrium re-solve every NTEQIT steps; the globals every NTSTEP, NGTSTP and NGRSTP steps) are
      counted from the preparation. It runs the same loop as tr_run, with the same prologue, and equals tr2's C at

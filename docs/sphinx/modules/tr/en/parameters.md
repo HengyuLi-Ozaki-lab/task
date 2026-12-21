@@ -117,7 +117,10 @@ Allowed values of `MODELG`:
 ## 2. Plasma current
 
 The plasma current ramps linearly from `RIPS` to `RIPE`. For
-steady-state runs set both equal.
+steady-state runs set both equal. Under `MODELG` 3, 5 and 8 the
+equilibrium's current replaces both, under `MDLUF` 1 and 3 the
+experimental data's; under `MODELG` 7 the ramp is added to the VMEC
+file's current (in A).
 
 | Name | Type | Default | Unit | Meaning |
 |---|---|---|---|---|
@@ -527,7 +530,7 @@ Which equations TR solves (`TR_EQS_SELECT`, `tr/trprep.f90`) and the Gaussian pa
 
 | Name | Type | Default | Unit | Meaning |
 |---|---|---|---|---|
-| `MDLEQB` | int switch | 1 | – | 1: B_θ (the current profile) evolved; 0: held at the start profile (`PROFJ1`). With `MODELG = 3` TR reloads ψ from the equilibrium every step, so the current never evolves and `MDLEQB` changes nothing there (measured on a PLATO case) |
+| `MDLEQB` | int switch | 1 | – | 1: B_θ (the current profile) evolved; 0: held at the start profile (`PROFJ1`). With `MODELG = 3` TR reloads ψ from the equilibrium every step, so the current profile stays the equilibrium's; but with 1 each step uses the current its B_θ equation solved, in the ohmic heating (`TRAJOH`) and in the q that `TRCALC` gives the transport and bootstrap models, while with 0 no B_θ equation is solved and the equilibrium's current is used: the temperatures move by up to about 0.6 % on the cases measured (task-web-client#211: a PLATO-shaped equilibrium, `Te0` 228.19 eV with 1 and 226.88 eV with 0) |
 | `MDLEQN` | int switch | 0 | – | 0: densities held at the start profiles; 1: evolved |
 | `MDLEQE` | int switch | 0 | – | with `MDLEQN = 1`: 0 solves the ion densities and takes the electrons from quasi-neutrality; 1 solves both; 2 solves the electrons and takes the bulk ions from quasi-neutrality, only for `NSMAX = 2` with a hydrogen or deuterium species 2 of charge 1, no impurity density (`MDLIMP = 0`, or `MDLIMP` 1–4 with `PNC` = `PNFE` = 0) and no UFILE (`tr/trexec.f90` adds the other species instead of subtracting them) |
 | `MDLPSC` | int switch | 0 | – | 0: no particle source; 1: `NPSCMAX` Gaussian sources |

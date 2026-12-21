@@ -231,8 +231,8 @@ SCALAR_SCHEMA: Dict[str, Dict[str, str]] = {
     "ALI":    {"unit": "",    "description": "internal inductance"},
     "RQ1":    {"unit": "m",   "description": "distance of the q = 1 surface from the axis (0 when q0 >= 1). When q already exceeds 1 in the first cell, TRGLOB's first-cell branch (tr/trrslt_globals.f90:394) multiplies by DR, which is a normalised radius, not by RA: the value is then a fraction of the minor radius, not metres (for the TASK developers)"},
     "AJRFT":  {"unit": "MA",  "description": "RF and external driven current; a part of AJT: the integral of its parallel current density, so the four parts add up to AJT, not to AJTTOR"},
-    "PNFT":   {"unit": "MW",  "description": "power of the charged fusion products (TR's PNF): the alpha power for D-T (MDLNF 1 to 4; P_fus = 5 PNFT), alpha and proton together for D-He3 (MDLNF 5, 6; tr/trpnf.f90:214)"},
-    "QF":     {"unit": "",    "description": "5 PNFT / (POHT + PNBT + PRFST + PEXST), TRGLOB's D-T fusion gain whatever the reaction (tr/trrslt_globals.f90:386): for D-He3 (MDLNF 5, 6) the fusion gain is QF / 5"},
+    "PNFT":   {"unit": "MW",  "description": "power of the charged fusion products (TR's PNF): the alpha power for D-T (MDLNF 1 to 4; P_fus = 5 PNFT), alpha and proton together for D-He3 (MDLNF 5, 6; tr/trpnf.f90:214), alpha for MODEL_PNF 1, which fills the fast-ion energy and heats no thermal species; 0 under MODEL_PNF 2, 3, 4, 12 and 14, which compute their reactions and publish none (tr/trpnf_multi.f90)"},
+    "QF":     {"unit": "",    "description": "5 PNFT / (POHT + PNBT + PRFST + PEXST), TRGLOB's D-T fusion gain whatever the reaction (tr/trrslt_globals.f90:386): for D-He3 (MDLNF 5, 6) the fusion gain is QF / 5; 0 under MODEL_PNF 2, 3, 4, 12 and 14 (PNFT is 0 there) unless the input power is 0"},
     "PINT":   {"unit": "MW",  "description": "total input power: POHT + PNBT + PRFST + PNFT + PEXST (the charged fusion products PNFT included)"},
     "POHT":   {"unit": "MW",  "description": "ohmic power"},
     "PNBT":   {"unit": "MW",  "description": "neutral-beam power"},
@@ -243,7 +243,7 @@ SCALAR_SCHEMA: Dict[str, Dict[str, str]] = {
     "AJOHT":  {"unit": "MA",  "description": "ohmic current, AJT - AJNBT - AJRFT - AJBST; a part of AJT: the integral of its parallel current density, so the four parts add up to AJT, not to AJTTOR"},
     "AJNBT":  {"unit": "MA",  "description": "neutral-beam driven current; a part of AJT: the integral of its parallel current density, so the four parts add up to AJT, not to AJTTOR"},
     "AJBST":  {"unit": "MA",  "description": "bootstrap current; a part of AJT: the integral of its parallel current density, so the four parts add up to AJT, not to AJTTOR. TR's own plot of the bootstrap fraction Ibs/Ip divides it by AJTTOR (tr/trgrat.f90)"},
-    "RIP":    {"unit": "MA",  "description": "plasma current at this time: under MODELG 3, 5 and 8 the equilibrium's boundary current, which tr_bpsd_get also writes into RIPS and RIPE (tr/trbpsd.f90:418-421), so not the current that was set; under MDLUF 1 and 3 interpolated from the experimental data (RIPU, tr/trexec.f90:314-319); otherwise RIPS ramping to RIPE over a call of tr_run or continue_run (tr/trloop.f90:44-45, tr/trexec.f90:310)"},
+    "RIP":    {"unit": "MA",  "description": "plasma current at this time: under MODELG 3, 5 and 8 the equilibrium's boundary current, which tr_bpsd_get also writes into RIPS and RIPE (tr/trbpsd.f90:418-421), so not the current that was set; under MDLUF 1 and 3 interpolated from the experimental data (RIPU, tr/trexec.f90:314-319); under MODELG 7 the VMEC file's boundary current, taken at the preparation (pl_vmec puts it in bpsd in A, not MA, pl/plvmec.f90: read in the code, not measured), to which each step adds the ramp from RIPS to RIPE in MA; otherwise RIPS ramping to RIPE over a call of tr_run or continue_run (tr/trloop.f90:44-45, tr/trexec.f90:310)"},
     "VLOOP":  {"unit": "V",   "description": "one-turn voltage at the edge: on the last mesh point, the last solved one (NR = INT(RHOA*NRMAX)) under RHOA < 1"},
     "WPDOT":  {"unit": "MW",  "description": "rate of change of WPT between the last two global evaluations"},
     "H98Y2":  {"unit": "",    "description": "H factor: TAUE2 / TAUE98"},
@@ -273,7 +273,7 @@ HISTORY_SCHEMA: Dict[str, Dict[str, str]] = {
     "PNBT": {"unit": "MW", "description": "neutral-beam power"},
     "PRFE": {"unit": "MW", "description": "RF power into species 1 (electrons)"},
     "PRFD": {"unit": "MW", "description": "RF power into species 2 (first bulk ion)"},
-    "PNFT": {"unit": "MW", "description": "power of the charged fusion products: alpha for D-T (MDLNF 1 to 4), alpha and proton for D-He3 (MDLNF 5, 6)"},
+    "PNFT": {"unit": "MW", "description": "power of the charged fusion products: alpha for D-T (MDLNF 1 to 4), alpha and proton for D-He3 (MDLNF 5, 6), alpha for MODEL_PNF 1 (heats no thermal species); 0 under MODEL_PNF 2, 3, 4, 12 and 14, which publish no reaction"},
     "POUT": {"unit": "MW", "description": "total output power"},
     "VLOOP": {"unit": "V", "description": "one-turn voltage at the edge: on the last mesh point, the last solved one under RHOA < 1"},
     "ALI": {"unit": "", "description": "internal inductance"},
@@ -286,8 +286,8 @@ HISTORY_SCHEMA: Dict[str, Dict[str, str]] = {
     "BETA0": {"unit": "", "description": "central toroidal beta (fraction)"},
     "BETAA": {"unit": "", "description": "volume-averaged toroidal beta (fraction)"},
     "ZEFF0": {"unit": "", "description": "effective charge number on axis"},
-    "QF": {"unit": "", "description": "5 PNFT / (POHT + PNBT + PRFST + PEXST), the D-T fusion gain whatever the reaction (QF / 5 for D-He3, MDLNF 5, 6)"},
-    "RIP": {"unit": "MA", "description": "plasma current at the row's time: the equilibrium's boundary current under MODELG 3, 5 and 8, the experimental data's under MDLUF 1 and 3, otherwise the one set (RIPS ramping to RIPE)"},
+    "QF": {"unit": "", "description": "5 PNFT / (POHT + PNBT + PRFST + PEXST), the D-T fusion gain whatever the reaction (QF / 5 for D-He3, MDLNF 5, 6); 0 under MODEL_PNF 2, 3, 4, 12 and 14 unless the input power is 0"},
+    "RIP": {"unit": "MA", "description": "plasma current at the row's time: the equilibrium's boundary current under MODELG 3, 5 and 8, the VMEC file's under MODELG 7 (in A, not MA; not measured) with the ramp from RIPS to RIPE added, the experimental data's under MDLUF 1 and 3, otherwise the one set (RIPS ramping to RIPE)"},
     "PEXE": {"unit": "MW", "description": "external power into species 1 (electrons)"},
     "PEXI": {"unit": "MW", "description": "external power into species 2 (first bulk ion)"},
     "PECE": {"unit": "MW", "description": "EC heating of electrons"},
@@ -318,7 +318,7 @@ STATE_SCHEMA: Dict[str, Any] = {
             "description": (
                 "the library's named global results (32), each as of the last step TR computed them on; "
                 "units are in each entry. A run of 0 steps evaluates no step: what the preparation sets (T 0, "
-                "RIP = RIPS or, under MODELG 3, 5 and 8, the equilibrium's boundary current; Q0 under MODELG 2, 3, 5, 7, 8 and 9) is new, what only a step computes (the powers, WPT) is "
+                "RIP = RIPS, the equilibrium's boundary current under MODELG 3, 5 and 8, or VMEC's under MODELG 7; Q0 under MODELG 2, 3, 5, 7, 8 and 9) is new, what only a step computes (the powers, WPT) is "
                 "still the run before's: until a run or continue_run of one step or more since the handle was opened or a parameter "
                 "was written, get_state and run_and_get_state return T only, and nothing before the handle's first "
                 "successful preparation. After a negative-temperature failure (TR_CHECK) they are the failed "
@@ -963,7 +963,8 @@ def build_server() -> Any:
         The control parameters set since the last ``run`` or ``continue_run`` take
         effect at its first step (class 1 in ``describe_parameters``: RIPE, PNBTOT,
         PICTOT, PECTOT, PLHTOT, NTEQIT, TPRST); RIP ramps from the last call's RIPE
-        to RIPE over these steps. ``NT``, ``T`` and the history go on. Refused (an
+        to RIPE over these steps where it is the current set (the state schema's RIP;
+        under MODELG 7 the call adds RIPE - RIPS to it). ``NT``, ``T`` and the history go on. Refused (an
         error carrying the record, kind REFUSED): before a ``run``; after a failed
         run until a ``run``; after a structural parameter (class 0, any ``eq:`` name
         too) was set since the preparation, naming the last one (``run`` prepares
