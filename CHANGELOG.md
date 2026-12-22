@@ -10,6 +10,21 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- **TR library: `validate()` reports two settings a run takes without using them as their names say**
+  (MS10-DP-ISSP/task-web-client#297, #299), each as `INCONSISTENT_PAIR`; `tr_run` does not refuse them: neither
+  stops a run by itself. `PROFJ1` or `PROFJ2` away from its default (-2 and 1) with a `MODELG` other than 2:
+  `tr_prof_current`, which builds the start current from them, is called for `MODELG` 2 only, and under `MODELG` 9
+  the start q is one shape scaled until EQ's current is `RIPS` (on an ITER-size `MODELG` 9 case `PROFJ1` 2 with
+  `PROFJ2` 0.5 gave the history of the defaults in every printed digit of a 2000 s run). And `NRMAX` above
+  `eq:NRMAX` (50 by default) with `MODELG` 9: EQ returns its metric on at most `eq:NRMAX` points and TR reads it
+  through bpsd's splines (on the same case 92 points for 46 moved the central electron temperature by 2.6 %, by
+  0.3 % once `eq:NRMAX` was 100, `eq:NRVMAX` 400 for 200 making no difference; with 184 points and a sawtooth
+  model the run ended in EQ's axis search at 191 s). The check is the certain case: EQ returns the points of its
+  mesh inside the plasma (`NRPMAX`), fewer than `eq:NRMAX` the further `eq:RB` is outside `RA` unless
+  `eq:NSUMAX` is 0 (48 of 50 on that case, 95 of 100), a count that needs the solved axis and is not checked.
+  `reported_only_settings` in `tr/tr_api.f90`; `tr/tr_api.h`, the TR diagnostics, parameter and
+  parameter-setting pages (en, ja), `python/trlib/README.md` and `tr_mcp`'s description of `NRMAX` say so.
+
 - **TR registry: CDBM05 and the radiation model, `MDCD05` and `MDLPR`.** `tr_set_param` takes `MDCD05`: 0, the
   default, is the original CDBM; any other value multiplies CDBM's factor `FS`, and so the turbulent diffusivity of
   electrons and ions, by `(2 sqrt(kappa) / (1 + kappa**2))**1.5` on each surface, `kappa` its elongation `RKPRHO`
@@ -605,6 +620,25 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   changed).
 
 ### Fixed
+
+- **TR: a sawtooth crash's log line holds its time and its model in full**
+  (MS10-DP-ISSP/task-web-client#301). `TRSAWT` (`tr/trcalc.f90`) wrote
+  `# SAWTOOTH OSCILLATION -TYPE n AT t SEC` with `I1` and `F7.3`: from
+  1000 s on the time read `*******` (13 of the 28 crashes of a 2000 s run
+  of an ITER-size case could not be dated from the log), and an `MDLST`
+  of two digits or below 0 read `*`. Both are written with the width they
+  need (the model with `I0`, the time through a character buffer, since
+  `F0.3` leaves the zero of `0.030` to the compiler): a time below 1000 s
+  reads as before but for its leading blanks. Nothing in the library
+  reads the line back. In
+  the same routine the loop that finds the mixing point carries the weight
+  of the sum that follows it, `DVRHOG/(2 pi RR)`, where it had
+  `DVRHOG/2*pi*RR`; only the sign of its partial sum is read and both
+  factors are positive constants, so the two agree in exact arithmetic (a
+  partial sum that cancels to rounding could take the other sign). Two
+  2000 s sawtooth runs of the ITER-size `MODELG` 9 case (46 and 92 mesh
+  points) give the history of the build before in all 4002 lines each. The
+  copies of the routine in `trx/` and `trm/` are as they were.
 
 - **Docs: the FP, EQ and TR pages say what the code does
   (task-web-client#252).** FP's parameter page (en, ja) gave 20 defaults

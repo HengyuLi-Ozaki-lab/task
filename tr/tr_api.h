@@ -151,6 +151,17 @@ size_t tr_state_size(void);
  *   TR_ERR_NOT_INIT (2): library not initialized
  * Caller workflow: validate -> fix any reported issues -> validate again
  * -> tr_run. The function does NOT mutate tr state.
+ * tr_run has no check of its own for five findings. With four it does
+ * not refuse the run (reported only; the run may still fail in a step,
+ * as densities that are not quasi-neutral can make it): the
+ * OUT_OF_RANGE of EXTERNAL_DRIVEN_RW (a width that is not positive with
+ * a current that is not 0), and three INCONSISTENT_PAIR findings:
+ * densities that are not quasi-neutral, PROFJ1 or PROFJ2 away from the
+ * default with a MODELG other than 2 (not read), and NRMAX above
+ * eq:NRMAX with MODELG 9. With the fifth, FILE_MISSING, the run fails
+ * in its preparation (EQ_FAILED with MODELG 3, 5 and 8, PREP_FAILED
+ * with MODELG 7). The entry carries no severity: a caller that stops
+ * on any finding stops on the four too.
  */
 int tr_validate(tr_diag_entry_t* diag, int diag_cap, int* ndiag_out);
 

@@ -126,7 +126,7 @@ file's current (in A).
 |---|---|---|---|---|
 | `RIPS` | double | 3.0 | MA | plasma current at simulation start |
 | `RIPE` | double | 3.0 | MA | plasma current at simulation end |
-| `PROFJ1` | double | −2.0 | – | start current profile with `MODELG = 2` (only there): ≤ 0 takes j from the resistivity (j ∝ 1/η, constant E); > 0 takes j ∝ (1 − ρ^\|PROFJ1\|)^\|PROFJ2\| |
+| `PROFJ1` | double | −2.0 | – | start current profile with `MODELG = 2` (only there): ≤ 0 takes j from the resistivity (j ∝ 1/η, constant E); > 0 takes j ∝ (1 − ρ^\|PROFJ1\|)^\|PROFJ2\|. With another `MODELG` neither is read, and `validate()` reports a value away from the default |
 | `PROFJ2` | double | 1.0 | – | exponent of that profile (with `PROFJ1` > 0; its absolute value is used) |
 
 ## 3. Plasma composition
@@ -224,7 +224,7 @@ Allowed values of `MDLIMP`:
 | `LMAXTR` | int    | 10    | — | maximum number of inner iterations |
 | `NGTSTP` | int    | 2     | — | save interval for time-evolution graphs |
 | `NGRSTP` | int    | 100   | — | save interval for radial-profile graphs |
-| `NRMAX`  | int    | 50    | — | TR's radial mesh, 3 to 500 (`TR_MAX_NRMAX`). One value per process: `tr_run` refuses an `NRMAX` other than the one of the process's first preparation, until bpsd resizes its splines (k-yoshimi/bpsd#7); a change of the EQ grid also needs `eq_bpsd_put` to size its arrays again |
+| `NRMAX`  | int    | 50    | — | TR's radial mesh, 3 to 500 (`TR_MAX_NRMAX`). One value per process: `tr_run` refuses an `NRMAX` other than the one of the process's first preparation, until bpsd resizes its splines (k-yoshimi/bpsd#7); a change of the EQ grid also needs `eq_bpsd_put` to size its arrays again. With `MODELG = 9` keep it at or below `eq:NRMAX` (50 by default): EQ returns its metric on at most that many points (fewer the further `eq:RB` is outside `RA`, unless `eq:NSUMAX` is 0), and `validate()` reports an `NRMAX` above `eq:NRMAX` |
 | `NTEQIT` | int    | 0     | — | step interval of the EQ re-solve under `MODELG = 9` (0 = never) |
 | `RHOA`   | double | 1.0   | — | edge of the transport region, normalized radius, 0 < `RHOA` ≤ 1. Below 1 the transport is solved on the mesh points `NR ≤ NRAMAX = INT(RHOA·NRMAX)` only (see below). `tr_run` refuses a value outside (0, 1], fewer than 3 points inside, and `RHOA < 1` with a `MODELG` other than 2, with `MDLUF` other than 0, or with `MDEDGE` 1 and `NRAMAX < NINT(0.93·NRMAX)` |
 

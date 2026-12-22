@@ -592,6 +592,10 @@ CONTAINS
   !   INCONSISTENT_PAIR, reported only (tr_run does not refuse it):
   !                 PN(1) or PNS(1) away from the ions' charge density
   !                 (see quasi_neutrality, task-web-client #200).
+  !   INCONSISTENT_PAIR, reported only as well: PROFJ1 or PROFJ2 away
+  !                 from the default with a MODELG other than 2, and
+  !                 NRMAX above eq:NRMAX with MODELG 9 (see
+  !                 reported_only_settings, task-web-client #297, #299).
   !
   ! Future category (a follow-up PR): MISSING_REQUIRED.
   !
@@ -691,6 +695,13 @@ CONTAINS
        CALL quasi_neutrality("PN[1]", PN, "centre")
        CALL quasi_neutrality("PNS[1]", PNS, "edge")
     END IF
+
+    ! ---- task-web-client #297, #299: diagnostics only as well (tr_run runs them).
+    nviol = 0
+    CALL reported_only_settings(nviol, vnames, vcodes, vmsgs)
+    DO i = 1, nviol
+       CALL push_diag(TRIM(vnames(i)), vcodes(i), TRIM(vmsgs(i)))
+    END DO
 
     ndiag = nlocal
     IF (nlocal == 0) THEN
@@ -1951,5 +1962,60 @@ CONTAINS
             "experimental data only"
     END IF
   END SUBROUTINE radiation_violations
+
+  !-------------------------------------------------------------------
+  ! Settings a run takes without using them as their names say (task-web-client #297, #299). tr_api_validate reports
+  ! them; tr_run does not refuse them: neither stops a run by itself, and stored runs hold them.
+  !  - PROFJ1, PROFJ2 away from their defaults (-2 and 1, tr/trinit.f90) with a MODELG other than 2: the start current
+  !    is built from them by tr_prof_current, which tr_prep calls for MODELG 2 only (tr/trprep.f90). Under MODELG 9
+  !    the start q is one shape, scaled until EQ's current is RIPS (tr/trprof.f90, tr/trmetric.f90); under 3, 5 and 8
+  !    it is the file's. Measured on an ITER-size MODELG 9 case: PROFJ1 2 with PROFJ2 0.5 gives the history of the
+  !    defaults in every printed digit of a 2000 s run.
+  !  - NRMAX above eq:NRMAX with MODELG 9: EQ returns its metric on NRPMAX points, the part of its NRMAX-point mesh
+  !    inside the plasma (eq/eqbpsd.f90; at most eq:NRMAX, fewer the further eq:RB is outside RA unless eq:NSUMAX is 0,
+  !    eq/eqcalq.f90), and TR reads it through bpsd's splines. NRPMAX needs the solved axis, so the check is the
+  !    certain case only. Measured on the same case with eq:NRMAX 50: NRMAX 92 for 46 points
+  !    moves the central electron temperature by 2.6 %, of which 0.3 % is left with eq:NRMAX 100 (eq:NRVMAX 400
+  !    for 200 changes nothing), and NRMAX 184 with a sawtooth model (MDLST 5) ends the run in EQ's axis search
+  !    at 191 s.
+  ! Same contract as mesh_violation: appends (name, code, message) to the lists.
+  !-------------------------------------------------------------------
+  SUBROUTINE reported_only_settings(nviol, vnames, vcodes, vmsgs)
+    USE trcomm, ONLY : PROFJ1, PROFJ2
+    USE tr_state, ONLY : TR_DIAG_INCONSISTENT_PAIR
+    INTEGER,                          INTENT(INOUT) :: nviol
+    CHARACTER(LEN=TR_DIAG_PARAM_LEN), INTENT(INOUT) :: vnames(:)
+    INTEGER(C_INT),                   INTENT(INOUT) :: vcodes(:)
+    CHARACTER(LEN=TR_DIAG_MSG_LEN),   INTENT(INOUT) :: vmsgs(:)
+    REAL(rkind), PARAMETER :: PROFJ1_DEFAULT = -2.0_rkind, PROFJ2_DEFAULT = 1.0_rkind
+    CHARACTER(LEN=TR_DIAG_MSG_LEN) :: m
+    INTEGER :: ios
+
+    IF (MODELG /= 2) THEN
+       WRITE(m, '(A,I0,A)', IOSTAT=ios) "not read with MODELG ", MODELG, &
+            ": tr_prof_current builds the start current from PROFJ1 and PROFJ2 under MODELG 2 only"
+       IF (ios /= 0) m = "not read with this MODELG: PROFJ1 and PROFJ2 build the start current under MODELG 2 only"
+       IF (.NOT. (PROFJ1 == PROFJ1_DEFAULT)) CALL add("PROFJ1", m)
+       IF (.NOT. (PROFJ2 == PROFJ2_DEFAULT)) CALL add("PROFJ2", m)
+    END IF
+    IF (MODELG == 9 .AND. NRMAX > eq_NRMAX) THEN
+       WRITE(m, '(A,I0,A,I0,A)', IOSTAT=ios) "NRMAX ", NRMAX, " above eq:NRMAX ", eq_NRMAX, &
+            " with MODELG 9: EQ returns its metric on at most eq:NRMAX points; raise eq:NRMAX"
+       IF (ios /= 0) m = "NRMAX above eq:NRMAX with MODELG 9: EQ returns its metric on at most eq:NRMAX points"
+       CALL add("NRMAX", m)
+    END IF
+
+  CONTAINS
+
+    SUBROUTINE add(name_str, msg)
+      CHARACTER(LEN=*), INTENT(IN) :: name_str, msg
+      IF (nviol >= MIN(SIZE(vnames), SIZE(vcodes), SIZE(vmsgs))) RETURN
+      nviol = nviol + 1
+      vnames(nviol) = name_str
+      vcodes(nviol) = TR_DIAG_INCONSISTENT_PAIR
+      vmsgs(nviol)  = msg
+    END SUBROUTINE add
+
+  END SUBROUTINE reported_only_settings
 
 END MODULE tr_api
