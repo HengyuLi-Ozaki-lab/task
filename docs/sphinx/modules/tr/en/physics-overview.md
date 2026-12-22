@@ -123,7 +123,9 @@ and `NTEQIT` not 0, every `NTEQIT` steps (`tr_loop`,
 `tr/trloop.f90`). `NTEQIT` defaults to 0, the initial equilibrium
 only (`tr/trinit.f90`), so by default a run keeps one equilibrium
 for all its steps: the BPSD exchange of each step (`tr_bpsd_put`,
-`tr_bpsd_get`) does not recompute it. TR does NOT solve a
+`tr_bpsd_get`) does not recompute it. Each recomputation starts
+EQ's iteration from its cold start, or with `eq:MDLEQW` 1 from the
+solve before it (`parameters.md`, section 6). TR does NOT solve a
 self-consistent dynamic equilibrium. For scenarios where the
 equilibrium evolves rapidly (transient disruption studies, e.g.)
 the user must either set `MODELG = 9` and a non-zero `NTEQIT` or

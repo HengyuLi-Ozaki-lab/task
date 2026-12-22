@@ -45,7 +45,10 @@ do not confuse the two.
 the fixed-boundary Grad-Shafranov equation numerically from the device parameters
 (`RR`, `RA`, `BB`, `RIP`) and the pressure / current profile
 coefficients (`PP*`, `PJ*`, `FF*`, ...): `EQCALC` iterates until the
-relative change of ψ is below `EPSEQ`, at most `NLPMAX` times. It corresponds to the `R`
+relative change of ψ is below `EPSEQ`, at most `NLPMAX` times, from a
+parabolic ψ with the axis at `RR` or, with `MDLEQW = 1`, from the last
+converged solve of the lifecycle when its mesh and boundary are the same
+(`parameters.md`, section 11). It corresponds to the `R`
 (Run) command of the legacy `eqx2` CLI: `EQCALC` builds the
 equilibrium and then `EQCALQ` runs the flux-surface-average
 post-processing that fills the diagnostic quantities `qaxis`,
@@ -80,9 +83,9 @@ Note that, unlike `tr_state_t`, this **has no time-step counter**.
 
 ## Parameter registry (`eq_param_registry.f90`)
 
-Same `SELECT CASE` style as `tr`, exposing about 94 cases.
+Same `SELECT CASE` style as `tr`, exposing about 95 cases.
 
-- **78 numeric scalars**: `RR`, `RA`, `BB`, `RIP`, `Q0`, `QA`,
+- **83 numeric scalars**: `RR`, `RA`, `BB`, `RIP`, `Q0`, `QA`,
   `EPSEQ`, `MODELG`, `MDLEQF`, …
 - **5 array families**:
   - `PSIB[0..5]` — **0-origin** (from the `PSIB(0:5)` declaration in `eqcom1_mod`)
@@ -147,6 +150,17 @@ into `eqcom*_mod` directly via `USE`.
 - Forgetting this brings back the suite-level SEGV (the
   `test_reinit_divergence` regression).
 - See issue #110 / PR #163 for details.
+
+The solve kept for a warm start (`MDLEQW = 1`: ψ, the axis and the fluxes
+of the last converged solve, with the mesh sizes and boundary inputs it
+was solved for; `eqwarm_mod` in `eq/eqcalc.f90`) is state of the same
+kind. `EQINIT`, which every library's init reaches through `eq_init`,
+drops it (`EQWARM_DROP`), and so do `EQFINI` and `eq_api_finalize`: a
+lifecycle never starts from another lifecycle's solve, and its first
+solve is the cold one. `EQCALC` stores it only after `EQLOOP` returns 0
+with `MDLEQW = 1`, and drops it on any solve with `MDLEQW` other than 1,
+so the default allocates and copies nothing. It is not in `eq_state_t`
+and no file holds it.
 
 ## PIC build dependencies
 

@@ -45,6 +45,67 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   (macOS arm64, -O0), and the C struct `tr_state_t` is unchanged. `tr_mcp`'s two schemas, the READMEs, `tr/tr_api.h` and
   the sphinx pages (en, ja) describe the names.
 
+- **EQ registry: a warm start of the equilibrium iteration, `MDLEQW`.** `eq_set_param` takes `MDLEQW`, and TR and TOT
+  take it as `eq:MDLEQW`. 0, the default, starts every solve (`eq_run(0)`, and each solve of TR's `MODELG` 9) from the
+  cold start, a parabolic psi with the axis at `RR`, as before: nothing is kept between solves, and a default run is
+  what it was, to the bit (4 EQ cases, 5 TR `MODELG` 9 runs and one TOT run on the mono image, 17,580 numbers, before
+  and after the change, with the name unset and set to 0). 1 starts a solve from psi, the axis and the fluxes of the
+  solve before it, when that solve converged with `MDLEQW` 1 in the same init-to-finalize lifecycle and had the same
+  `NSGMAX`, `NTGMAX`, `NRGMAX`, `NZGMAX`, `RR`, `RA`, `RB`, `RKAP` and `RDLT` (the inputs the mesh, the boundary and the
+  R-Z table of psi are built from); otherwise from the cold start. A warm start that does not end converged (any status
+  other than 0, out of iterations included) prints ` EQCALC: the warm start failed (IERR=n): solving again from the cold
+  start` and is followed by the cold solve, whose result, status and message the caller gets; the kept solve is dropped
+  by init and finalize, by `set_param` of `MDLEQW` to 0, by a solve with `MDLEQW` other than 1 and by a solve that does
+  not converge. That covers the iteration: a warm solve that converges and whose post-processing (`EQCALQ`, the tracing
+  of the flux surfaces) then fails is not solved again, and stays kept. The set drops the fraction first, as for every
+  integer name (0.5 is 0, 1.5 is 1), and refuses a value whose integer part is not 0 or 1, as `MODEFR` 1 is refused; a
+  refused value leaves the switch as it was. The switch is for TR's `MODELG` 9, which solves again every `NTEQIT` steps
+  from its evolved profiles. Measured with this change on the cases of an ITER design-point study (2000 s in steps of
+  0.1 s, the equilibrium every 49 steps; macOS arm64, gfortran): the ITER-size case with elongation 1.85 and
+  triangularity 0.48 printed 943 `XX EQMAGS: NOT ENOUGH N` lines from its cold solves and failed at 960.4 s, after 199
+  solves (with `eq:MDLEQW` 0 its 1922 history lines are those of the library before the change); with `eq:MDLEQW` 1 it
+  reached 2000 s with no such line, 411 of its 412 solves warm and none of them failed, in 17.7 iterations a solve on
+  average (the cold run 25.4, up to its failure), and it reached 2000 s at `eq:EPSEQ` 1e-8 too. On the study's base case
+  (elongation 1.70, triangularity 0.33; with 0 its 4002 history lines are those of the library before the change) the
+  run with 1 differs from the run with 0, as the largest relative difference over 4001 history rows, by 3.9e-6 in Q,
+  5.2e-6 in T_e(0), 3.5e-6 in T_i(0), 2.0e-6 in W, 1.8e-6 in q(0), 6.6e-6 in l_i and 1.2e-3 in the loop voltage; at
+  `eq:EPSEQ` 1e-8 by 9.9e-6 in the loop voltage, 1.0e-5 in Q, 1.5e-5 in T_i(0), 5.6e-6 in T_e(0), 1.7e-6 in W, 1.5e-7 in
+  q(0) and 2.0e-7 in l_i. On its sawtooth case (`MDLST` 5, `TPRST` 10 s) by 1.7e-5 in Q, 5.9e-4 in T_e(0), 4.6e-4 in
+  T_i(0), 6.7e-6 in W, 5.3e-6 in q(0), 6.6e-6 in l_i and 1.8e-4 in the loop voltage, with the same cycle period, 74.0 s
+  (12 cycles between 1000 and 2000 s), and the same mean Q, 6.0257. A solve of the base case took 16.5 iterations warm
+  against 23.7 cold over the 411 of a run (medians 17 and 21.5, largest 19 and 35; 24.0 against 35.1 at `eq:EPSEQ`
+  1e-8): fewer than the cold run's solve in 302 of them and more in 56 (at most 5 more). No warm start failed among the
+  about 2050 of five runs to 2000 s (the base case and the 1.85 case, each also at `eq:EPSEQ` 1e-8, and the sawtooth
+  case). No test in the suite reproduces the 960 s failure, which takes too long: the tests hold the name, the default
+  to the bit, when a solve starts warm and when cold, the cold solve after a failed warm start, and short `MODELG` 9
+  runs. With 1 a result is the cold solve's within the tolerance of the iteration, not to the bit, and depends within it
+  on the solves before: measured at `EPSEQ` 1e-6 (each array relative to its largest value), a second solve of the same
+  inputs differs from the first by 1e-7 to 5.0e-6 (fourteen cases, with every `MDLEQF` from 0 to 4 and both `MDLEQA`); a
+  solve after a change of the profile inputs differs from the cold solve of the same inputs by 1.7e-6 (median) and
+  1.7e-5 (largest) over 132 changes among 12 profile sets, where it took 16.5 iterations on average against 18.4 and
+  more than the cold solve in 17 of them (at most 6 more), and no warm start failed; in 75 changes towards extreme
+  profiles 29 warm starts did not end converged (19 out of iterations, 10 on an error) and the cold solve that followed
+  failed too in 27 and ran in 2; two `MODELG` 9 runs of 8 and 9 steps differ from their cold runs by 4e-6 and 3e-5, and
+  by 1e-7 at `eq:EPSEQ` 1e-8. A warm solve is not always the shorter one. A second solve of the same inputs takes 1
+  iteration with `MDLEQF` 0 or 1 and `MDLEQA` 0 (the cold solve 9 to 18). With `MDLEQA` 1, or with a parallel current or
+  a q profile given (`MDLEQF` 2 to 4), it is not converged at once (psi is kept, the arrays on the volume mesh are not):
+  in ten such cases it took 9 to 34 iterations where the cold solve took 13 to 45, fewer in eight and more in two, both
+  with `MDLEQF` 4 (19 against 15, and 16 against 13). When `NLPMAX` lies between the two counts, every solve of those
+  inputs is tried warm, runs out of iterations, prints the line above after the attempt's own `XX EQLOOP: NLOOP exceeds
+  NLPMAX`, is solved again cold and keeps the cold solve, so the next solve of those inputs does the same: the results
+  are the cold solve's and each solve costs both attempts, until `NLPMAX` is raised or `MDLEQW` is 0. This did not
+  happen in the five long runs above. Under TR a new preparation in the same lifecycle starts its first solve from the
+  last solve of the run before it. `eq:MDLEQW` is set before a process's first TR preparation, as every `eq:` name, and
+  a later lifecycle of the same process runs with 0; through `tot` it reaches the EQ that TR solves with on the mono
+  image, and not on a split build whose `libtrapi.so` carries its own EQ (seen on macOS), as every `eq:` name. The
+  `/EQ/` namelist of the stand-alone program takes the name and, as for every switch, checks no value: there 1 is the
+  warm start and any other value the cold start, and what was kept is given up by the next solve of the menu's `R`
+  command with such a value, not by the read (a change to 0 and back to 1 with no such solve between keeps it; the
+  menu's `C` command, which continues the iteration through `EQLOOP` alone, neither starts warm nor stores or gives up
+  anything). No file format and no C struct changed, and no line EQ prints for a solve with `MDLEQW` 0; the two
+  parameter listings of the stand-alone program (the namelist help and menu `V`) have one more line each.
+  (task-web-client#300)
+
 - **TR registry: CDBM05 and the radiation model, `MDCD05` and `MDLPR`.** `tr_set_param` takes `MDCD05`: 0, the
   default, is the original CDBM; any other value multiplies CDBM's factor `FS`, and so the turbulent diffusivity of
   electrons and ions, by `(2 sqrt(kappa) / (1 + kappa**2))**1.5` on each surface, `kappa` its elongation `RKPRHO`

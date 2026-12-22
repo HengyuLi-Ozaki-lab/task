@@ -187,7 +187,7 @@ def test_fixture_structure_is_intact(path: Path):
 
 
 # Every input that can carry an `&eq` namelist for the four blob-producing
-# cases. All eight header names are `/EQ/` members (eq/eqinit.f90:446,448), so
+# cases. All eight header names are `/EQ/` members (eq/eqinit.f90:463,465), so
 # any of these files legitimately could override one.
 #
 # eq.injt60 writes eqdata.jt60, which is NOT committed -- it is here as

@@ -115,7 +115,7 @@ exported.
   shim that marshals C arguments into the existing Fortran entry
   points and maps Fortran ierr to the C `enum eq_error`.
 - `eq_param_registry.f90` implements a hand-written `SELECT CASE`
-  dispatch (94 entries: ~78 numeric scalars/ints, 5 array families
+  dispatch (95 entries: 83 numeric scalars/ints, 5 array families
   including 0-origin `PSIB`, 7 string keys via `eq_set_param_str`)
   mapping `"NAME"` or `"NAME[idx]"` strings to `plcomm_parm` /
   `eqcom1_mod` / `eqcom2_mod` / `eqcom3_mod` module variables.

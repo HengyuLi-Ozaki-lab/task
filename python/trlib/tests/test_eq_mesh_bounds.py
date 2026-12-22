@@ -2,7 +2,7 @@
 
 Before the check, ``tr_init(); tr_set_param("MODELG", 9); tr_set_param("eq:NSGMAX", 129); tr_run(0)`` succeeded in
 both setters, ``tr_validate`` said nothing, and the preparation wrote ``SIGM(129)`` past its 128 elements
-(eq/eqcalc.f90:63): a Fortran run-time error ending the process. The bounds are those of ``eq_validate``
+(eq/eqcalc.f90:230): a Fortran run-time error ending the process. The bounds are those of ``eq_validate``
 (eq/eq_api.f90) taken from EQ's own parameters (eqcom0_mod).
 
 Every case that can end the process runs in ``subprocess.run`` with a timeout.

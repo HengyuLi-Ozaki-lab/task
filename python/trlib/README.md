@@ -309,7 +309,7 @@ next `run` prepare again. Two kinds of `eq:` name are refused (`TrlibParamError`
 the compile-time maximum of EQ's arrays: the ten that `eq_validate` checks (`eq:NSGMAX`, `NTGMAX`, `NUGMAX` 128;
 `NRGMAX`, `NZGMAX`, `NPSMAX` 513; `NRVMAX`, `NRMAX` 1001; `NTHMAX` 2049; `NSUMAX` 1343; `eq/eqcom0_mod.f90`) under
 `MODELG` 9, and the seven that TR does not set itself (all but `NRMAX`, `NTHMAX`, `NSUMAX`) under `MODELG` 3, 5 and 8.
-Before the check `eq:NSGMAX` 129 ended the process (`SIGM(129)` written past its 128 elements, `eq/eqcalc.f90:63`).
+Before the check `eq:NSGMAX` 129 ended the process (`SIGM(129)` written past its 128 elements, `eq/eqcalc.f90:230`).
 
 The `eq:` guard closes only the direct route, and that is why every `eq:` name is refused after a preparation (any EQ
 input can move the count). Under `MODELG` 9 *any* input that moves EQ's plasma grid (`NRPMAX`, which depends on EQ's
@@ -323,6 +323,23 @@ against the overrun is bpsd#7 itself. TOT's `eq:` dispatcher (`dispatch_eq` in `
 `eq_param_set` directly, so this guard does not apply in `totlib` or the mono build; TOT's setters refuse an `eq:` set
 only once TR has prepared the case in the current lifecycle (`tr_api_eq_set_refused_in_case`), so a new case with
 another EQ grid in the same process is not guarded there.
+
+`eq:MDLEQW` says where each `MODELG` 9 solve starts EQ's iteration: 0 (the default) from the cold start, a parabolic
+psi, as before the name existed and to the bit; 1 from the solve before it, for every solve of the run after the first
+(the later solves of the preparation's q-scaling, and the re-solve every `NTEQIT` steps). The fraction of a value is
+dropped first, as for every integer name (0.5 is 0, 1.5 is 1), and a value whose integer part is not 0 or 1 raises
+`TrlibParamError`. With 1 a warm start that does not end converged is followed by the cold solve (one line
+` EQCALC: the warm start failed (IERR=n): solving again from the cold start` on unit 6), so the iteration fails only
+when it fails from the cold start of the same inputs too; a warm solve that converges and then fails after the
+iteration (`EQCALQ`, the tracing of the flux surfaces) is not solved again and stays kept (no input was found that
+fails so and runs from the cold start). The run agrees with the cold run within the tolerance of the equilibrium
+iteration, not to the bit: on two runs of 8 and 9 steps 4e-6 and 3e-5 of each history column's largest value at the
+default `eq:EPSEQ` 1e-6, and 1e-7 at `eq:EPSEQ` 1e-8 (macOS arm64, gfortran; `tests/test_eq_mdleqw.py`). A new
+preparation in the same lifecycle (a `run` after a structural set) starts its first solve from the last solve of the
+run before it, so with 1 a second preparation equals the first only within that tolerance. It is set
+before the process's first preparation, as every `eq:` name; a later lifecycle of the same process runs with 0
+(`tr_init` sets EQ's defaults again). What the switch is for, and the long runs it was measured on:
+`CHANGELOG.md`; what EQ keeps and when it starts cold: `docs/sphinx/modules/eq/en/parameters.md`, section 11.
 
 The registry below reflects `tr/tr_param_registry.f90` at Phase L-3.
 Add to it by extending that Fortran `SELECT CASE`; no Python change
