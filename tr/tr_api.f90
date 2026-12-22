@@ -108,7 +108,7 @@ MODULE tr_api
   ! The same fact seen from the eq: names: once this process has made a preparation attempt (g_first_nrmax /= 0), an
   ! eq: set is refused (eq_name_refused), for the same bpsd reason. Both come off together with 61ff3cdf's guard.
   ! The sizes of the scalar table and of the history table (the constructors below must match them).
-  INTEGER, PARAMETER :: N_SCALARS = 32, N_HISTORY = 48
+  INTEGER, PARAMETER :: N_SCALARS = 38, N_HISTORY = 54
 
   ! #246: layout query, callable before tr_init.
   PUBLIC :: tr_api_state_abi_version, tr_api_state_size
@@ -1379,6 +1379,23 @@ CONTAINS
   ! first point outside carries the difference. VLOOP is the one-turn voltage on the last solved
   ! point, NRAMAX; POUT's conducted and convected part (PLST) is the flux through that face, its
   ! radiation, charge-exchange and ionization parts integrate the whole mesh (TRGLOB).
+  ! The loss totals (task-web-client #303), in MW as TRGLOB computes them: POUT = PLST + PCXT + PIET + PRBT + PRCT
+  ! + PRLT. PLST is the power conducted and convected through the last solved face, PLT(NS) summed over the NSM = 4
+  ! species; TRGLOB keeps the sum in a local, so scalar_value forms the same sum of the same PLT. PCXT and PIET
+  ! integrate the charge-exchange and ionization losses PCX and PIE, which TRLOSS (tradat.f90) takes proportional
+  ! to the neutral density ANNU: 0 unless the neutral equations are solved (MDLEQ0 1, which no registry name
+  ! sets), so 0 in a library run. PRBT integrates the bremsstrahlung PRB (TRLOSS: of the electrons on species 2,
+  ! 3 and 4, with the charges 1, 1 and 2 written in the code, not PZ), PRLT the line radiation PRL of the
+  ! impurities, PRCT the cyclotron radiation PRC of TR_CYTRAN, which TRCALC runs for MDLPR above 0 only: 0 with
+  ! MDLPR 0. PRSUMT integrates PRSUM, the radiation loss the electron energy equation takes (PIN(NR,1), TRCALC):
+  ! without experimental data (MDLUF 0) PRL + PRB with MDLPR 0 and PRL + PRB + PRC with MDLPR 1 or 2, so
+  ! PRSUMT = PRLT + PRBT (+ PRCT); with MDLUF 1, 2 or 3 TRLOSS takes the data's loss PRLU as PRSUM and computes
+  ! neither PRL nor PRB, so PRLT and PRBT are 0 there and POUT holds no radiation (read in the source, not run).
+  ! Under RHOA < 1 PRSUMT integrates the whole mesh as the radiation parts do (above), the points outside RHOA with
+  ! their start profile included: it is then not what the solved equation takes (more with MDLPR 0; more or less
+  ! with MDLPR 1 or 2, PRC being negative on the outermost points). PLT is allocated again by
+  ! tr_init and by a preparation with a changed NSMAX, so PLST is 0 from then until a step has run, while POUT and
+  ! the other parts keep the run before's values.
   ! The order here is the order tr_scalar_name enumerates. RIP is the
   ! equilibrium's boundary current under MODELG 3, 5 and 8 (tr_bpsd_get,
   ! trbpsd.f90); under MODELG 7 the VMEC file's, which pl_vmec puts in bpsd in
@@ -1396,13 +1413,15 @@ CONTAINS
          'TAUE1', 'TAUE2', 'ZEFF0', 'ALI', 'RQ1', 'AJRFT', &
          'PNFT', 'QF', 'PINT', 'POHT', 'PNBT', 'PRFST', 'PEXST', 'PRLT', 'POUT', &
          'AJOHT', 'AJNBT', 'AJBST', 'RIP', 'VLOOP', 'WPDOT', 'H98Y2', 'TAUE98', &
-         'AJTTOR' ]
+         'AJTTOR', &
+         'PRBT', 'PRCT', 'PRSUMT', 'PLST', 'PCXT', 'PIET' ]
   END FUNCTION scalar_table
 
   ! The value of the scalar NAME (exact, upper case); FOUND is .FALSE. for a name not in the table.
   SUBROUTINE scalar_value(name, v, found)
     USE trcomm, ONLY: AJOHT, AJNBT, AJBST, PNFT, QF, PINT, POHT, PNBT, PRFST, PEXST, &
-         PRLT, POUT, RIP, VLOOP, WPDOT, H98Y2, TAUE98, AJTTOR
+         PRLT, POUT, RIP, VLOOP, WPDOT, H98Y2, TAUE98, AJTTOR, &
+         PRBT, PRCT, PRSUMT, PCXT, PIET, PLT
     CHARACTER(LEN=*), INTENT(IN)  :: name
     REAL(rkind),      INTENT(OUT) :: v
     LOGICAL,          INTENT(OUT) :: found
@@ -1441,6 +1460,14 @@ CONTAINS
     CASE ('H98Y2');  v = H98Y2
     CASE ('TAUE98'); v = TAUE98
     CASE ('AJTTOR'); v = AJTTOR
+    CASE ('PRBT');   v = PRBT
+    CASE ('PRCT');   v = PRCT
+    CASE ('PRSUMT'); v = PRSUMT
+    CASE ('PLST')                        ! TRGLOB's local PLST = SUM(PLT(1:NSM)); PLT is allocated by tr_init
+       v = 0.0_rkind
+       IF (ALLOCATED(PLT)) v = SUM(PLT(1:NSM))
+    CASE ('PCXT');   v = PCXT
+    CASE ('PIET');   v = PIET
     CASE DEFAULT
        v = 0.0_rkind
        found = .FALSE.
@@ -1558,11 +1585,13 @@ CONTAINS
   ! own row count NGST) once MDLST /= 0 and T >= TSST (1e9 s); tr_eval does not
   ! call TRATOTN in library mode, so there they are always TRATOT's.
   !
-  ! COL = 0: GT (the time); COL > 0: GVT column; BETAN and PRFST have no
+  ! COL = 0: GT (the time); COL > 0: GVT column; BETAN, PRFST and PLST have no
   ! column of their own and are computed from columns of the same row:
   ! BETAN = 100 BETAA / (RIP / (RA BB)) (cols 85, 88, 98, 99, as TRGLOB),
   ! PRFST = PRFT(1) + ... + PRFT(4) (cols 42 to 45; NSM = 4 = the
-  ! species TRGLOB sums). PEXST has no such columns (GVT holds PEXT(1:2) only).
+  ! species TRGLOB sums), PLST = PLT(1) + ... + PLT(4) (cols 61 to 64, the same
+  ! four). PEXST has no such columns (GVT holds PEXT(1:2) only).
+  ! The other loss totals have their columns: PCXT 58, PIET 59, PRSUMT 60, PRBT 108, PRCT 109 (and PRLT 110).
   !-------------------------------------------------------------------
   SUBROUTINE history_table(names, cols)
     CHARACTER(LEN=8), INTENT(OUT) :: names(N_HISTORY)
@@ -1574,12 +1603,14 @@ CONTAINS
          'WPDOT', 'TAUE1', 'TAUE2', 'BETAP0', 'BETA0', 'BETAA', 'ZEFF0', 'QF', &
          'RIP', 'PEXE', 'PEXI', 'PECE', 'PECI', 'PLHE', 'PLHI', 'PICE', &
          'PICI', 'TAUE98', 'H98Y2', 'NLAV', 'PRLT', &
-         'BETAN', 'PRFST', 'AJTTOR' ]
+         'BETAN', 'PRFST', 'AJTTOR', &
+         'PRBT', 'PRCT', 'PRSUMT', 'PLST', 'PCXT', 'PIET' ]
     cols = [ INTEGER :: &
          0, 1, 5, 9, 10, 13, 14, 33, 34, 35, 36, 37, 38, 39, 40, 41, &
          42, 43, 46, 57, 74, 75, 76, 77, 78, 79, 80, 82, 84, 85, 86, 87, &
          88, 89, 90, 91, 92, 93, 94, 95, 96, 102, 103, 104, 110, &
-         -1, -2, 101 ]
+         -1, -2, 101, &
+         108, 109, 60, -3, 58, 59 ]
   END SUBROUTINE history_table
 
   ! Rows recorded since the last tr_prep: 0 when TR is not prepared.
@@ -1605,6 +1636,8 @@ CONTAINS
             / (REAL(GVT(i, 98), rkind) * REAL(GVT(i, 99), rkind)))
     ELSE IF (col == -2) THEN
        v = REAL(GVT(i, 42), rkind) + REAL(GVT(i, 43), rkind) + REAL(GVT(i, 44), rkind) + REAL(GVT(i, 45), rkind)
+    ELSE IF (col == -3) THEN
+       v = REAL(GVT(i, 61), rkind) + REAL(GVT(i, 62), rkind) + REAL(GVT(i, 63), rkind) + REAL(GVT(i, 64), rkind)
     ELSE
        v = REAL(GVT(i, col), rkind)
     END IF

@@ -32,20 +32,23 @@ pytestmark = [
                        reason=f"libtrapi.so not found at {_ffi._default_lib_path()}"),   # TRLIB_PATH, tr/, lib/
 ]
 
-# The table of the plan's Task 5 (31 names) and AJTTOR (task-web-client #269), in the order the library lists them.
+# The table of the plan's Task 5 (31 names), AJTTOR (task-web-client #269) and the loss totals (task-web-client #303:
+# the parts of POUT beside PRLT, and the radiation the energy equation takes), in the order the library lists them.
 EXPECTED = (
     "T", "WPT", "AJT", "Q0", "BETA0", "BETAP0", "BETAA", "BETAN", "TAUE1", "TAUE2", "ZEFF0", "ALI", "RQ1", "AJRFT",
     "PNFT", "QF", "PINT", "POHT", "PNBT", "PRFST", "PEXST", "PRLT", "POUT",
     "AJOHT", "AJNBT", "AJBST", "RIP", "VLOOP", "WPDOT", "H98Y2", "TAUE98",
     "AJTTOR",
+    "PRBT", "PRCT", "PRSUMT", "PLST", "PCXT", "PIET",
 )
+LOSSES = ("PRBT", "PRCT", "PRSUMT", "PLST", "PCXT", "PIET")
 
 
 def test_every_enumerated_scalar_is_finite_after_steps():
     with Trlib() as t:
         t.run(20)                       # defaults; group N gives the globals of the last step
         names = t.scalar_names()
-        assert len(names) == 32 and len(set(names)) == 32
+        assert len(names) == 38 and len(set(names)) == 38
         for n in names:
             assert math.isfinite(t.get_scalar(n)), n
 
@@ -164,6 +167,188 @@ def test_during_a_ramp_rip_is_ahead_of_ajttor_by_one_increment():
         assert t.get_scalar("AJTTOR") == pytest.approx(3.9, rel=1e-12)
 
 
+def _loss_case(mdlpr):
+    """Every named scalar after 10 steps of the hot ITER01 case with carbon, under the radiation model MDLPR."""
+    with Trlib() as t:                  # before the chdir: a relative TRLIB_PATH is resolved from the start cwd
+        prev = os.getcwd()
+        os.chdir(FIXTURES_DIR)
+        try:
+            _iter01_hot(t)
+            t.set_param("MDLIMP", 1)    # carbon (PNC %), so that the line radiation PRLT is not 0
+            t.set_param("PNC", 2.0)
+            t.set_param("MDLPR", mdlpr)
+            t.run(10)
+            return {n: t.get_scalar(n) for n in t.scalar_names()}
+        finally:
+            os.chdir(prev)
+
+
+@pytest.mark.parametrize("name", LOSSES)
+def test_a_loss_total_is_a_named_scalar_and_finite_on_a_run(name):
+    # task-web-client #303: TRGLOB computes them (tr/trrslt_globals.f90) and the library returned PRLT and POUT only.
+    s = _loss_case(0)
+    assert name in s
+    assert math.isfinite(s[name])
+
+
+@pytest.mark.parametrize("mdlpr", [0, 1, 2])
+def test_pout_is_the_sum_of_its_six_parts(mdlpr):
+    # trrslt_globals.f90: POUT = PLST + PCXT + PIET + PRBT + PRCT + PRLT. PLST is the largest part here (about 40 of
+    # 51 MW, measured), so a PLST that left out a species would not close.
+    s = _loss_case(mdlpr)
+    assert s["PLST"] > 0.0 and s["PRBT"] > 0.0 and s["PRLT"] > 0.0
+    parts = s["PLST"] + s["PCXT"] + s["PIET"] + s["PRBT"] + s["PRCT"] + s["PRLT"]
+    assert s["POUT"] == pytest.approx(parts, rel=1e-12)
+
+
+def test_prsumt_is_line_radiation_and_bremsstrahlung_without_the_cyclotron_model():
+    # TRLOSS (tr/tradat.f90), MDLPR 0: PRSUM = PRL + PRB on every mesh point.
+    s = _loss_case(0)
+    assert s["PRSUMT"] > 0.0
+    assert s["PRSUMT"] == pytest.approx(s["PRLT"] + s["PRBT"], rel=1e-12)
+
+
+@pytest.mark.parametrize("mdlpr", [1, 2])
+def test_prsumt_includes_the_cyclotron_loss_with_the_cyclotron_model(mdlpr):
+    # TRLOSS, MDLPR 1 and 2 alike: PRSUM = PRL + PRB + PRC. The cyclotron part is 0.6 MW of 11 MW here (measured),
+    # far above the tolerance, so the sum without it fails.
+    s = _loss_case(mdlpr)
+    assert s["PRSUMT"] == pytest.approx(s["PRLT"] + s["PRBT"] + s["PRCT"], rel=1e-12)
+    assert s["PRSUMT"] > (s["PRLT"] + s["PRBT"]) * 1.01
+
+
+def test_prct_is_zero_without_the_cyclotron_model():
+    # TRCALC runs TR_CYTRAN only for MDLPR above 0 (tr/trcalc.f90).
+    assert _loss_case(0)["PRCT"] == 0.0
+
+
+def test_prct_is_zero_again_when_the_cyclotron_model_is_switched_off():
+    # TRCALC sets PRC to 0 on every call (tr/trcalc.f90): a handle that ran with MDLPR 1 does not carry that run's
+    # cyclotron loss into a run with MDLPR 0.
+    with Trlib() as t:
+        t.set_param("MDLPR", 1)
+        t.run(10)
+        assert t.get_scalar("PRCT") > 0.0
+        t.set_param("MDLPR", 0)
+        t.run(10)
+        assert t.get_scalar("PRCT") == 0.0
+        assert t.get_scalar("PRSUMT") == pytest.approx(t.get_scalar("PRLT") + t.get_scalar("PRBT"), rel=1e-12)
+
+
+def _parts(s):
+    return s["PLST"] + s["PCXT"] + s["PIET"] + s["PRBT"] + s["PRCT"] + s["PRLT"]
+
+
+# D-T, and D-T with helium, on TR's default case: the electrons carry the charge of the ion species
+_SP3 = {"NSMAX": 3, "PN[1]": 0.5, "PNS[1]": 0.05, "PN[2]": 0.25, "PNS[2]": 0.025, "PN[3]": 0.25, "PNS[3]": 0.025}
+_SP4 = {"NSMAX": 4, "PN[1]": 0.5, "PNS[1]": 0.05, "PN[2]": 0.2, "PNS[2]": 0.02, "PN[3]": 0.2, "PNS[3]": 0.02,
+        "PN[4]": 0.05, "PNS[4]": 0.005}
+
+
+@pytest.mark.parametrize("params", [{"RHOA": 0.9}, {"RHOA": 0.7}, _SP3, _SP4],
+                         ids=["rhoa09", "rhoa07", "nsmax3", "nsmax4"])
+def test_pout_is_the_sum_of_its_parts_with_a_fixed_edge_and_with_more_species(params):
+    # Under RHOA < 1 PLST is the flux through the last solved face and the radiation parts integrate the whole mesh;
+    # PLT has a term for each of the NSM = 4 species whatever NSMAX is. The sum closes in each case.
+    with Trlib() as t:
+        for k, v in params.items():
+            t.set_param(k, v)
+        t.run(20)
+        s = {n: t.get_scalar(n) for n in t.scalar_names()}
+    assert s["PLST"] > 0.0 and s["PRBT"] > 0.0
+    assert s["POUT"] == pytest.approx(_parts(s), rel=1e-12)
+
+
+def test_plst_is_zero_in_a_new_lifecycle_until_a_step_has_run():
+    # PLST is the sum of PLT, which tr_init allocates again (tr/trcomm_globals.f90), while POUT and its other parts
+    # are module scalars that keep the run before's values: between Trlib() and the first step, a run(0) included,
+    # POUT is not the sum of its parts. The texts say so; a step puts the sum right.
+    with Trlib() as t:
+        t.run(10)
+        first = {n: t.get_scalar(n) for n in ("POUT", "PLST", "PRBT")}
+    assert first["PLST"] > 0.0
+    with Trlib() as t:
+        assert t.get_scalar("PLST") == 0.0
+        assert t.get_scalar("POUT") == first["POUT"] and t.get_scalar("PRBT") == first["PRBT"]
+        t.run(0)
+        assert t.get_scalar("PLST") == 0.0 and t.get_scalar("POUT") == first["POUT"]
+        t.run(1)
+        s = {n: t.get_scalar(n) for n in t.scalar_names()}
+        assert s["PLST"] > 0.0
+        assert s["POUT"] == pytest.approx(_parts(s), rel=1e-12)
+
+
+def test_plst_is_zero_after_a_preparation_with_a_changed_nsmax_until_a_step_has_run():
+    # The other route to the same state: a preparation with a changed NSMAX allocates PLT again on a handle that
+    # has already run, so the run(0) after it leaves PLST 0 beside the POUT of the run before.
+    with Trlib() as t:
+        t.run(10)
+        before = {n: t.get_scalar(n) for n in ("POUT", "PLST")}
+        assert before["PLST"] > 0.0
+        for name, value in _SP3.items():
+            t.set_param(name, value)
+        t.run(0)
+        assert t.get_scalar("PLST") == 0.0 and t.get_scalar("POUT") == before["POUT"]
+        t.run(1)
+        s = {n: t.get_scalar(n) for n in t.scalar_names()}
+        assert s["PLST"] > 0.0
+        assert s["POUT"] == pytest.approx(_parts(s), rel=1e-12)
+
+
+def test_the_radiation_totals_integrate_the_whole_mesh_under_a_fixed_edge():
+    # RHOA < 1 solves the points inside it and leaves the others at the start profile. The totals integrate all
+    # of them: in the row at t = 0, where every point still has its start profile, each total is the one of
+    # RHOA 1 (the bremsstrahlung over the solved points alone would be 0.0705 MW against 0.0892 MW with RHOA
+    # 0.7). The next row (step 2: NGTSTP is 2) differs by 3.2 %, 32 times the tolerance below, so RHOA was taken.
+    def rows(mdlpr, rhoa, names):
+        with Trlib() as t:
+            t.set_param("MDLPR", mdlpr)
+            t.set_param("RHOA", rhoa)
+            t.run(2)
+            return {n: t.history(n)[n] for n in names}
+    for mdlpr, names in ((0, ("PRBT", "PRSUMT")), (1, ("PRBT", "PRCT", "PRSUMT"))):
+        whole, cut = rows(mdlpr, 1.0, names), rows(mdlpr, 0.7, names)
+        for n in names:
+            assert whole[n][0] > 0.0
+            assert cut[n][0] == pytest.approx(whole[n][0], rel=1e-12)
+        assert cut["PRBT"][1] != pytest.approx(whole["PRBT"][1], rel=1e-3)
+
+
+@pytest.mark.parametrize("mdlpr", [1, 2])
+def test_prct_is_not_zero_with_the_cyclotron_model(mdlpr):
+    assert _loss_case(mdlpr)["PRCT"] > 0.0
+
+
+def test_the_neutral_losses_are_zero_in_a_library_run():
+    # TRLOSS takes the charge-exchange and ionization losses PCX and PIE proportional to the neutral density ANNU,
+    # which is 0 unless the neutral equations are solved (MDLEQ0 1, tr/trprof.f90): see the next test.
+    s = _loss_case(0)
+    assert s["PCXT"] == 0.0 and s["PIET"] == 0.0
+
+
+def test_the_neutral_equations_cannot_be_switched_on_through_the_library():
+    # MDLEQ0 (tr_init sets 0) is not a library parameter, which this test pins: PCXT and PIET are 0 until it is one.
+    with Trlib() as t:
+        with pytest.raises(TrlibParamError):
+            t.set_param("MDLEQ0", 1)
+
+
+# The five totals that are module variables of TRCOMM (tr/trcomm_globals.f90); PLST is TRGLOB's local sum of PLT.
+_TRCOMM_TOTALS = ("PCXT", "PIET", "PRBT", "PRCT", "PRSUMT")
+
+
+@pytest.mark.parametrize("name", _TRCOMM_TOTALS)
+def test_a_loss_total_reads_its_own_trcomm_variable(name):
+    # PCXT and PIET are both 0 in a library run, and PRCT is 0 without the cyclotron model, so no run tells a name
+    # that reads its neighbour's variable from the right one. A different number in each variable after a run: the
+    # name must return its own.
+    with Trlib() as t:
+        t.run(2)
+        for i, var in enumerate(_TRCOMM_TOTALS):
+            ctypes.c_double.in_dll(t._lib, f"__trcomm_globals_MOD_{var.lower()}").value = 100.5 + i
+        assert t.get_scalar(name) == 100.5 + _TRCOMM_TOTALS.index(name)
+
+
 def test_unknown_scalar_is_refused():
     with Trlib() as t, pytest.raises(TrlibParamError):
         t.get_scalar("NOSUCH")
@@ -183,7 +368,7 @@ def test_state_carries_the_scalars_and_to_dict_is_unchanged():
         assert set(s.scalars) == set(t.scalar_names())
         for n in t.scalar_names():                             # each by its own name, not one value for all
             assert s.scalars[n] == t.get_scalar(n), n
-        assert len({s.scalars[n] for n in s.scalars}) > 20     # 32 quantities, most of them different
+        assert len({s.scalars[n] for n in s.scalars}) > 20     # 38 quantities, most of them different
         d = s.to_dict()
         assert "PNFT" not in d["scalars"]                      # baselines compare to_dict at 1e-10
         assert tuple(d["scalars"]) == SCALAR_FIELDS            # the same 14, in the same order
@@ -199,13 +384,14 @@ def test_get_scalar_before_tr_init_is_not_init():
 
 def test_scalar_count_name_and_a_short_buffer_in_c():
     lib = _ffi.load_library()
-    assert lib.tr_scalar_count() == 32
+    assert lib.tr_scalar_count() == 38
     buf = ctypes.create_string_buffer(32)
     assert lib.tr_scalar_name(1, buf, 32) == 0 and buf.value == b"T"
     assert lib.tr_scalar_name(31, buf, 32) == 0 and buf.value == b"TAUE98"
     assert lib.tr_scalar_name(32, buf, 32) == 0 and buf.value == b"AJTTOR"
+    assert lib.tr_scalar_name(38, buf, 32) == 0 and buf.value == b"PIET"
     assert lib.tr_scalar_name(0, buf, 32) == _ffi.TR_ERR_INVALID
-    assert lib.tr_scalar_name(33, buf, 32) == _ffi.TR_ERR_INVALID
+    assert lib.tr_scalar_name(39, buf, 32) == _ffi.TR_ERR_INVALID
     small = ctypes.create_string_buffer(6)               # "TAUE98" needs 7 with its NUL
     assert lib.tr_scalar_name(31, small, 6) == _ffi.TR_ERR_INVALID
     exact = ctypes.create_string_buffer(7)

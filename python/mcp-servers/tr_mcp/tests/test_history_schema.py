@@ -42,6 +42,29 @@ def test_every_library_history_name_has_a_schema_entry_with_a_unit():
         assert "unit" in entry and "description" in entry, n
 
 
+LOSSES = ("PRBT", "PRCT", "PRSUMT", "PLST", "PCXT", "PIET")       # task-web-client #303
+
+
+@pytest.mark.parametrize("name", LOSSES)
+def test_a_loss_total_is_in_the_history_schema_in_megawatts(name):
+    columns = srv.handle_describe_history_schema()["columns"]
+    assert name in columns
+    assert columns[name]["unit"] == "MW" and columns[name]["description"]
+
+
+def test_get_history_returns_the_parts_of_pout():
+    srv.handle_init()
+    try:
+        srv.handle_run(6)
+        h = srv.handle_get_history(["POUT", "PLST", "PCXT", "PIET", "PRBT", "PRCT", "PRLT"])["columns"]
+        last = {n: v[-1] for n, v in h.items()}
+        assert last["PLST"] > 0.0 and last["PRBT"] > 0.0
+        parts = last["PLST"] + last["PCXT"] + last["PIET"] + last["PRBT"] + last["PRCT"] + last["PRLT"]
+        assert last["POUT"] == pytest.approx(parts, rel=1e-5)          # single precision
+    finally:
+        srv.handle_finalize()
+
+
 def test_get_history_returns_the_columns_asked_for():
     names = set(_library_names())                # a second live handle is refused: ask before the server opens one
     srv.handle_init()

@@ -249,7 +249,7 @@ LLM は `describe_parameters` を呼び、`group == "transport"` を抽出して
 | `finalize` | リソース解放 | なし |
 | `describe_parameters` | パラメータ一覧・型・説明 | なし |
 | `continue_run` | 準備済みの計算を再準備せずに `nsteps` ステップ続ける (`tr_continue`) | `nsteps` |
-| `describe_state_schema` | `get_state` の JSON schema (32 個の `scalars` の単位つき) | なし |
+| `describe_state_schema` | `get_state` の JSON schema (38 個の `scalars` の単位つき) | なし |
 | `get_history` | 時間履歴 (`NGTSTP` ステップごとに 1 行, 単精度, 最大 10001 行) | `names` (省略で全列) |
 | `describe_history_schema` | `get_history` の列と単位 | なし |
 | `run_and_get_state` | init + set + run + get_state を一括 | `params`, `ntmax` |
@@ -269,8 +269,11 @@ LLM は `describe_parameters` を呼び、`group == "transport"` を抽出して
 
 ### 出力の名前引きと時間履歴 (`get_state`, `get_history`)
 
-`get_state` の `scalars` は TR が計算する 32 個の全体量 (`WPT`, `PNFT`, `PINT`, `QF`, `RIP`, `AJTTOR` など) を返し, `describe_state_schema` が
-各量の単位と意味を示します (電力 MW, 電流 MA, エネルギー MJ). `get_history(names)` は時間履歴を, `NGTSTP` ステップごとに 1 行
+`get_state` の `scalars` は TR が計算する 38 個の全体量 (`WPT`, `PNFT`, `PINT`, `QF`, `RIP`, `AJTTOR` など) を返し, `describe_state_schema` が
+各量の単位と意味を示します (電力 MW, 電流 MA, エネルギー MJ). 出力パワー `POUT` とその 6 個の内訳 (MW): `PLST` (端を通る伝導・対流),
+`PCXT` (荷電交換), `PIET` (電離), `PRBT` (制動放射), `PRCT` (サイクロトロン放射. `MDLPR` が 1 か 2 のとき以外は 0), `PRLT` (線放射) と,
+電子のエネルギー方程式が受け取る放射損失 `PRSUMT` も含まれ, `get_history` にも同じ 8 個の列があります (task-web-client #303).
+`get_history(names)` は時間履歴を, `NGTSTP` ステップごとに 1 行
 (既定 2, 最初の行は t = 0) 返します. 値は**単精度**で, 履歴は **`NTM` = 10001 行**で止まります (TR は黙って記録をやめ,
 戻り値の `full` が真になります): 長い計算では steps / `NGTSTP` が 10001 未満になるよう `NGTSTP` を設定してください.
 `describe_history_schema` が列ごとの単位を示します. 負の温度 (`TR_CHECK`) や有限でない状態 (`NONFINITE`) で失敗した計算の履歴は

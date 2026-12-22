@@ -25,6 +25,26 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   `reported_only_settings` in `tr/tr_api.f90`; `tr/tr_api.h`, the TR diagnostics, parameter and
   parameter-setting pages (en, ja), `python/trlib/README.md` and `tr_mcp`'s description of `NRMAX` say so.
 
+- **TR: the loss totals by name, `PRBT`, `PRCT`, `PRSUMT`, `PLST`, `PCXT` and `PIET`** (task-web-client #303): six more
+  named scalars (38 in all: `tr_get_scalar`, `Trlib.get_scalar`, `TrState.scalars` after `get_state`,
+  `tot_get_scalar("tr:PLST")`, `tr_mcp`'s `get_state`) and six more history columns (54 in all). `TRGLOB` already
+  computed them (`tr/trrslt_globals.f90`) and the interface returned `PRLT` and `POUT` only, so the radiation by kind
+  and the power through the edge could not be read. `POUT = PLST + PCXT + PIET + PRBT + PRCT + PRLT`, each in MW: `PLST`
+  is the power conducted and convected through the edge (the sum of `PLT` over the four species, a local of `TRGLOB`:
+  `tr_get_scalar` forms the same sum of the same `PLT`, and the history column adds `GVT` columns 61 to 64), `PCXT` and
+  `PIET` the charge-exchange and ionization losses (`GVT` 58 and 59; 0 in a library run, where the neutral density is 0:
+  the neutral equations, `MDLEQ0` 1, are not a registry name), `PRBT` the bremsstrahlung (`GVT` 108) and `PRCT` the
+  cyclotron radiation (`GVT` 109; 0 unless `MDLPR` is 1 or 2). `PRSUMT` (`GVT` 60) is the radiation loss the electron
+  energy equation takes: `PRLT + PRBT` with `MDLPR` 0, `PRLT + PRBT + PRCT` with `MDLPR` 1 or 2 (without experimental
+  data; under `RHOA` < 1 it and the radiation parts integrate the whole mesh, the points outside `RHOA` included). From
+  `tr_init`, or from a preparation with a changed `NSMAX`, until a step has run, `PLST` is 0 while `POUT` is still the
+  run before's; and the history's row at t = 0 of `PLST` and `POUT` is the start profile's flux, far from the rows after
+  it. Measured on the hot ITER01 fixture with carbon, 20 steps: `POUT` 51.33 MW is `PLST` 40.80, `PRLT` 7.41 and `PRBT`
+  3.12, with `PRSUMT` 10.53; with `MDLPR` 1, `PRCT` is 0.64 and `PRSUMT` 11.15 of a `POUT` of 52.45 MW. No number that
+  was returned before changes: the 32 scalars and 48 history columns are equal to the bit before and after on nine cases
+  (macOS arm64, -O0), and the C struct `tr_state_t` is unchanged. `tr_mcp`'s two schemas, the READMEs, `tr/tr_api.h` and
+  the sphinx pages (en, ja) describe the names.
+
 - **TR registry: CDBM05 and the radiation model, `MDCD05` and `MDLPR`.** `tr_set_param` takes `MDCD05`: 0, the
   default, is the original CDBM; any other value multiplies CDBM's factor `FS`, and so the turbulent diffusivity of
   electrons and ions, by `(2 sqrt(kappa) / (1 + kappa**2))**1.5` on each surface, `kappa` its elongation `RKPRHO`

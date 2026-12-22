@@ -58,7 +58,9 @@ def test_tot_get_scalar_equals_the_trlib_value_for_the_same_run():
             _hot(tot)
             tot.set_param("tr:NTMAX", 20)
             tot.run(20)
-            via_tot = {n: tot.get_scalar(f"tr:{n}") for n in ("PNFT", "WPT", "QF", "PINT", "RIP", "AJTTOR")}
+            via_tot = {n: tot.get_scalar(f"tr:{n}") for n in ("PNFT", "WPT", "QF", "PINT", "RIP", "AJTTOR", "POUT",
+                                                              "PRLT", "PRBT", "PRCT", "PRSUMT", "PLST", "PCXT",
+                                                              "PIET")}
             # The TR that tot drives: the image Tot() loaded (the mono image, whether named by MONO_LIB_PATH or
             # TOTLIB_PATH) or the libtrapi.so that libtotapi.so links, not trlib's own resolution.
             lib = load_library(path)
@@ -68,6 +70,9 @@ def test_tot_get_scalar_equals_the_trlib_value_for_the_same_run():
                 assert out.value == v, n
             assert via_tot["PNFT"] > 0.0 and via_tot["WPT"] > 0.0
             assert via_tot["AJTTOR"] == pytest.approx(via_tot["RIP"], rel=1e-12)   # the plasma current (#269)
+            parts = sum(via_tot[n] for n in ("PLST", "PCXT", "PIET", "PRBT", "PRCT", "PRLT"))
+            assert via_tot["PLST"] > 0.0 and via_tot["PRBT"] > 0.0
+            assert via_tot["POUT"] == pytest.approx(parts, rel=1e-12)              # the parts of POUT (#303)
     finally:
         os.chdir(prev)
 

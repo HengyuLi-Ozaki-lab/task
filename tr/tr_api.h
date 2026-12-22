@@ -187,12 +187,15 @@ void tr_check_bpsd_pull(int *ok);
 
 /* Outputs by name (PR 2 of #96). The scalars are TR's global results as TRGLOB last computed them (output steps
    and the last step of a run), in the units of tr/trrslt_globals.f90; the names are listed by tr_scalar_name.
-   tr_scalar_count: the number of names (32).
+   tr_scalar_count: the number of names (38).
    tr_scalar_name: the i-th name (1-based) as a NUL-terminated string in buf of buflen characters;
      TR_ERR_INVALID past either end or when the name and its NUL do not fit.
    tr_get_scalar: the value of one name (exact, upper case); TR_ERR_NOT_INIT before tr_init, TR_ERR_INVALID for a
      name not listed (*value is left as it was). After tr_init and before the first tr_run the values are those of
-     the previous lifecycle in this process (as tr_get_state's scalars are), 0 in a fresh process: read them after
+     the previous lifecycle in this process (as tr_get_state's scalars are; but PLST, the sum of an array that
+     the tr_init that starts a lifecycle and a preparation with a changed NSMAX allocate again, is 0, so POUT
+     is not the sum of its parts there), 0 in a fresh
+     process: read them after
      a tr_run or tr_continue of one step or more. A tr_run of 0 steps evaluates no step: after a preparation (a first run, or a run
      after a changed parameter) what it sets is new (T 0; RIP, which is RIPS, the equilibrium's boundary current under MODELG 3, 5 and 8, or VMEC's under MODELG 7; Q0 under MODELG 2, 3, 5, 7, 8 and 9) and what only a
      step computes (the powers, WPT) is still the run before's.
@@ -204,7 +207,17 @@ void tr_check_bpsd_pull(int *ok);
      reaction. RIP is the equilibrium's boundary current under MODELG 3, 5 and 8;
      under MODELG 7 the VMEC file's at the preparation (pl_vmec gives it in A, not MA: read in pl/plvmec.f90, not
      measured), to which each step adds the ramp from RIPS to RIPE in MA; the experimental data's (RIPU) under MDLUF
-     1 and 3; the current set (RIPS to RIPE) otherwise. */
+     1 and 3; the current set (RIPS to RIPE) otherwise.
+   POUT = PLST + PCXT + PIET + PRBT + PRCT + PRLT, each in MW: PLST the power conducted and convected through the
+     last solved face (TRGLOB's sum of PLT over the four species), PCXT and PIET the charge-exchange and ionization
+     losses (0 unless the neutral equations are solved, MDLEQ0 1, which no registry name sets), PRBT the
+     bremsstrahlung, PRCT the cyclotron radiation (0 unless MDLPR is 1 or 2), PRLT the line radiation. PRSUMT is the
+     radiation loss the electron energy equation takes: PRLT + PRBT with MDLPR 0, PRLT + PRBT + PRCT with MDLPR 1
+     or 2, the data's loss with experimental data (MDLUF 1, 2, 3). Under RHOA < 1 PRSUMT, PRBT, PRCT and PRLT
+     integrate the whole mesh, the points outside RHOA with their start profile included: PRSUMT is then not
+     what the solved equation takes (more with MDLPR 0; more or less with MDLPR 1 or 2, PRC being negative on
+     the outermost points). In the history the row at t = 0 of PLST, and so of POUT, is the start profile's
+     flux and can be far from the rows after it. */
 int tr_scalar_count(void);
 int tr_scalar_name(int i, char* buf, int buflen);
 int tr_get_scalar(const char* name, double* value);
