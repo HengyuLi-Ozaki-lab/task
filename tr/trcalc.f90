@@ -1190,7 +1190,7 @@
       INTEGER:: IONE, IZEROX, LN, LQ, LT, NR, NS
       REAL(rkind)   :: RNN, RTN, SUML, SUML1, SUML2
       REAL(rkind),DIMENSION(NRMAX):: QONE
-
+      CHARACTER(LEN=24):: KT
 
       IF(MDLST.EQ.0) RETURN
 
@@ -1209,13 +1209,13 @@
       ELSE
          LQ = 0
       ENDIF
-
-      WRITE(6,601) MDLST,T
-  601 FORMAT(' ','# SAWTOOTH OSCILLATION -TYPE ',I1, ' AT ',F7.3,' SEC')
+      WRITE(KT,'(F24.3)') T                                    ! the time in full; its blanks are dropped below
+      WRITE(6,601) MDLST,TRIM(ADJUSTL(KT))
+  601 FORMAT(' ','# SAWTOOTH OSCILLATION -TYPE ',I0, ' AT ',A,' SEC')      ! each value in the width it needs
 
       SUML=0.D0
       DO NR=1,NRMAX
-         SUML = SUML+(1.D0/ABS(QP(NR))-1.D0)*(DVRHOG(NR)/2.D0*PI*RR)*DR
+         SUML = SUML+(1.D0/ABS(QP(NR))-1.D0)*DVRHOG(NR)/(2.D0*PI*RR)*DR   ! weighted as SUML below; the sign is what is read
          IF(SUML.LT.0.D0) GOTO 1000
       ENDDO
       NR=NRMAX
