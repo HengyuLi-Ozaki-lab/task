@@ -25,8 +25,10 @@ which counts on, equals one call instead.
 Measured (macOS, -O0, -fcheck=all): every control case is bit-identical to ``tr2``'s ``C`` (largest relative
 difference 0), and each change moves the state by 18 % to 100 % (``tr2`` with and without it).
 
-Skipped when ``tr/tr2`` is not built. The fork's CI builds ``tr2`` in its "build modules not covered by pytest" job, not
-in the pytest jobs, so there these tests skip: they are local evidence for the pull request.
+The fork's CI builds ``tr2`` and runs this file in its "build modules not covered by pytest" job, where a skip is an
+error (task-web-client #225); the pytest jobs have no ``tr2``, and there it is skipped. It is also skipped for a ``tr2``
+linked with graphics, which reads the graphics library's questions before the menu's: the decks here are for one
+built with ``GFLIBS`` empty in ``make.header`` (``tr/tr_static_stubs.f90``).
 """
 from __future__ import annotations
 
@@ -55,9 +57,16 @@ if str(PYTHON_ROOT) not in sys.path:
 
 from trlib import _ffi as _tr_ffi  # noqa: E402
 
+
+def _has_graphics(program: Path) -> bool:
+    """Whether the program is linked with the graphics library, which needs libX11 (its name is then in the file)."""
+    return program.exists() and b"libX11" in program.read_bytes()
+
+
 pytestmark = [
     pytest.mark.forked,
     pytest.mark.skipif(not TR2.exists(), reason=f"tr2 not built at {TR2} (make -C tr libs && make -C tr tr2)"),
+    pytest.mark.skipif(_has_graphics(TR2), reason=f"{TR2} is linked with graphics: these decks are for the headless one"),
     pytest.mark.skipif(not _tr_ffi._default_lib_path().exists(),     # Trlib()'s own resolution, as continue_runner's
                        reason=f"libtrapi.so not found at {_tr_ffi._default_lib_path()}"),
 ]

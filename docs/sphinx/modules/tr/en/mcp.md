@@ -180,7 +180,7 @@ file.
 | `finalize` | release resources (`tr_finalize`) | none |
 | `describe_parameters` | parameter list with types and descriptions (introspection for the LLM) | none |
 | `continue_run` | advance the prepared case `nsteps` more steps without preparing again (`tr_continue`) | `nsteps` |
-| `describe_state_schema` | JSON schema of the `get_state` return value (the 38 `scalars` with units) | none |
+| `describe_state_schema` | JSON schema of the `get_state` return value (the 40 `scalars` with units) | none |
 | `get_history` | time history: a row every `NGTSTP` steps, single precision, at most 10001 rows | `names` (all columns if omitted) |
 | `describe_history_schema` | the columns of `get_history` with units | none |
 | `run_and_get_state` | bundle `init + set + run + get_state` in one call | `params`, `ntmax` |
@@ -205,7 +205,7 @@ after such a cut differ from a one-call run (the state does not). See `python/tr
 
 ### Outputs by name (`get_state`, `get_history`)
 
-`get_state` returns the 38 named global results in `scalars` (`WPT`, `PNFT`, `PINT`, `QF`, `RIP`, `AJTTOR`, ...), and
+`get_state` returns the 40 named global results in `scalars` (`WPT`, `PNFT`, `PINT`, `QF`, `RIP`, `AJTTOR`, ...), and
 `describe_state_schema` gives each its unit and meaning (powers in MW, currents in MA, energy in MJ). Among them are the
 output power `POUT` and its six parts in MW, `PLST` (conduction and convection through the edge), `PCXT` (charge
 exchange), `PIET` (ionisation), `PRBT` (bremsstrahlung), `PRCT` (cyclotron radiation, 0 unless `MDLPR` is 1 or 2) and

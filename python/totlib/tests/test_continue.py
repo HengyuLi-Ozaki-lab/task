@@ -117,7 +117,7 @@ def test_tot_continue_is_refused_after_a_structural_tr_set_and_names_it():
 
 def test_an_eq_set_after_a_tot_run_is_refused_and_the_case_goes_on():
     # It would make the next tot_run prepare again (with bpsd before k-yoshimi/bpsd#7, past the splines of the first
-    # preparation; on the split build with TR's own EQ, which the set never reaches).
+    # preparation).
     with Tot(str(_TOT_LIB)) as tot:
         _hot(tot)
         tot.run(5)

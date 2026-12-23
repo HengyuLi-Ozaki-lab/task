@@ -226,15 +226,15 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
 # tr/trrslt_globals.f90. tests/test_scalar_schema.py fails for a name the library lists and this table lacks.
 SCALAR_SCHEMA: Dict[str, Dict[str, str]] = {
     "T":      {"unit": "s",   "description": "time"},
-    "WPT":    {"unit": "MJ",  "description": "stored energy of the bulk species and the fast ions"},
+    "WPT":    {"unit": "MJ",  "description": "stored energy: the thermal energy WBULKT plus the fast particles' WTAILT"},
     "AJT":    {"unit": "MA",  "description": "integral of the parallel current density AJ (<j.B>/B0) over the cross-section, of which AJOHT, AJNBT, AJRFT and AJBST are the parts. Not the plasma current with an equilibrium: AJTTOR is. The two agree when TTRHO is RR BB on every surface (MODELG 2 with MDLUF 0, among others); otherwise they differ, in size and sign as the profiles give: under MODELG 9 AJT was 2 to 2.6 % above AJTTOR on ITER-size cases and under MODELG 3 with q0 0.44 12 % (task-web-client #269)"},
     "Q0":     {"unit": "",    "description": "safety factor on axis"},
     "BETA0":  {"unit": "",    "description": "central toroidal beta (fraction)"},
     "BETAP0": {"unit": "",    "description": "central poloidal beta"},
     "BETAA":  {"unit": "",    "description": "volume-averaged toroidal beta (fraction)"},
-    "BETAN":  {"unit": "% m T / MA", "description": "normalised toroidal beta (Troyon), 100 BETAA / (RIP / (RA BB))"},
-    "TAUE1":  {"unit": "s",   "description": "energy confinement time, steady state: WPT / PINT"},
-    "TAUE2":  {"unit": "s",   "description": "energy confinement time, transient: WPT / (PINT - WPDOT)"},
+    "BETAN":  {"unit": "% m T / MA", "description": "normalised toroidal beta (Troyon), 100 BETAA / (RIP / (RA BB)); its pressure, as the other betas', includes the fast particles'"},
+    "TAUE1":  {"unit": "s",   "description": "energy confinement time, steady state: WPT / PINT, the fast particles' energy included; WBULKT / PINT is the thermal one"},
+    "TAUE2":  {"unit": "s",   "description": "energy confinement time, transient: WPT / (PINT - WPDOT), the fast particles' energy included"},
     "ZEFF0":  {"unit": "",    "description": "effective charge number on axis"},
     "ALI":    {"unit": "",    "description": "internal inductance"},
     "RQ1":    {"unit": "m",   "description": "distance of the q = 1 surface from the axis (0 when q0 >= 1). When q already exceeds 1 in the first cell, TRGLOB's first-cell branch (tr/trrslt_globals.f90:394) multiplies by DR, which is a normalised radius, not by RA: the value is then a fraction of the minor radius, not metres (for the TASK developers)"},
@@ -254,7 +254,7 @@ SCALAR_SCHEMA: Dict[str, Dict[str, str]] = {
     "RIP":    {"unit": "MA",  "description": "plasma current at this time: under MODELG 3, 5 and 8 the equilibrium's boundary current, which tr_bpsd_get also writes into RIPS and RIPE (tr/trbpsd.f90:418-421), so not the current that was set; under MDLUF 1 and 3 interpolated from the experimental data (RIPU, tr/trexec.f90:314-319); under MODELG 7 the VMEC file's boundary current, taken at the preparation (pl_vmec puts it in bpsd in A, not MA, pl/plvmec.f90: read in the code, not measured), to which each step adds the ramp from RIPS to RIPE in MA; otherwise RIPS ramping to RIPE over a call of tr_run or continue_run (tr/trloop.f90:44-45, tr/trexec.f90:310)"},
     "VLOOP":  {"unit": "V",   "description": "one-turn voltage at the edge: on the last mesh point, the last solved one (NR = INT(RHOA*NRMAX)) under RHOA < 1"},
     "WPDOT":  {"unit": "MW",  "description": "rate of change of WPT between the last two global evaluations"},
-    "H98Y2":  {"unit": "",    "description": "H factor: TAUE2 / TAUE98"},
+    "H98Y2":  {"unit": "",    "description": "H factor TAUE2 / TAUE98. TAUE2 includes the fast particles' energy and IPB98(y,2) is a scaling of the thermal confinement time: H98Y2 WBULKT / WPT compares like with like (0.99 against 1.14 in a burning ITER case, task-web-client #362)"},
     "TAUE98": {"unit": "s",   "description": "IPB98(y,2) confinement time scaling"},
     "AJTTOR": {"unit": "MA",  "description": "plasma current: the toroidal current density integrated over the cross-section, the current inside the edge surface by Ampere's law (TR's own plots call it IP), as TRAJOH last computed the density (it does not with MDLEQB 0, MDLJQ other than 1 and MDLUF 1 or 2). With the current set and the poloidal-field equation solved (MDLCD 0, MDLUF 0, MDLEQB 1) it is the RIP the step was solved with, unless a sawtooth crash mixed out to the edge: RIP takes the step's increment after the solve, so during a ramp RIP is ahead of it by DIPDT DT. Under RHOA < 1 the solve puts RIP inside the face NRAMAX/NRMAX while the faces outside keep the start profile: AJTTOR and AJT stay at the start profile's current, RIPS at the preparation, continuations included, and equal RIP only while RIP is still the current at the preparation"},
     "PRBT":   {"unit": "MW",  "description": "bremsstrahlung loss, a part of POUT: of the electrons on the ion species 2, 3 and 4, taken with the charges 1, 1 and 2 (D, T, He) whatever PZ is (TRLOSS, tr/tradat.f90); the impurities' radiation is PRLT"},
@@ -263,6 +263,8 @@ SCALAR_SCHEMA: Dict[str, Dict[str, str]] = {
     "PLST":   {"unit": "MW",  "description": "power conducted and convected through the edge, a part of POUT: the heat flux of the four species (PLT) through the last mesh point, the last solved one under RHOA < 1"},
     "PCXT":   {"unit": "MW",  "description": "charge-exchange loss, a part of POUT: proportional to the neutral density, which is 0 unless the neutral equations are solved (MDLEQ0 1, not a parameter of this server), so 0 here"},
     "PIET":   {"unit": "MW",  "description": "ionisation loss, a part of POUT: proportional to the neutral density, which is 0 unless the neutral equations are solved (MDLEQ0 1, not a parameter of this server), so 0 here"},
+    "WBULKT": {"unit": "MJ",  "description": "thermal energy of the four species, 3/2 n T integrated: the part of WPT a thermal confinement scaling is compared with"},
+    "WTAILT": {"unit": "MJ",  "description": "energy of the fast particles (beam and fusion products; with experimental data, MDLUF 1 to 3, from the data): WPT - WBULKT"},
 }
 
 
@@ -276,7 +278,9 @@ HISTORY_SCHEMA: Dict[str, Dict[str, str]] = {
     "TI0": {"unit": "keV", "description": "temperature of the first bulk ion species (species 2) on axis"},
     "TEAV": {"unit": "keV", "description": "electron temperature, density-weighted volume average"},
     "TIAV": {"unit": "keV", "description": "temperature of the first bulk ion species, density-weighted volume average"},
-    "WPT": {"unit": "MJ", "description": "stored energy"},
+    "WPT": {"unit": "MJ", "description": "stored energy, WBULKT + WTAILT"},
+    "WBULKT": {"unit": "MJ", "description": "thermal energy of the four species"},
+    "WTAILT": {"unit": "MJ", "description": "energy of the fast particles"},
     "AJT": {"unit": "MA", "description": "integral of the parallel current density, of which AJOHT, AJNBT, AJRFT and AJBST are the parts; not the plasma current with an equilibrium (AJTTOR is), equal to it when TTRHO is RR BB, e.g. MODELG 2 with MDLUF 0 (task-web-client #269)"},
     "AJOHT": {"unit": "MA", "description": "ohmic current; a part of AJT (parallel current density)"},
     "AJNBT": {"unit": "MA", "description": "neutral-beam driven current; a part of AJT (parallel current density)"},
@@ -294,8 +298,8 @@ HISTORY_SCHEMA: Dict[str, Dict[str, str]] = {
     "RQ1": {"unit": "m", "description": "distance of the q = 1 surface from the axis; in TRGLOB's first-cell branch (tr/trrslt_globals.f90:394) a normalised radius, not metres (for the TASK developers)"},
     "Q0": {"unit": "", "description": "safety factor on axis; under MODELG 9 the row of a step that ends with an EQ re-solve (a multiple of NTEQIT) holds the Q0 of before the re-solve, while get_state's is recomputed after it"},
     "WPDOT": {"unit": "MW", "description": "rate of change of the stored energy"},
-    "TAUE1": {"unit": "s", "description": "energy confinement time, steady state"},
-    "TAUE2": {"unit": "s", "description": "energy confinement time, transient"},
+    "TAUE1": {"unit": "s", "description": "energy confinement time, steady state, WPT / PINT (fast particles included)"},
+    "TAUE2": {"unit": "s", "description": "energy confinement time, transient, WPT / (PINT - WPDOT) (fast particles included)"},
     "BETAP0": {"unit": "", "description": "central poloidal beta"},
     "BETA0": {"unit": "", "description": "central toroidal beta (fraction)"},
     "BETAA": {"unit": "", "description": "volume-averaged toroidal beta (fraction)"},
@@ -311,7 +315,7 @@ HISTORY_SCHEMA: Dict[str, Dict[str, str]] = {
     "PICE": {"unit": "MW", "description": "IC heating of electrons"},
     "PICI": {"unit": "MW", "description": "IC heating of ions"},
     "TAUE98": {"unit": "s", "description": "IPB98(y,2) confinement time scaling"},
-    "H98Y2": {"unit": "", "description": "H factor TAUE2 / TAUE98"},
+    "H98Y2": {"unit": "", "description": "H factor TAUE2 / TAUE98 (fast particles included; H98Y2 WBULKT / WPT is the thermal one)"},
     "NLAV": {"unit": "1e20 m^-3", "description": "line-averaged electron density"},
     "PRLT": {"unit": "MW", "description": "radiation loss (line)"},
     "BETAN": {"unit": "% m T / MA", "description": "normalised toroidal beta, 100 BETAA / (RIP / (RA BB)); computed from the row's columns"},
@@ -336,7 +340,7 @@ STATE_SCHEMA: Dict[str, Any] = {
         "scalars": {
             "type": "object",
             "description": (
-                "the library's named global results (38), each as of the last step TR computed them on; "
+                "the library's named global results (40), each as of the last step TR computed them on; "
                 "units are in each entry. A run of 0 steps evaluates no step: what the preparation sets (T 0, "
                 "RIP = RIPS, the equilibrium's boundary current under MODELG 3, 5 and 8, or VMEC's under MODELG 7; Q0 under MODELG 2, 3, 5, 7, 8 and 9) is new, what only a step computes (the powers, WPT) is "
                 "still the run before's: until a run or continue_run of one step or more since the handle was opened or a parameter "
@@ -919,7 +923,7 @@ def build_server() -> Any:
         """Return the current simulation state.
 
         Returns a dict with ``NT``, ``NRMAX``, ``NSMAX``, ``scalars``
-        (the 38 named global results, units in `describe_state_schema`),
+        (the 40 named global results, units in `describe_state_schema`),
         and ``profile`` (radial profile array).
         Schema also available via `describe_state_schema`.
         """

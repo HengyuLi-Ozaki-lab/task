@@ -70,7 +70,7 @@ def test_tot_history_equals_the_tr_history_of_the_same_image():
             assert list(buf) == list(h["tr:WPT"])
             names = tot.history_names()
             assert "tr:PNFT" in names and "tr:T" in names
-            assert len(names) == lib.tr_history_count() == 54
+            assert len(names) == lib.tr_history_count() == 56
             assert {"tr:PRBT", "tr:PRCT", "tr:PRSUMT", "tr:PLST", "tr:PCXT", "tr:PIET"} <= set(names)   # #303
             tr_names = []
             for i in range(1, lib.tr_history_count() + 1):

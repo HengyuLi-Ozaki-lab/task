@@ -23,6 +23,9 @@
       type(bpsd_species_type), private,save :: species
       type(bpsd_plasmaf_type), private,save :: plasmaf
       logical, private, save :: eq_bpsd_init_flag = .TRUE.
+!     How often EQ has handed bpsd a device and an equilibrium: TR compares
+!     it with the count after its own solves (tr_api.f90).
+      integer, public, save :: eq_bpsd_puts = 0
       contains
 !=======================================================================
       subroutine eq_bpsd_init(ierr)
@@ -89,6 +92,8 @@
 
 ! local variables
 !=======================================================================
+
+      eq_bpsd_puts=eq_bpsd_puts+1
 
       ! Initialise on the first call, and again when EQ's grid changed since
       ! the arrays were sized: they are sized once, and the loops below write

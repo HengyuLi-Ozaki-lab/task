@@ -10,7 +10,9 @@
       module equnit
       use eqbpsd
       public eq_init,eq_parm,eq_prof,eq_calc,eq_load,eq_gout
+      public eq_calc_inputs,eq_calc_ninputs,eq_bpsd_puts
       private
+      integer, parameter:: eq_calc_ninputs=16
       contains
 !=======================================================================
 !            initialize eq module
@@ -87,6 +89,36 @@
       if(ierr.ne.0) write(6,*) 'XX eq_calc: eq_bpsd_put: ierr=',ierr
       return
       end subroutine eq_calc
+!=======================================================================
+!            the inputs eq_calc takes from EQ's own variables
+!-----------------------------------------------------------------------
+!     For a caller that must know whether they changed since its last solve
+!     (TR, tr_api.f90 eq_written_beside_tr). The device, the pressure and q
+!     are not among them: eq_bpsd_get takes those from BPSD and sets MDLEQF
+!     to 9, with which the solve does not read the profile inputs (PP0,
+!     PJ0, FF0, PT0, PV0 and theirs). Every number and switch of the
+!     registry was changed between two solves of TR's MODELG 9: besides
+!     these, only Q0, QA and MDLEQW did anything: they choose where the
+!     iteration starts, and move the result within EPSEQ where it converges
+!     (more where it stops at NLPMAX, and QA must be positive). They are
+!     left out: they are not part of the problem that is solved, and wrx
+!     sets Q0 and QA, the same variables, for its own profiles. NTHMAX
+!     moved nothing; it is here because TR checks it against its maximum.
+!-----------------------------------------------------------------------
+      function eq_calc_inputs() result(x)
+
+      USE plcomm, only: rkind,RB,MODELG
+      USE eqcom0_mod
+      USE eqcom1_mod
+      implicit none
+      real(rkind):: x(eq_calc_ninputs)
+!     MODELG: the solve asks only whether it is 5
+      x=[RB,EPSEQ,FRBIN,merge(1.d0,0.d0,MODELG.eq.5),dble(MDLEQC), &
+         dble(NLPMAX),dble(NRMAX),dble(NTHMAX),dble(NSUMAX), &
+         dble(NSGMAX),dble(NTGMAX),dble(NRGMAX),dble(NZGMAX), &
+         dble(NPSMAX),dble(NRVMAX),dble(NTVMAX)]
+      return
+      end function eq_calc_inputs
 !=======================================================================
 !            load equilibrium file
 !-----------------------------------------------------------------------

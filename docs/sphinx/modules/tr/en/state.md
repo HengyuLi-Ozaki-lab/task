@@ -15,16 +15,16 @@ state.nsmax           # actual number of species (<= TR_MAX_NSMAX=8)
 ## Scalar quantities (14 entries, dictionary `state.scalars`)
 
 Spatially / temporally integrated quantities that summarise the whole
-plasma. The 14 entries below are always available. `Trlib.get_state().scalars` holds 38
+plasma. The 14 entries below are always available. `Trlib.get_state().scalars` holds 40
 named global results (`Trlib.scalar_names()`: also `PNFT`, `QF`, `PINT`, `POHT`, `PNBT`, `PRFST`, `PEXST`, `PRLT`, `POUT`,
-`AJOHT`, `AJNBT`, `AJBST`, `RIP`, `VLOOP`, `WPDOT`, `H98Y2`, `TAUE98`, `AJTTOR`, and the loss totals `PRBT`, `PRCT`,
+`AJOHT`, `AJNBT`, `AJBST`, `RIP`, `VLOOP`, `WPDOT`, `H98Y2`, `TAUE98`, `AJTTOR`, the two parts of `WPT`, `WBULKT` and `WTAILT`, and the loss totals `PRBT`, `PRCT`,
 `PRSUMT`, `PLST`, `PCXT`, `PIET` of the table further down; units in `tr_mcp`'s state schema), while
 `to_dict()` keeps these 14. The time history is read with `Trlib.history()` (single precision, at most 10001 rows).
 
 | Key | Unit | Meaning |
 |---|---|---|
 | `T`       | s  | simulation time |
-| `WPT`     | MJ | total stored plasma energy (`WBULKT + WTAILT`) |
+| `WPT`     | MJ | total stored plasma energy: the thermal energy `WBULKT` plus the fast particles' `WTAILT`, both read by name. `TAUE1`, `TAUE2`, `H98Y2` and the pressure in the betas are built on the sum. IPB98(y,2) is a scaling of the thermal confinement time, so `H98Y2 * WBULKT / WPT` is the factor to compare with 1: in a burning ITER case 0.99 against 1.14 (task-web-client #362) |
 | `AJT`     | MA | integral of the parallel current density `AJ` (`<j.B>/B0`) over the cross-section, of which `AJOHT`, `AJNBT`, `AJRFT`, `AJBST` are the parts. The plasma current when `TTRHO` is `RR BB` on every surface (`MODELG` 2 with `MDLUF` 0, among others): otherwise the two differ, in size and sign as the profiles give (2 to 12 % above it on the ITER-size cases of task-web-client #269); the plasma current is `AJTTOR`, by name |
 | `Q0`      | — | safety factor on the magnetic axis |
 | `BETA0`   | — | toroidal $\beta$ on the axis |

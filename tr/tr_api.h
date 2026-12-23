@@ -200,7 +200,7 @@ void tr_check_bpsd_pull(int *ok);
 
 /* Outputs by name (PR 2 of #96). The scalars are TR's global results as TRGLOB last computed them (output steps
    and the last step of a run), in the units of tr/trrslt_globals.f90; the names are listed by tr_scalar_name.
-   tr_scalar_count: the number of names (38).
+   tr_scalar_count: the number of names (40).
    tr_scalar_name: the i-th name (1-based) as a NUL-terminated string in buf of buflen characters;
      TR_ERR_INVALID past either end or when the name and its NUL do not fit.
    tr_get_scalar: the value of one name (exact, upper case); TR_ERR_NOT_INIT before tr_init, TR_ERR_INVALID for a
@@ -212,6 +212,10 @@ void tr_check_bpsd_pull(int *ok);
      a tr_run or tr_continue of one step or more. A tr_run of 0 steps evaluates no step: after a preparation (a first run, or a run
      after a changed parameter) what it sets is new (T 0; RIP, which is RIPS, the equilibrium's boundary current under MODELG 3, 5 and 8, or VMEC's under MODELG 7; Q0 under MODELG 2, 3, 5, 7, 8 and 9) and what only a
      step computes (the powers, WPT) is still the run before's.
+   WPT is the thermal energy WBULKT (3/2 n T of the four species) plus the fast particles' WTAILT. TAUE1 = WPT / PINT,
+   TAUE2 = WPT / (PINT - WPDOT) and H98Y2 = TAUE2 / TAUE98 are built on the sum, and the pressure in BETA0, BETAP0,
+   BETAA and BETAN includes the fast particles'. IPB98(y,2) is a scaling of the thermal confinement time:
+   H98Y2 WBULKT / WPT is the factor to compare with 1 (task-web-client #362).
    PNFT is the power of the charged fusion products (alpha for D-T, MDLNF 1 to 4; alpha and proton for D-He3, MDLNF
      5 and 6; alpha for MODEL_PNF 1, which fills the fast-ion energy and heats no thermal species, though PINT and QF
      count it; 0 under MODEL_PNF 2, 3, 4, 12 and 14, which compute their reactions and publish none,
@@ -285,9 +289,15 @@ int tr_history_get(const char* name, double* buf, int n, int* got);
         tr_set_param or tr_set_param_str);
       - after a structural parameter (tr_param_class 0, eq: names included) was set since the preparation: the
         record names the last one; tr_run prepares again. Counted are the sets through tr_set_param,
-        tr_set_param_str and tot's setters; a write through EQ's own API (eq_set_param, eqlib) on the mono image,
-        which changes the inputs of the EQ that TR re-solves under MODELG 9 (taken at the next NTEQIT re-solve or
-        preparation), is not, as tr_run does not prepare again for it;
+        tr_set_param_str and tot's setters;
+      - under MODELG 9 (NTEQIT 0 too) on the mono image, when an EQ input that a re-solve takes has another value than TR left:
+        written through EQ's own API (eqlib), by another module's init (every one puts EQ's inputs back to EQ's
+        defaults, the ones set by eq: names too), or as tot's fp:RB or wrx:RB, which are EQ's RB there; and after EQ
+        loaded a file beside TR. A value set back is no write. tr_run prepares again after it, or refuses when it
+        changed EQ's NRMAX, or an NSUMAX or RB in a way that can move the number of points inside the plasma (bpsd
+        keeps its first mesh until k-yoshimi/bpsd#7), until the value is set back, and RA with it where the refusal
+        says so. Not refused, as nothing was before: where RB is beyond RA the number also depends on the solved axis,
+        so TR's RA or EQ's NTGMAX, say, can move it by a point or more; and a mesh changed for a new case (tr_init);
       - nsteps < 0;
       - a value tr_run's own checks refuse (with MODELG 9, a negative RIPE);
       - with experimental data (MDLUF 1 and 3) a count that goes past the last step they allow, as tr_run: the loop

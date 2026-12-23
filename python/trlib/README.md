@@ -150,11 +150,14 @@ time=12 s; <detail>]`.
 
 ## Outputs by name: scalars and the time history
 
-`Trlib.scalar_names()` lists the 38 global results TR computes (`T`, `WPT`, `AJT`, `Q0`, `BETA0`, `BETAP0`, `BETAA`,
+`Trlib.scalar_names()` lists the 40 global results TR computes (`T`, `WPT`, `AJT`, `Q0`, `BETA0`, `BETAP0`, `BETAA`,
 `BETAN`, `TAUE1`, `TAUE2`, `ZEFF0`, `ALI`, `RQ1`, `AJRFT`, `PNFT`, `QF`, `PINT`, `POHT`, `PNBT`, `PRFST`, `PEXST`, `PRLT`,
 `POUT`, `AJOHT`, `AJNBT`, `AJBST`, `RIP`, `VLOOP`, `WPDOT`, `H98Y2`, `TAUE98`, `AJTTOR`, `PRBT`, `PRCT`, `PRSUMT`, `PLST`,
-`PCXT`, `PIET`); `Trlib.get_scalar(name)` returns one as
-`TRGLOB` last computed it, in the units of `tr/trrslt_globals.f90` (powers in MW, currents in MA, energy in MJ; `PINT`
+`PCXT`, `PIET`, `WBULKT`, `WTAILT`); `Trlib.get_scalar(name)` returns one as
+`TRGLOB` last computed it, in the units of `tr/trrslt_globals.f90` (powers in MW, currents in MA, energy in MJ; `WPT` is the
+thermal energy `WBULKT` plus the fast particles' `WTAILT`, and `TAUE1`, `TAUE2`, `H98Y2` and the pressure in the betas are
+built on the sum, where IPB98(y,2) is a scaling of the thermal confinement time: `H98Y2 * WBULKT / WPT` is the factor to
+compare with 1, 0.99 against 1.14 in a burning ITER case, task-web-client #362; `PINT`
 includes `PNFT`, the power of the charged fusion products: the alpha power for D-T, `MDLNF` 1 to 4, with `P_fus = 5 PNFT`;
 alpha and proton together for D-He3, `MDLNF` 5 and 6, where `QF`, TRGLOB's D-T gain `5 PNFT / input`, is five times the
 gain; with `MODEL_PNF`, the alpha power of `MODEL_PNF` 1 only, which fills the fast-ion energy and heats no thermal
@@ -178,10 +181,10 @@ after a `run` or `continue_run` of one step or more; between `Trlib()` and the f
 the sum of its parts until a step has run), and `run(0)`
 evaluates no step: what the preparation sets (`T` 0; `RIP`, which is `RIPS`, the equilibrium's boundary current under `MODELG` 3, 5 and 8, or VMEC's under `MODELG` 7; `Q0` under `MODELG` 2, 3, 5, 7, 8 and 9) is new, what only
 a step computes (the powers, `WPT`) is still the run before's. An unknown or inexact name raises `TrlibParamError`. `get_state().scalars` holds all
-38; `to_dict()` keeps the 14 of the C struct. `tr_mcp`'s `describe_state_schema` gives each name its unit and meaning.
+40; `to_dict()` keeps the 14 of the C struct. `tr_mcp`'s `describe_state_schema` gives each name its unit and meaning.
 
 TR records a time history every `NGTSTP` steps (default 2): `Trlib.history(names=None)` returns `{name: numpy.ndarray}`
-for 54 columns (`Trlib.history_names()`; `T` is the time; `POUT` and its six parts and `PRSUMT` are among them; the
+for 56 columns (`Trlib.history_names()`; `T` is the time; `POUT` and its six parts and `PRSUMT` are among them; the
 row at t = 0 of `POUT` and `PLST` is the start profile's edge flux and can be far from the rows after it),
 `history_length()` the rows and `history_full()` whether the
 buffer is used up. The values are **single precision** (about 7 digits). The last row agrees with `get_scalar` to rel 1e-6
@@ -215,10 +218,16 @@ in at the first step of the next `continue_run`), **0 structural** (every other 
 the next `run` prepares again and `continue_run` refuses, naming the last such name), **-1 unknown**. A refusal raises
 `TrlibParamError` with a `REFUSED` record as `.failure`: before a `run`, after a failed run (until a `run` prepares
 again), after a structural set, and for a value `run` refuses. A count outside 0 to 2**31 - 1 (a negative one too) is refused before the call, without a record: the C function `tr_continue` refuses a negative count with one.
-The sets counted are those through `set_param`, `set_param_str` and `tot`'s setters: a write through EQ's own API
-(`Eqlib`, `eq_set_param`) on the mono image changes the inputs of the EQ that TR re-solves under `MODELG` 9 (taken at
-the next `NTEQIT` re-solve or preparation) without either `run` or `continue_run` seeing it (until k-yoshimi/bpsd#7, a
-grid change there overruns bpsd too).
+The sets counted are those through `set_param`, `set_param_str` and `tot`'s setters. Under `MODELG` 9 on the mono image TR
+(with `NTEQIT` 0 too) also notices when an EQ input that a re-solve takes has another value than TR left (task-web-client #226): written
+through EQ's own API (`eqlib.Eq`), by opening another module (each one puts EQ's inputs back to EQ's defaults, the ones set
+by `eq:` names too), or as `tot`'s `fp:RB` or `wrx:RB`, which are EQ's `RB` there; and when EQ loaded a file beside TR. The
+next `run` prepares again and `continue_run` refuses. With the value set back the case goes on. A write that changes EQ's
+`NRMAX`, or its `NSUMAX` or `RB` in a way that can move the number of points inside the plasma, makes `run` refuse until
+the value is set back (and `RA` with it where the refusal says so), since bpsd keeps its first mesh until k-yoshimi/bpsd#7.
+Two changes of that mesh are not refused, as before: where `RB` is beyond `RA` the number also depends on the solved axis,
+so TR's `RA` or EQ's `NTGMAX`, say, can move it; and a mesh changed for a new case of the same process. Under another `MODELG` a file loaded beside
+TR is not noticed, and TR's next step takes the file's device from bpsd: load it before TR's `run`.
 
 - **`continue_run(0)`** makes these checks and does nothing else: the control sets stay pending for the next call. `run(0)`
   does not: it takes no step but the loop's exit sets `RIPS = RIPE`, so a ramp set before it is lost. A call that fails

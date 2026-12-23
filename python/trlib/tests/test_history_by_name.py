@@ -44,7 +44,7 @@ pytestmark = [
 COLUMNS = {
     "T": 0,
     "NE0": 1, "NEAV": 5, "TE0": 9, "TI0": 10, "TEAV": 13, "TIAV": 14,
-    "WPT": 33,
+    "WBULKT": 31, "WTAILT": 32, "WPT": 33,
     "AJT": 34, "AJOHT": 35, "AJNBT": 36, "AJRFT": 37, "AJBST": 38,
     "PINT": 39, "POHT": 40, "PNBT": 41, "PRFE": 42, "PRFD": 43, "PNFT": 46,
     "POUT": 57, "PCXT": 58, "PIET": 59, "PRSUMT": 60,
@@ -62,7 +62,7 @@ DERIVED = ("BETAN", "PRFST", "PLST")  # no column of their own: computed from co
 SHARED = ("T", "WPT", "AJT", "AJOHT", "AJNBT", "AJRFT", "AJBST", "PINT", "POHT", "PNBT", "PNFT", "POUT",
           "VLOOP", "ALI", "RQ1", "Q0", "WPDOT", "TAUE1", "TAUE2", "BETAP0", "BETA0", "BETAA", "ZEFF0", "QF",
           "RIP", "TAUE98", "H98Y2", "PRLT", "BETAN", "PRFST", "AJTTOR",
-          "PRBT", "PRCT", "PRSUMT", "PLST", "PCXT", "PIET")
+          "PRBT", "PRCT", "PRSUMT", "PLST", "PCXT", "PIET", "WBULKT", "WTAILT")
 
 
 def _iter01_hot(t):
@@ -323,7 +323,8 @@ def test_a_new_lifecycle_has_no_history_before_its_first_run():
 # from that source, so the library's column map is checked against the code and not against this file's own numbers.
 EXPRESSION = {
     "NE0": "ANS0(1)", "NEAV": "ANSAV(1)", "TE0": "TS0(1)", "TI0": "TS0(2)", "TEAV": "TSAV(1)", "TIAV": "TSAV(2)",
-    "WPT": "WPT", "AJT": "AJT", "AJOHT": "AJOHT", "AJNBT": "AJNBT", "AJRFT": "AJRFT", "AJBST": "AJBST",
+    "WBULKT": "WBULKT", "WTAILT": "WTAILT", "WPT": "WPT",
+    "AJT": "AJT", "AJOHT": "AJOHT", "AJNBT": "AJNBT", "AJRFT": "AJRFT", "AJBST": "AJBST",
     "PINT": "PINT", "POHT": "POHT", "PNBT": "PNBT", "PRFE": "PRFT(1)", "PRFD": "PRFT(2)", "PNFT": "PNFT",
     "POUT": "POUT", "VLOOP": "VLOOP", "ALI": "ALI", "RQ1": "RQ1", "Q0": "Q0", "WPDOT": "WPDOT",
     "TAUE1": "TAUE1", "TAUE2": "TAUE2", "BETAP0": "BETAP0", "BETA0": "BETA0", "BETAA": "BETAA", "ZEFF0": "ZEFF0",

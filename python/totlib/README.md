@@ -201,9 +201,10 @@ the pinned bpsd has k-yoshimi/bpsd#7 an EQ grid change after a preparation corru
 too). Set `eq:` names before the case's first `run`; a new `Tot` (`tot_finalize`, `tot_init`) takes them again, which
 that bpsd still does not guard when the EQ grid changes. TR's refusal of every `eq:` name after the process's first
 preparation attempt (and of eight always) is not applied in `tot`. On the split build (`libtotapi.so` linking
-`libtrapi.so`, which carries its own EQ) an `eq:` set reaches `libeqapi.so`'s registry and not the EQ that TR prepares
-from (seen on macOS); the mono image (`MONO_LIB_PATH`) has one EQ, and there `eq:MDLEQW` 1 starts the solves of a
-`tr:MODELG` 9 run from the solve before (EQ's warm start: `python/eqlib/README.md`). There is no `Tot.param_class`:
+`libeqapi.so` and `libtrapi.so`, each with its own EQ) an `eq:` set goes to both, so it reaches the EQ that TR solves
+with, as on the mono image (`MONO_LIB_PATH`), which has one EQ (before task-web-client #223 it reached
+`libeqapi.so`'s only, seen on macOS). `eq:MDLEQW` 1 starts the solves of a `tr:MODELG` 9 run from the solve before (EQ's warm start:
+`python/eqlib/README.md`). There is no `Tot.param_class`:
 `Trlib.param_class` answers for the same names (`eq:` names are 0). `continue_run(0)` only checks; `run(0)` takes no step
 but the loop's exit sets `RIPS = RIPE`, so a ramp set before it is lost. `run` and `continue_run` check the count (0 to
 2**31 - 1) before the call. See `python/trlib/README.md`, "Continuing a run", for what it equals.
