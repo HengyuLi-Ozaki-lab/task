@@ -165,6 +165,7 @@ _EQ_INLINE_REGISTRY: Dict[str, Dict[str, Any]] = {
     "MODELQ":  {"type": "int",   "group": "models",   "description": "q-profile model selector"},
     "MDLEQF":  {"type": "int",   "group": "models",   "description": "equilibrium-from-file selector"},
     "MDLEQC":  {"type": "int",   "group": "models",   "description": "equilibrium calculation selector"},
+    "MDLEQW":  {"type": "int",   "group": "models",   "description": "start of an equilibrium solve: 0 (default) cold, 1 from the last converged solve of the lifecycle on the same mesh and boundary; the fraction of a value is dropped first (0.5 is 0, 1.5 is 1) and a value whose integer part is not 0 or 1 is refused. For tr:MODELG 9, which solves again every tr:NTEQIT steps (on the mono image, where eq: names reach the EQ that TR solves with)"},
     "NRMAX":   {"type": "int",   "group": "grid",     "description": "number of radial grid points"},
     "NTHMAX":  {"type": "int",   "group": "grid",     "description": "number of poloidal grid points"},
     "NSUMAX":  {"type": "int",   "group": "grid",     "description": "number of equilibrium surfaces"},

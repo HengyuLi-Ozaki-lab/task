@@ -118,7 +118,9 @@ equilibrium は輸送よりも遅い時間スケールで変動するという
 0 (初期 equilibrium のみ, `tr/trinit.f90`) なので, 既定では run は
 全ステップで一つの equilibrium を使います. 各ステップの BPSD の
 やりとり (`tr_bpsd_put`, `tr_bpsd_get`) は equilibrium を計算し直し
-ません. TR は自己無撞着な動的 equilibrium を解いていません.
+ません. 各再計算は EQ の反復をコールドスタートから始め, `eq:MDLEQW` 1
+では直前の求解から始めます (`parameters.md` の 6 節). TR は自己無撞着な
+動的 equilibrium を解いていません.
 equilibrium が急速に変化するシナリオ (transient disruption 研究等)
 では, ユーザは `MODELG = 9` と 0 でない `NTEQIT` を設定するか, この
 準定常近似を受け入れる必要があります.

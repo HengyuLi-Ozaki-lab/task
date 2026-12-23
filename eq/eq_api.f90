@@ -491,10 +491,14 @@ CONTAINS
   END FUNCTION eq_api_get_state
 
   !-------------------------------------------------------------------
-  ! eq_finalize : L-2 scaffold. Clear the flag, no COMMON cleanup.
+  ! eq_finalize : L-2 scaffold. Clear the flag, no COMMON cleanup; give
+  ! up the solve kept for a warm start (MDLEQW; EQINIT does it too, so
+  ! that no lifecycle starts from the solve of another).
   !-------------------------------------------------------------------
   FUNCTION eq_api_finalize() RESULT(ierr) BIND(C, NAME="eq_finalize")
     INTEGER(C_INT) :: ierr
+    EXTERNAL :: EQWARM_DROP
+    CALL EQWARM_DROP
     QQPS_FROM_FILE = .FALSE.
     EQ_ERRMSG = ' '
     g_initialized = .FALSE.
@@ -603,7 +607,7 @@ CONTAINS
                       MODELG == 9 .OR. MODELG == 15 .OR. MODELG == 25)
 
     ! ---- OUT_OF_RANGE: grid-overflow guards (port from EQCHEK in
-    !      eqinit.f90:509-548; same checks the binary path runs at
+    !      eqinit.f90:528-567; same checks the binary path runs at
     !      EQPARM time, missing from libeqapi.so callers). ---------
     CALL push_oor("NSGMAX", NSGMAX, NSGM)
     CALL push_oor("NTGMAX", NTGMAX, NTGM)

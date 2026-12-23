@@ -792,7 +792,14 @@ def handle_describe_parameters() -> Dict[str, Any]:
             "other device inputs, MODELG, the eq: names, the drift "
             "between NTEQIT re-solves) needs a bpsd with "
             "k-yoshimi/bpsd#7. Under MODELG 3/5/8 EQ's NRMAX is TR's "
-            "NRMAX + 1, NTHMAX is 64 and NSUMAX is 0."
+            "NRMAX + 1, NTHMAX is 64 and NSUMAX is 0. eq:MDLEQW 1 (MODELG "
+            "9) starts each equilibrium solve of the run from the one "
+            "before it instead of from the cold start (default 0; the "
+            "fraction of a value is dropped first, and a value whose "
+            "integer part is not 0 or 1 is refused): the run then agrees "
+            "with the cold one "
+            "within the tolerance of the equilibrium iteration (eq:EPSEQ), "
+            "not to the bit."
         ),
         "classes": (
             "Each parameter's 'class' says what continue_run does with it: 1 control (RIPE, PNBTOT, PICTOT, PECTOT, "

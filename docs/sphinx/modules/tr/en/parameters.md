@@ -225,7 +225,7 @@ Allowed values of `MDLIMP`:
 | `NGTSTP` | int    | 2     | — | save interval for time-evolution graphs |
 | `NGRSTP` | int    | 100   | — | save interval for radial-profile graphs |
 | `NRMAX`  | int    | 50    | — | TR's radial mesh, 3 to 500 (`TR_MAX_NRMAX`). One value per process: `tr_run` refuses an `NRMAX` other than the one of the process's first preparation, until bpsd resizes its splines (k-yoshimi/bpsd#7); a change of the EQ grid also needs `eq_bpsd_put` to size its arrays again. With `MODELG = 9` keep it at or below `eq:NRMAX` (50 by default): EQ returns its metric on at most that many points (fewer the further `eq:RB` is outside `RA`, unless `eq:NSUMAX` is 0), and `validate()` reports an `NRMAX` above `eq:NRMAX` |
-| `NTEQIT` | int    | 0     | — | step interval of the EQ re-solve under `MODELG = 9` (0 = never) |
+| `NTEQIT` | int    | 0     | — | step interval of the EQ re-solve under `MODELG = 9` (0 = never). Each re-solve starts EQ's iteration cold, or with `eq:MDLEQW` 1 from the solve before it (below) |
 | `RHOA`   | double | 1.0   | — | edge of the transport region, normalized radius, 0 < `RHOA` ≤ 1. Below 1 the transport is solved on the mesh points `NR ≤ NRAMAX = INT(RHOA·NRMAX)` only (see below). `tr_run` refuses a value outside (0, 1], fewer than 3 points inside, and `RHOA < 1` with a `MODELG` other than 2, with `MDLUF` other than 0, or with `MDEDGE` 1 and `NRAMAX < NINT(0.93·NRMAX)` |
 
 **The fixed edge region (`RHOA < 1`).** The transport is solved on the mesh points `NR ≤ NRAMAX = INT(RHOA·NRMAX)`, so
@@ -256,6 +256,27 @@ only), so their `q` is not finite. `RHOA` is structural: after a set, `continue_
 A name `eq:NAME` (`eq:RB`, `eq:NRMAX`, ...) in `set_param` is set in EQ's registry, so `MODELG = 9` takes EQ's wall and grid
 without `tot`; an unknown one is refused, and the next `run` prepares again. A failed `MODELG = 9` solve ends a library
 run with a failure record (`tr_last_error`; see `python/trlib/README.md`).
+
+`eq:MDLEQW` (EQ's `MDLEQW`: 0, the default, or 1; the fraction of a value is dropped first, as for every integer
+name, and a value whose integer part is not 0 or 1 is refused) says where the `MODELG = 9` solves start
+EQ's iteration. With 0 every solve starts cold, from a parabolic ψ, and the run is what it was before the name existed,
+to the bit. With 1 every solve after the first one of the run (the later solves of the preparation's q-scaling and the
+re-solve every `NTEQIT` steps) starts from the solve before it; a warm start that does not end converged is followed
+by the cold solve, so the iteration fails only when it fails from the cold start of the same inputs too. A warm solve
+that converges and then fails after the iteration (`EQCALQ`, the tracing of the flux surfaces) is not solved again and
+stays kept; no input was found that fails so and runs from the cold start (EQ's `parameters.md`, section 11). The run
+then agrees with the cold run within the tolerance of the equilibrium iteration, not to the bit: measured on two runs
+of 8 and 9 steps (macOS arm64, gfortran; each history column and profile relative to its largest value) 4e-6 and 3e-5
+at the default `eq:EPSEQ` 1e-6, and 1e-7 at `eq:EPSEQ` 1e-8; on a 2000 s run of an ITER design-point study, 7e-6 or
+less in Q, the central temperatures, the stored energy, q(0) and l_i, and 1.2e-3 in the loop voltage. A new
+preparation in the same lifecycle (a `run` after a structural set)
+starts its first solve from the last solve of the run before it, so with 1 it is the first preparation only within that
+tolerance. Like every `eq:` name it is set before the process's first preparation;
+a later lifecycle of the same process runs with 0. The switch is for long, strongly shaped runs whose cold solves
+fail: the study's case with elongation 1.85 failed at 960 s from the cold start and reached 2000 s with 1, in 411 warm
+starts of which none failed. A warm solve can also take more iterations than the cold one, and where `eq:NLPMAX` lies
+between the two counts every solve is tried warm and then solved cold (`CHANGELOG.md`; EQ's `parameters.md`, section
+11).
 
 ## 7. Transport model
 

@@ -198,6 +198,7 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
     "MDLEQA": {"type": "int", "group": "models", "description": "equilibrium-axisymmetry model"},
     "MDLEQX": {"type": "int", "group": "models", "description": "equilibrium-extension model"},
     "MDLEQV": {"type": "int", "group": "models", "description": "equilibrium-volume model"},
+    "MDLEQW": {"type": "int", "group": "models", "description": "where run(mode=0) starts its iteration: 0 (default) from the cold start (a parabolic psi, the axis at RR); 1 from the last converged solve of this init..finalize lifecycle, when that solve had the same NSGMAX, NTGMAX, NRGMAX, NZGMAX, RR, RA, RB, RKAP and RDLT (otherwise cold; a warm start that does not end converged is followed by the cold solve, whose result is returned). The result then agrees with the cold solve's within the tolerance of the iteration (measured at EPSEQ 1e-6: 2e-6 typically, 2e-5 at most, of an array's largest value), not to the bit. The fraction of a value is dropped first, as for every integer name (0.5 is 0, 1.5 is 1), and a value whose integer part is not 0 or 1 is refused. Made for TR's MODELG = 9, which solves again every NTEQIT steps (there the name is eq:MDLEQW)"},
     "NPRINT": {"type": "int", "group": "models", "description": "print-output cadence"},
     # --- mesh size scalars (eqcom1_mod) ----------------------------
     "NRMAX":   {"type": "int", "group": "mesh", "description": "radial flux-surface samples (<= EQ_MAX_NRM=1001)"},

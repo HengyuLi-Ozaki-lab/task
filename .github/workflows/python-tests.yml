@@ -792,6 +792,9 @@ jobs:
         # test_set_after_run.py (#253) is listed here as well so its
         # MONO_LIB_PATH-gated fp / ti classes run on the mono image;
         # its TestTotSetAfterRun class also runs in the main pytest step.
+        # test_eq_mdleqw.py is listed for its MONO_LIB_PATH-gated test (that
+        # eq:MDLEQW reaches the EQ instance TR solves with on the mono
+        # image); its other tests also run in the main pytest step.
         env:
           MONO_LIB_PATH: ${{ github.workspace }}/tot/libtotapi_mono.so
           TOTLIB_PATH: ${{ github.workspace }}/tot/libtotapi.so
@@ -801,6 +804,7 @@ jobs:
           test -f "$TOTLIB_PATH"   || { echo "ERROR: $TOTLIB_PATH missing — the default libtotapi.so build failed"; exit 1; }
           python -m pytest python/totlib/tests/test_mono_routing.py \
                  python/totlib/tests/test_set_after_run.py \
+                 python/totlib/tests/test_eq_mdleqw.py \
                  --forked --timeout=120 --timeout-method=signal -v
 
       - name: Mono pipeline coupling (Phase 2c PR-B)

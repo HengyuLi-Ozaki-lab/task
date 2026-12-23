@@ -42,7 +42,9 @@ C から呼ばれる関数は **6 つ** + `eq_validate` と `eq_save`. 標準の
 `mode=0` は `MODELG ∈ {0, 1, 2}` (ファイルを使わない幾何) で使います. 装置パラメータ
 (`RR`, `RA`, `BB`, `RIP`) と圧力・電流プロファイル係数 (`PP*`, `PJ*`,
 `FF*` 等) から固定境界の Grad-Shafranov 方程式を数値的に解きます (`EQCALC` は
-ψ の相対変化が `EPSEQ` を下回るまで, 最大 `NLPMAX` 回反復). 元 `eqx2` CLI の `R`
+ψ の相対変化が `EPSEQ` を下回るまで, 最大 `NLPMAX` 回反復. 出発点は磁気軸を `RR` に
+置いた放物型の ψ, `MDLEQW = 1` ではメッシュと境界が同じ場合に, ライフサイクル内で
+最後に収束した解: `parameters.md` の 11 節). 元 `eqx2` CLI の `R`
 (Run) コマンドが対応する経路で, `EQCALC` で平衡を構築した後 `EQCALQ` で
 post-processing して `qaxis`, `qsurf`, `betat`, `betap`, `pvol` 等の
 診断量を埋めます.
@@ -76,9 +78,9 @@ typedef struct {
 
 ## パラメータレジストリ (`eq_param_registry.f90`)
 
-`tr` と同じ `SELECT CASE` 方式で約 94 ケースを公開します.
+`tr` と同じ `SELECT CASE` 方式で約 95 ケースを公開します.
 
-- **78 個の数値スカラー**: `RR`, `RA`, `BB`, `RIP`, `Q0`, `QA`,
+- **83 個の数値スカラー**: `RR`, `RA`, `BB`, `RIP`, `Q0`, `QA`,
   `EPSEQ`, `MODELG`, `MDLEQF` など
 - **5 個の配列ファミリ**:
   - `PSIB[0..5]` — **0-origin** (eqcom1_mod の宣言 `PSIB(0:5)` 由来)
@@ -140,6 +142,15 @@ F-5 完了で `eq/` 配下のソースは F90 のみ. 他モジュールから
 - これを忘れると suite-level SEGV (テストの `test_reinit_divergence`)
   が再発します.
 - 詳細は issue #110 / PR #163 を参照.
+
+ウォームスタート (`MDLEQW = 1`) のために保持する解 (最後に収束した求解の ψ, 磁気軸,
+磁束と, その求解のメッシュ寸法と境界入力. `eq/eqcalc.f90` の `eqwarm_mod`) も同じ種類の
+状態です. すべてのライブラリの init が `eq_init` 経由で通る `EQINIT` がこれを捨て
+(`EQWARM_DROP`), `EQFINI` と `eq_api_finalize` も捨てます. したがって, あるライフサイクルが
+別のライフサイクルの解から始まることはなく, 最初の求解は必ずコールドスタートです.
+`EQCALC` は `MDLEQW = 1` で `EQLOOP` が 0 を返したときだけ保存し, `MDLEQW` が 1 以外の
+求解では捨てるので, 既定値では何も確保せず, 何も複写しません. この状態は `eq_state_t` には
+含まれず, どのファイルにも書かれません.
 
 ## PIC ビルドの依存関係
 

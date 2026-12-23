@@ -216,7 +216,7 @@ Idempotent. The context manager calls this automatically on exit.
 ## Supported parameters
 
 The registry below reflects `eq/eq_param_registry.f90` at Phase L-3
-(94 `CASE` entries: ~78 numeric scalars, 5 array families, 7 string
+(95 `CASE` entries: 83 numeric scalars, 5 array families, 7 string
 keys). Add to it by extending the Fortran `SELECT CASE`; no Python
 change is required — names are forwarded verbatim.
 
@@ -231,7 +231,7 @@ change is required — names are forwarded verbatim.
 | Radial profile | `PROFR0`, `PROFR1`, `PROFR2` | |
 | Convergence | `EPSEQ`, `EPSNW`, `DELNW`, `NLPMAX`, `NLPNW` | |
 | Domain | `RGMIN`, `RGMAX`, `ZGMIN`, `ZGMAX`, `ZLIMP`, `ZLIMM`, `FRBIN` | |
-| Model switches | `MODELG`, `MODELQ`, `IDEBUG`, `MODEFR`, `MODEFW`, `MDLEQF`, `MDLEQC`, `MDLEQA`, `MDLEQX`, `MDLEQV`, `NPRINT` | int (cast via INT(value)); `MODEFR` takes 0 only (1 would read a file name from standard input) |
+| Model switches | `MODELG`, `MODELQ`, `IDEBUG`, `MODEFR`, `MODEFW`, `MDLEQF`, `MDLEQC`, `MDLEQA`, `MDLEQX`, `MDLEQV`, `MDLEQW`, `NPRINT` | int (cast via INT(value)); `MODEFR` takes 0 only (1 would read a file name from standard input); `MDLEQW` takes 0 and 1 only (the fraction is dropped first, as for every name of this row, and a value whose integer part is not 0 or 1 is refused): 0 (default) starts every `run(0)` from the cold start, 1 from the last converged solve of the lifecycle when its mesh and boundary (`NSGMAX`, `NTGMAX`, `NRGMAX`, `NZGMAX`, `RR`, `RA`, `RB`, `RKAP`, `RDLT`) are the same, with the cold solve after a warm start that does not end converged. With 1 a result agrees with the cold solve's within the tolerance of the iteration (measured at `EPSEQ` 1e-6: 2e-6 typically, 2e-5 at most, of an array's largest value), not to the bit (`docs/sphinx/modules/eq/en/parameters.md`, section 11) |
 | Mesh sizes | `NRMAX`, `NTHMAX`, `NSUMAX`, `NSGMAX`, `NTGMAX`, `NUGMAX`, `NRGMAX`, `NZGMAX`, `NPSMAX`, `NRVMAX`, `NTVMAX`, `NPFCMAX` | int |
 | 1-D arrays (0-origin) | `PSIB[0..5]` | **Bare `"PSIB"` rejected — always pass `[i]`** |
 | 1-D arrays (1-origin) | `RIPFC[1..10]`, `RPFC[1..10]`, `ZPFC[1..10]`, `WPFC[1..10]` | PF-coil descriptors |

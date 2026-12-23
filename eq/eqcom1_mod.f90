@@ -35,6 +35,10 @@ MODULE eqcom1_mod
   INTEGER :: NRGMAX, NZGMAX, NPSMAX, NRVMAX, NTVMAX
   INTEGER :: NRMAX,  NTHMAX, NSUMAX
   INTEGER :: MDLEQF, MDLEQC, MDLEQA, MDLEQX, MDLEQV, NPRINT
+  !   MDLEQW: where EQCALC starts a solve from: 0 the cold start (EQPSIN / EQPSIR), 1 the last
+  !     converged solve of this lifecycle when its mesh and boundary are the same (eqwarm_mod in
+  !     eqcalc.f90). Not in the legacy COMMON /EQPRN4/ of eqcom1.inc, which nothing includes.
+  INTEGER :: MDLEQW
 
   REAL(8) :: EPSEQ
   INTEGER :: NLPMAX

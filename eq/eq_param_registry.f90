@@ -30,7 +30,7 @@
 !        RGMIN, RGMAX, ZGMIN, ZGMAX, ZLIMP, ZLIMM, FRBIN
 !   E. integer mesh / model switches (eqcom1_mod + plcomm_parm)
 !        MODELG, MODELQ, MDLEQF, MDLEQC, MDLEQA, MDLEQX, MDLEQV,
-!        NPRINT, IDEBUG, MODEFR, MODEFW,
+!        MDLEQW, NPRINT, IDEBUG, MODEFR, MODEFW,
 !        NRMAX, NTHMAX, NSUMAX, NSGMAX, NTGMAX, NUGMAX,
 !        NRGMAX, NZGMAX, NPSMAX, NRVMAX, NTVMAX, NPFCMAX
 !   F. 1D arrays
@@ -59,6 +59,7 @@ MODULE eq_param_registry
        EPSEQ, NLPMAX, EPSNW, DELNW, NLPNW,                    &
        RGMIN, RGMAX, ZGMIN, ZGMAX, ZLIMP, ZLIMM, FRBIN,       &
        MDLEQF, MDLEQC, MDLEQA, MDLEQX, MDLEQV, NPRINT,        &
+       MDLEQW,                                                &
        NRMAX, NTHMAX, NSUMAX, NSGMAX, NTGMAX, NUGMAX,         &
        NRGMAX, NZGMAX, NPSMAX, NRVMAX, NTVMAX, NPFCMAX,       &
        PSIB, RIPFC, RPFC, ZPFC, WPFC,                         &
@@ -125,6 +126,7 @@ CONTAINS
     INTEGER,          INTENT(OUT) :: ierr
     INTEGER :: idx
     CHARACTER(LEN=32) :: b
+    EXTERNAL :: EQWARM_DROP      ! eqcalc.f90: what a warm start keeps
 
     ierr = 0
     CALL parse_array_subscript(name, b, idx)
@@ -224,6 +226,18 @@ CONTAINS
     CASE ("MDLEQA"); MDLEQA = INT(value)
     CASE ("MDLEQX"); MDLEQX = INT(value)
     CASE ("MDLEQV"); MDLEQV = INT(value)
+    ! MDLEQW says where EQCALC starts a solve from: 0 the cold start, 1
+    ! the last converged solve of the lifecycle (eqcalc.f90, eqwarm_mod).
+    ! Other values are no start and are refused here, as MODEFR's are, so
+    ! through every caller (eq_set_param, TR's and TOT's eq: names); a set
+    ! to 0 gives up what was kept (task-web-client #300).
+    CASE ("MDLEQW")
+       IF (INT(value) /= 0 .AND. INT(value) /= 1) THEN
+          ierr = 1
+       ELSE
+          MDLEQW = INT(value)
+          IF (MDLEQW == 0) CALL EQWARM_DROP
+       END IF
     CASE ("NPRINT"); NPRINT = INT(value)
     CASE ("NLPMAX"); NLPMAX = INT(value)
     CASE ("NLPNW");  NLPNW  = INT(value)
@@ -313,6 +327,7 @@ CONTAINS
     SELECT CASE (TRIM(b))
     CASE ("MODELG", "MODELQ", "IDEBUG", "MODEFR", "MODEFW", &
           "MDLEQF", "MDLEQC", "MDLEQA", "MDLEQX", "MDLEQV", &
+          "MDLEQW", &
           "NPRINT", "NLPMAX", "NLPNW", "NRMAX", "NTHMAX", &
           "NSUMAX", "NSGMAX", "NTGMAX", "NUGMAX", "NRGMAX", &
           "NZGMAX", "NPSMAX", "NRVMAX", "NTVMAX", "NPFCMAX")
