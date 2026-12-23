@@ -45,7 +45,7 @@ MODULE tr_api
        ALLOCATE_TRCOMM, DEALLOCATE_TRCOMM
   USE tr_param_registry, ONLY: tr_param_set, tr_param_set_str, tr_param_generation, &
        tr_param_note_external_set, tr_param_structural_generation, tr_param_last_structural, tr_param_class
-  USE eq_param_registry, ONLY: eq_param_set, eq_param_set_str
+  USE eq_param_registry, ONLY: eq_param_set, eq_param_set_str, eq_param_registry_address
   ! EQ's mesh sizes and the compile-time maxima of its arrays (the ones eq_validate checks, eq/eq_api.f90). Renamed:
   ! TRCOMM has an NRMAX of its own.
   USE eqcom0_mod, ONLY: eq_NRGM => NRGM, eq_NZGM => NZGM, eq_NPSM => NPSM, eq_NSGM => NSGM, eq_NTGM => NTGM, &
@@ -53,6 +53,8 @@ MODULE tr_api
   USE eqcom1_mod, ONLY: eq_NSGMAX => NSGMAX, eq_NTGMAX => NTGMAX, eq_NUGMAX => NUGMAX, eq_NRGMAX => NRGMAX, &
                         eq_NZGMAX => NZGMAX, eq_NPSMAX => NPSMAX, eq_NRMAX => NRMAX, eq_NTHMAX => NTHMAX, &
                         eq_NSUMAX => NSUMAX, eq_NRVMAX => NRVMAX
+  USE plcomm,     ONLY: eq_RB => RB, eq_MODELG => MODELG
+  USE equnit,     ONLY: eq_calc_inputs, eq_calc_ninputs, eq_bpsd_puts
   USE libnf,             ONLY: nf_finalize
   USE plinit,            ONLY: pl_init
   USE equnit,            ONLY: eq_init
@@ -67,7 +69,8 @@ MODULE tr_api
             tr_api_set_param, tr_api_set_param_str, tr_api_finalize, tr_api_history_name, &
             tr_api_validate, tr_api_history_length, tr_api_history_full, tr_api_history_count, &
             tr_check_bpsd_pull, tr_api_last_error, tr_api_scalar_count, tr_api_scalar_name, tr_api_get_scalar, &
-            tr_api_continue, tr_api_param_class, tr_api_eq_set_refused_in_case
+            tr_api_continue, tr_api_param_class, tr_api_eq_set_refused_in_case, tr_api_has_own_eq, &
+            tr_api_own_eq_set, tr_api_own_eq_set_str
 
   ! Error codes (must match tr_api.h enum):
   !   0 = OK
@@ -83,11 +86,12 @@ MODULE tr_api
   ! Lifecycle flags (module-scope state, single instance only at L-3).
   ! #189: at most 3 findings per active species (density sign / zero
   ! density / temperature), species bounded by TR_MAX_NSMAX.
-  ! + RIPS, RIPE (current_for_eq); + the equation switches, NPSCMAX and three per particle source
-  ! (source_and_equation_violations; NPSCM = 10, tr/trcomm_const.f90); + NRMAX (mesh_violation); + the ten EQ mesh sizes
+  ! + RIPS, RIPE (current_for_eq); + the three that size EQ's plasma mesh (eq_grid_violation); + the equation switches,
+  ! NPSCMAX and three per particle source (source_and_equation_violations; NPSCM = 10, tr/trcomm_const.f90); + NRMAX
+  ! (mesh_violation); + the ten EQ mesh sizes
   ! (eq_mesh_violation); + MDEDGE and CSPRS (edge_model_violations); + RHOA (rhoa_violations); + MDLPR
   ! (radiation_violations); + the start current's shape, AD0, CDP and CNP (shape_and_multiplier_violations)
-  INTEGER, PARAMETER :: SPC_MAX_VIOL = 3 * TR_MAX_NSMAX + 2 + 6 + 3 * 10 + 1 + 10 + 2 + 1 + 1 + 4
+  INTEGER, PARAMETER :: SPC_MAX_VIOL = 3 * TR_MAX_NSMAX + 2 + 3 + 6 + 3 * 10 + 1 + 10 + 2 + 1 + 1 + 4
 
   LOGICAL, SAVE :: g_initialized = .FALSE.
   LOGICAL, SAVE :: g_prepared    = .FALSE.
@@ -116,6 +120,18 @@ MODULE tr_api
   INTEGER, SAVE :: g_first_nrmax = 0
   ! The same fact seen from the eq: names: once this process has made a preparation attempt (g_first_nrmax /= 0), an
   ! eq: set is refused (eq_name_refused), for the same bpsd reason. Both come off together with 61ff3cdf's guard.
+  ! What EQ held when TR last handed control back (note_eq): the inputs its solve takes and how often it had handed bpsd
+  ! an equilibrium. On the mono image EQ's own API and the other modules write the same EQ without telling TR:
+  ! eq_written_beside_tr compares (task-web-client #226).
+  REAL(rkind), SAVE :: g_eq_inputs(eq_calc_ninputs) = 0.0_rkind
+  INTEGER,     SAVE :: g_eq_puts = 0
+  ! What sized the plasma mesh that EQ last handed bpsd for TR in this lifecycle, for eq_grid_violation; NRMAX 0: none.
+  INTEGER,     SAVE :: g_eq_nrmax = 0, g_eq_nsumax = 0
+  REAL(rkind), SAVE :: g_eq_rb = 0.0_rkind, g_eq_ra = 0.0_rkind
+  ! EQ before the tr_prep or tr_loop that is under way (keep_eq): eq_bpsd_puts, NRMAX, NTHMAX, NSUMAX, MODELG
+  ! and RB.
+  INTEGER,     SAVE :: g_kept_puts = 0, g_kept_ints(4) = 0
+  REAL(rkind), SAVE :: g_kept_rb = 0.0_rkind
   ! The sizes of the scalar table and of the history table (the constructors below must match them).
   INTEGER, PARAMETER :: N_SCALARS = 38, N_HISTORY = 54
 
@@ -353,8 +369,10 @@ CONTAINS
     ! no log (tr_mcp, task-web's jobs) gets it from tr_last_error (task-web-client#216).
     ! A structural set since the preparation: the rows are the configuration before's from here on, whether this call is
     ! refused or not. After control sets only, the case is the same one, and tr_continue goes on with it once a refused
-    ! value is set right: its rows stay.
-    IF (g_prepared .AND. g_prep_structural /= tr_param_structural_generation()) g_rows_stale = .TRUE.
+    ! value is set right: its rows stay. After an EQ input written beside TR is set back, the next tr_run or tr_continue
+    ! gives them again.
+    g_rows_stale = g_prepared .AND. &
+                   (g_prep_structural /= tr_param_structural_generation() .OR. eq_written_beside_tr())
     IF (ntmax_in < 0) THEN
        CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), 'the step count is negative')
        ierr = TR_ERR_INVALID
@@ -366,7 +384,9 @@ CONTAINS
     ! since the last prep: the registry counts every successful set
     ! (tr_param_generation), from tr_api_set_param or from tot's "tr:"
     ! dispatcher alike (#253), and a changed count means re-prep.
-    IF (.NOT. g_prepared .OR. g_prep_generation /= tr_param_generation()) THEN
+    ! An EQ input written beside TR that a solve in the loop takes counts as an "eq:" name does (#226), also with NTEQIT 0:
+    ! a control set can raise it later.
+    IF (.NOT. g_prepared .OR. g_prep_generation /= tr_param_generation() .OR. eq_written_beside_tr()) THEN
        ! NSMAX above the solver's compile-time NSM: tr_api_validate
        ! reports it, but a caller that skips validate must not reach
        ! tr_prep with it (the registry accepts up to TR_MAX_NSMAX=8).
@@ -390,6 +410,7 @@ CONTAINS
        CALL radiation_violations(nviol, vnames, vcodes, vmsgs)
        CALL mesh_violation(nviol, vnames, vcodes, vmsgs)
        CALL eq_mesh_violation(nviol, vnames, vcodes, vmsgs)
+       CALL eq_grid_violation(nviol, vnames, vcodes, vmsgs)
        IF (nviol > 0) THEN
           DO i = 1, nviol
              WRITE(6, '(A)') 'XX tr_run: '//TRIM(vnames(i))//': '//TRIM(vmsgs(i))
@@ -417,7 +438,9 @@ CONTAINS
        IF (g_failed) CALL DEALLOCATE_TRCOMM
        g_case_nrmax = 0
        g_case_nsmax = 0
+       CALL keep_eq()
        CALL tr_prep(prep_ierr)
+       CALL note_eq(prep_ierr /= 0)
        IF (prep_ierr /= 0) THEN
           CALL tr_failure_record(TRF_PREP_FAILED, prep_ierr, NT, record_time(), 'tr_prep failed')
           g_failed = .TRUE.
@@ -476,7 +499,9 @@ CONTAINS
     ripe_save  = RIPE
     IF (g_failed) RIPS = RIPE
     NTMAX      = NT + nsteps
+    CALL keep_eq()
     CALL tr_loop(calc_ierr)
+    CALL note_eq(calc_ierr /= 0)
     NTMAX      = ntmax_save
     CALL whole_mesh_after_loop()
     ierr = TR_OK
@@ -614,6 +639,7 @@ CONTAINS
     g_prepared    = .FALSE.
     g_failed      = .FALSE.
     g_rows_stale  = .FALSE.
+    g_eq_nrmax    = 0
     ierr = TR_OK
   END FUNCTION tr_api_finalize
 
@@ -745,6 +771,7 @@ CONTAINS
     CALL radiation_violations(nviol, vnames, vcodes, vmsgs)
     CALL mesh_violation(nviol, vnames, vcodes, vmsgs)
     CALL eq_mesh_violation(nviol, vnames, vcodes, vmsgs)
+    CALL eq_grid_violation(nviol, vnames, vcodes, vmsgs)
     DO i = 1, nviol
        CALL push_diag(TRIM(vnames(i)), vcodes(i), TRIM(vmsgs(i)))
     END DO
@@ -1411,6 +1438,146 @@ CONTAINS
   END FUNCTION eq_name_refused
 
   !-------------------------------------------------------------------
+  ! tr_api_has_own_eq, tr_api_own_eq_set, tr_api_own_eq_set_str : TOT's way to the EQ that TR solves with.
+  !
+  ! On the split build libtrapi.so carries an EQ of its own beside libeqapi.so's, and a set TOT made in the latter never
+  ! reached a MODELG 9 run (task-web-client #223). tot_param_registry.f90 passes the address of the registry it writes
+  ! (eq_param_registry_address): when TR's is another one, it makes the same set here too. On the mono image, and
+  ! where the loader binds both libraries to one copy, the addresses agree and there is one set, as before.
+  ! The rules are TOT's on both builds (tr_api_eq_set_refused_in_case, tested by its setters), not eq_name_refused's:
+  ! a later case of the process takes eq: names again, and the names TR overwrites are taken and change nothing in TR.
+  !-------------------------------------------------------------------
+  FUNCTION tr_api_has_own_eq(address) RESULT(own)
+    INTEGER(C_INTPTR_T), INTENT(IN) :: address
+    LOGICAL :: own
+    own = address /= eq_param_registry_address()
+  END FUNCTION tr_api_has_own_eq
+
+  SUBROUTINE tr_api_own_eq_set(nm, value, ierr)
+    CHARACTER(LEN=*), INTENT(IN)  :: nm
+    REAL(C_DOUBLE),   INTENT(IN)  :: value
+    INTEGER,          INTENT(OUT) :: ierr
+    CALL eq_param_set(nm, REAL(value, rkind), ierr)
+  END SUBROUTINE tr_api_own_eq_set
+
+  SUBROUTINE tr_api_own_eq_set_str(nm, value, ierr)
+    CHARACTER(LEN=*), INTENT(IN)  :: nm, value
+    INTEGER,          INTENT(OUT) :: ierr
+    ierr = eq_param_set_str(nm, value)
+  END SUBROUTINE tr_api_own_eq_set_str
+
+  ! eq_written_beside_tr : true when the EQ that a prepared MODELG 9 case solves again was changed by another caller since
+  ! TR last handed control back: on the mono image EQ's own API, the init of every module (EQ's defaults), or RB and
+  ! MODELG, which are one variable with fp's and wrx's. The values the solve takes are compared, so one that is set back
+  ! is no write, nor is an input the solve does not read; and a file that EQ loaded (for its own caller, or for fp, ti or
+  ! wrx) put its device and equilibrium into bpsd, where TR's next step takes them. Under another MODELG a prepared case
+  ! does not solve EQ again. It does take the device from bpsd, so a file loaded beside it reaches it: not looked at here.
+  LOGICAL FUNCTION eq_written_beside_tr()
+    eq_written_beside_tr = .FALSE.
+    IF (.NOT. g_prepared .OR. MODELG /= 9) RETURN
+    eq_written_beside_tr = g_eq_puts /= eq_bpsd_puts .OR. ANY(g_eq_inputs /= eq_calc_inputs())
+  END FUNCTION eq_written_beside_tr
+
+  ! keep_eq, note_eq : before and after each tr_prep and tr_loop. note_eq records EQ as TR leaves it. TR's own solves
+  ! write to it too: EQ raises an RB below TR's RA to it, and for a file TR sets EQ's NRMAX, NTHMAX and NSUMAX and the load
+  ! its MODELG. A call that failed before EQ had an equilibrium for bpsd gives those five back: bpsd has the mesh it had, and
+  ! TR's own change would be taken for a write beside it (a file name that does not exist, then MODELG 9 again).
+  SUBROUTINE keep_eq()
+    g_kept_puts = eq_bpsd_puts
+    g_kept_ints = [eq_NRMAX, eq_NTHMAX, eq_NSUMAX, eq_MODELG]
+    g_kept_rb   = eq_RB
+  END SUBROUTINE keep_eq
+
+  SUBROUTINE note_eq(failed)
+    USE trcomm, ONLY: RA
+    LOGICAL, INTENT(IN) :: failed
+    IF (failed .AND. eq_bpsd_puts == g_kept_puts) THEN
+       eq_NRMAX  = g_kept_ints(1)
+       eq_NTHMAX = g_kept_ints(2)
+       eq_NSUMAX = g_kept_ints(3)
+       eq_MODELG = g_kept_ints(4)
+       eq_RB     = g_kept_rb
+    END IF
+    g_eq_inputs = eq_calc_inputs()
+    g_eq_puts   = eq_bpsd_puts
+    IF (eq_bpsd_puts == g_kept_puts) RETURN      ! no equilibrium for bpsd: it has the mesh it had
+    g_eq_nrmax  = eq_NRMAX
+    g_eq_nsumax = eq_NSUMAX
+    g_eq_rb     = eq_RB
+    g_eq_ra     = RA
+  END SUBROUTINE note_eq
+
+  !-------------------------------------------------------------------
+  ! eq_grid_violation : under MODELG 9, a write to EQ beside TR (eq_written_beside_tr) that can change the size of the
+  ! mesh EQ hands TR (NRPMAX in eq/eqcalq.f90) from the last one's. Preparing again would write past bpsd's splines until
+  ! the pinned bpsd has k-yoshimi/bpsd#7. EQ's NRMAX points reach from the axis to the wall. The plasma has all of them
+  ! where NSUMAX is 0 or RB is RA (each mesh is asked at its own RA); otherwise how many it has depends on RB, RA and the
+  ! solved axis, so there a changed RB or a wall that came or went is refused, whatever RA is. Same lists as
+  ! mesh_violation, and it comes off with it; unlike that one it holds within a lifecycle, as TOT's eq: names are taken
+  ! again in a new case. What TR alone changes (an RA, or anything that moves the axis) is not refused, as before.
+  !-------------------------------------------------------------------
+  SUBROUTINE eq_grid_violation(nviol, vnames, vcodes, vmsgs)
+    USE trcomm, ONLY: RA
+    INTEGER,                          INTENT(INOUT) :: nviol
+    CHARACTER(LEN=TR_DIAG_PARAM_LEN), INTENT(INOUT) :: vnames(:)
+    INTEGER(C_INT),                   INTENT(INOUT) :: vcodes(:)
+    CHARACTER(LEN=TR_DIAG_MSG_LEN),   INTENT(INOUT) :: vmsgs(:)
+    CHARACTER(LEN=24) :: before
+    CHARACTER(LEN=36) :: radius
+    LOGICAL :: same                  ! the plasma had all of EQ's points and has them all
+
+    IF (MODELG /= 9 .OR. g_eq_nrmax == 0) RETURN
+    same = all_plasma(eq_NSUMAX, eq_RB, RA) .AND. all_plasma(g_eq_nsumax, g_eq_rb, g_eq_ra)
+    ! With another RA the old value is another mesh, and one that no check here sees: EQ's inputs are as TR left them then.
+    radius = ' '
+    IF (RA /= g_eq_ra .AND. .NOT. same) radius = ' (and RA to '//TRIM(shortest(g_eq_ra))//')'
+    WRITE(before, '(I0)') g_eq_nrmax
+    IF (eq_NRMAX /= g_eq_nrmax) CALL add('eq:NRMAX')
+    IF (.NOT. same) THEN
+       WRITE(before, '(I0)') g_eq_nsumax
+       IF ((eq_NSUMAX == 0) .NEQV. (g_eq_nsumax == 0)) CALL add('eq:NSUMAX')
+       before = shortest(g_eq_rb)
+       IF (eq_RB /= g_eq_rb) CALL add('eq:RB')
+    END IF
+
+  CONTAINS
+
+    LOGICAL FUNCTION all_plasma(nsumax_in, rb_in, ra_in)      ! no point of EQ's mesh outside the plasma
+      INTEGER,     INTENT(IN) :: nsumax_in
+      REAL(rkind), INTENT(IN) :: rb_in, ra_in
+      all_plasma = nsumax_in == 0 .OR. rb_in <= ra_in         ! EQ raises an RB below RA to it
+    END FUNCTION all_plasma
+
+    SUBROUTINE add(name_str)
+      CHARACTER(LEN=*), INTENT(IN) :: name_str
+      IF (nviol >= MIN(SIZE(vnames), SIZE(vcodes), SIZE(vmsgs))) RETURN
+      nviol = nviol + 1
+      vnames(nviol) = name_str
+      vcodes(nviol) = TR_DIAG_OUT_OF_RANGE_AFTER_DEP
+      ! What to do first: tr_last_error cuts a text at 127 characters.
+      vmsgs(nviol) = 'set it back to '//TRIM(before)//TRIM(radius)//': written beside TR, and bpsd keeps its mesh '// &
+           '(k-yoshimi/bpsd#7)'
+    END SUBROUTINE add
+
+    FUNCTION shortest(x) RESULT(text)      ! the fewest decimals that read back as x
+      REAL(rkind), INTENT(IN) :: x
+      CHARACTER(LEN=24) :: text, form
+      REAL(rkind) :: back
+      INTEGER :: digits, ios
+      DO digits = 1, 17
+         WRITE(form, '(A,I0,A)') '(F24.', digits, ')'
+         WRITE(text, form, IOSTAT=ios) x
+         text = ADJUSTL(text)
+         back = 0.0_rkind
+         READ(text, *, IOSTAT=ios) back
+         IF (ios == 0 .AND. back == x) RETURN
+      END DO
+      WRITE(text, '(ES24.16)') x
+      text = ADJUSTL(text)
+    END FUNCTION shortest
+  END SUBROUTINE eq_grid_violation
+
+  !-------------------------------------------------------------------
   ! tr_api_eq_set_refused_in_case : the guard of TOT's eq: setters (tot/tot_api.f90). True, and one line on unit 6,
   ! once this lifecycle has made a preparation attempt (a tr_prep that succeeded, or a tr_prep or tr_loop that failed):
   ! such a set would make the next tr_run prepare again (tr_param_note_external_set), which TR's own route refuses
@@ -1888,7 +2055,8 @@ CONTAINS
   ! tr_loop of tr_run or tr_continue, until a tr_run prepares again (it
   ! prepares after any set; a tr_run with nothing set goes on from the
   ! failed state, as before); after a structural set since the preparation
-  ! (the record names the last one); nsteps < 0; a value tr_run's own checks
+  ! (the record names the last one); after a write to EQ beside TR under
+  ! MODELG 9 that is not set back (eq_written_beside_tr); nsteps < 0; a value tr_run's own checks
   ! refuse (species_profile_violations: with MODELG 9 a negative RIPE).
   ! TR_ERR_NOT_INIT before tr_init. TR_ERR_CALC_FAILED when the loop fails,
   ! with its record, as tr_run. tr_continue(0) makes these checks and does
@@ -1935,6 +2103,12 @@ CONTAINS
             ' set since the preparation: tr_run prepares the case again')
        RETURN
     END IF
+    IF (eq_written_beside_tr()) THEN
+       CALL refuse("EQ's inputs or its equilibrium in bpsd changed beside TR since its last step: "// &
+            'tr_run prepares the case again')
+       RETURN
+    END IF
+    g_rows_stale = .FALSE.       ! the case the rows are of, also after a tr_run refused for a value since set back
     ! The checks tr_run makes before it prepares: of the control names they read RIPE (current_for_eq).
     CALL species_profile_violations(nviol, vnames, vcodes, vmsgs)
     CALL source_and_equation_violations(nviol, vnames, vcodes, vmsgs)

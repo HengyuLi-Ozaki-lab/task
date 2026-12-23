@@ -131,8 +131,9 @@ int tot_last_error(tot_diag_entry_t* e);
  * pinned bpsd has k-yoshimi/bpsd#7 an EQ grid change after a preparation corrupts memory. Before a preparation, and in a
  * new case after tot_finalize and tot_init, the eq dispatcher tells TR (as tr_set_param does). TR's refusal of every
  * eq: name after the process's first preparation attempt (and of eight names always: eq_name_refused, tr/tr_api.f90)
- * is not applied in tot. On the split build libtrapi.so carries its own EQ, which tot's eq: sets do not reach (seen on
- * macOS, whose two-level namespace binds tot's eq_param_set to libeqapi.so).
+ * is not applied in tot. On the split build libeqapi.so and libtrapi.so each carry an EQ, and an eq: set goes to both,
+ * so that it reaches the one tot_run solves, as on the mono image (before task-web-client #223 it reached
+ * libeqapi.so's only, seen on macOS).
  * Returns 0; 1 (TOT_ERR_INVALID) when tr_continue refuses (no step was taken; a negative count too); 2 before tot_init; 3
  * when the loop fails. tot_last_error gives the record for 1 and 3.
  * tot has no parameter-class query: use tr_param_class ("eq:" names are 0) through trlib.

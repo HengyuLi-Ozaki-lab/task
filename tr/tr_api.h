@@ -285,9 +285,15 @@ int tr_history_get(const char* name, double* buf, int n, int* got);
         tr_set_param or tr_set_param_str);
       - after a structural parameter (tr_param_class 0, eq: names included) was set since the preparation: the
         record names the last one; tr_run prepares again. Counted are the sets through tr_set_param,
-        tr_set_param_str and tot's setters; a write through EQ's own API (eq_set_param, eqlib) on the mono image,
-        which changes the inputs of the EQ that TR re-solves under MODELG 9 (taken at the next NTEQIT re-solve or
-        preparation), is not, as tr_run does not prepare again for it;
+        tr_set_param_str and tot's setters;
+      - under MODELG 9 (NTEQIT 0 too) on the mono image, when an EQ input that a re-solve takes has another value than TR left:
+        written through EQ's own API (eqlib), by another module's init (every one puts EQ's inputs back to EQ's
+        defaults, the ones set by eq: names too), or as tot's fp:RB or wrx:RB, which are EQ's RB there; and after EQ
+        loaded a file beside TR. A value set back is no write. tr_run prepares again after it, or refuses when it
+        changed EQ's NRMAX, or an NSUMAX or RB in a way that can move the number of points inside the plasma (bpsd
+        keeps its first mesh until k-yoshimi/bpsd#7), until the value is set back, and RA with it where the refusal
+        says so. Not refused, as nothing was before: where RB is beyond RA the number also depends on the solved axis,
+        so TR's RA or EQ's NTGMAX, say, can move it by a point or more; and a mesh changed for a new case (tr_init);
       - nsteps < 0;
       - a value tr_run's own checks refuse (with MODELG 9, a negative RIPE);
       - with experimental data (MDLUF 1 and 3) a count that goes past the last step they allow, as tr_run: the loop

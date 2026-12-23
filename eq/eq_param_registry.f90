@@ -67,11 +67,11 @@ MODULE eq_param_registry
   IMPLICIT NONE
   PRIVATE
   PUBLIC :: eq_param_set
-  PUBLIC :: eq_param_generation
+  PUBLIC :: eq_param_generation, eq_param_registry_address
   PUBLIC :: eq_param_set_str
   PUBLIC :: parse_array_subscript_pub   ! exported for unit-test only
 
-  INTEGER, SAVE :: g_generation = 0
+  INTEGER, SAVE, TARGET :: g_generation = 0
 
 CONTAINS
 
@@ -93,6 +93,14 @@ CONTAINS
     INTEGER :: gen
     gen = g_generation
   END FUNCTION eq_param_generation
+
+  ! Where this copy of the registry is: the address of its counter. Two libraries of one process that each carry EQ give
+  ! two addresses, which is how TOT knows that TR solves with an EQ of its own (tot/tot_param_registry.f90).
+  FUNCTION eq_param_registry_address() RESULT(address)
+    USE, INTRINSIC :: ISO_C_BINDING, ONLY: C_INTPTR_T, C_LOC
+    INTEGER(C_INTPTR_T) :: address
+    address = TRANSFER(C_LOC(g_generation), address)
+  END FUNCTION eq_param_registry_address
 
   SUBROUTINE eq_param_set(name, value, ierr)
     CHARACTER(LEN=*), INTENT(IN)  :: name

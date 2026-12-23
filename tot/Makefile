@@ -347,6 +347,7 @@ tot_state.o : tot_state.f90
 # insufficient: make may compile this file before the per-module
 # *_param_registry.o, leaving the USE statements unresolvable. List the
 # per-module .o files explicitly so make orders the build correctly.
+# tr_api.o: dispatch_eq asks it whether TR carries an EQ of its own.
 tot_param_registry.o : tot_param_registry.f90 \
                        ../tr/libtr2.a ../fp/libfp.a ../ti/libti.a \
                        ../wrx/libwr.a ../eq/libeq.a \
@@ -354,7 +355,8 @@ tot_param_registry.o : tot_param_registry.f90 \
                        ../fp/obj/fp_param_registry.o \
                        ../ti/ti_param_registry.o \
                        ../wrx/obj/wrx_param_registry.o \
-                       ../eq/eq_param_registry.o
+                       ../eq/eq_param_registry.o \
+                       ../tr/obj/tr_api.o
 # tot_api.o USEs eq_api / tr_api / ti_api / fp_api / wrx_api (in
 # addition to tot_state + tot_param_registry). The corresponding .mod
 # files are emitted by each module's *_api.o build, NOT by lib*.a.
