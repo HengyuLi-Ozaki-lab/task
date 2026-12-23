@@ -378,7 +378,10 @@ eq.set_param("MODELG", 3); eq.set_param_str("KNAMEQ", "eqdata"); eq.run(1); eq.s
 
 @needs_mono
 def test_trs_own_preparation_from_a_file_is_no_write_of_eqs_api(tmp_path):
-    """MODELG 9, then 3, then 9: TR sets EQ's NRMAX to 51 and NSUMAX to 0 for the file, and the last case keeps them."""
+    """MODELG 9, then 3, then 9: TR sets EQ's NRMAX to 51 and NSUMAX to 0 for the file, and the last case keeps them.
+
+    The first case has 60 points: a bpsd without k-yoshimi/bpsd#7 (CI's) takes a smaller mesh after it, not a larger one.
+    """
     there = f"import os; os.chdir({str(tmp_path)!r})\n"            # a file name holds 80 characters
     _child(there + """
 from eqlib import Eq
@@ -391,7 +394,7 @@ with Eq() as eq:
 tr.set_param("MODELG", 3); tr.set_param_str("KNAMEQ", "eqdata"); tr.run(1)
 tr.set_param("MODELG", 9); tr.run(1)
 """
-    got = _mono(write + 'eq.set_param("EPSEQ", 1.0e-7)', "tr.run(2)")
+    got = _mono(write + 'eq.set_param("EPSEQ", 1.0e-7)', "tr.run(2)", before='eq.set_param("NRMAX", 60)')
     assert got["refused"] is None and got["nt"] == 2 and got["findings"] == []
 
 
