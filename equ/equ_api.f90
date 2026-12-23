@@ -292,6 +292,7 @@ CONTAINS
     INTEGER(C_INT), INTENT(OUT) :: ndiag_out
     INTEGER(C_INT) :: ierr
     INTEGER :: nlocal
+    CHARACTER(LEN=256) :: first
 
     ndiag_out = 0
     IF (.NOT. g_initialized) THEN
@@ -299,8 +300,7 @@ CONTAINS
        RETURN
     END IF
     IF (g_dirty) CALL image_swap
-    nlocal = 0
-    CALL check_inputs(push)
+    CALL check_inputs(nlocal, first, diag, INT(diag_cap))
     IF (g_dirty) CALL image_swap
     ndiag_out = nlocal
     IF (nlocal > 0) THEN
@@ -308,28 +308,6 @@ CONTAINS
     ELSE
        ierr = EQU_OK
     END IF
-
-  CONTAINS
-
-    SUBROUTINE push(pname, code, msg)
-      CHARACTER(LEN=*), INTENT(IN) :: pname, msg
-      INTEGER(C_INT), INTENT(IN) :: code
-      INTEGER :: i, n
-      nlocal = nlocal + 1
-      IF (nlocal > diag_cap) RETURN
-      diag(nlocal)%param = C_NULL_CHAR
-      n = MIN(LEN_TRIM(pname), EQU_DIAG_PARAM_LEN - 1)
-      DO i = 1, n
-         diag(nlocal)%param(i) = pname(i:i)
-      END DO
-      diag(nlocal)%msg = C_NULL_CHAR
-      n = MIN(LEN_TRIM(msg), EQU_DIAG_MSG_LEN - 1)
-      DO i = 1, n
-         diag(nlocal)%msg(i) = msg(i:i)
-      END DO
-      diag(nlocal)%code = code
-    END SUBROUTINE push
-
   END FUNCTION equ_api_validate
 
   !-------------------------------------------------------------------
@@ -346,7 +324,7 @@ CONTAINS
     USE equ_mod, ONLY: ieq
     INTEGER(C_INT), VALUE, INTENT(IN) :: mode
     INTEGER(C_INT) :: ierr
-    INTEGER :: jerr, ucoil
+    INTEGER :: jerr, ucoil, nbad
     CHARACTER(LEN=256) :: first
 
     IF (.NOT. g_initialized) THEN
@@ -370,9 +348,8 @@ CONTAINS
     g_errmsg = ' '
 
     ! The checks of equ_validate, the first one in the message.
-    first = ' '
-    CALL check_inputs(note_first)
-    IF (LEN_TRIM(first) > 0) THEN
+    CALL check_inputs(nbad, first)
+    IF (nbad > 0) THEN
        CALL set_error('run: refused: '//TRIM(first))
        ierr = EQU_ERR_INVALID
        RETURN
@@ -441,15 +418,6 @@ CONTAINS
 
 900 CONTINUE
     ierr = EQU_ERR_CALC_FAILED
-
-  CONTAINS
-
-    SUBROUTINE note_first(pname, code, msg)
-      CHARACTER(LEN=*), INTENT(IN) :: pname, msg
-      INTEGER(C_INT), INTENT(IN) :: code
-      IF (LEN_TRIM(first) == 0) first = TRIM(pname)//': '//TRIM(msg)
-    END SUBROUTINE note_first
-
   END FUNCTION equ_api_run
 
   !-------------------------------------------------------------------
@@ -798,10 +766,13 @@ CONTAINS
   ! ===================================================================
 
   !-------------------------------------------------------------------
-  ! check_inputs : the checks of design section 8, each reported through
-  ! REPORT(name, code, message). Shared by equ_validate and equ_run.
+  ! check_inputs : the checks of design section 8, shared by equ_validate
+  ! and equ_run. NREP counts what they report, FIRST is the first of them
+  ! ('name: message'), DIAG takes the first DIAG_CAP. The callers pass no
+  ! procedure for it: gfortran would make a library that needs an
+  ! executable stack, and glibc 2.41 and later refuse to load one.
   !-------------------------------------------------------------------
-  SUBROUTINE check_inputs(report)
+  SUBROUTINE check_inputs(nrep, first, diag, diag_cap)
     USE geo_mod, ONLY: nr, nz
     USE eqv_mod, ONLY: nv
     USE equ_mod, ONLY: nsumax, isep, ieqmax, msetup, iodmax, iadmax, eodmax
@@ -811,19 +782,17 @@ CONTAINS
     USE aaa_mod, ONLY: iudsym, icvdm, nsfix
     USE cnt_mod, ONLY: ieqrd
     USE eqinit_mod, ONLY: knamcoil
-    INTERFACE
-       SUBROUTINE report(pname, code, msg)
-         IMPORT :: C_INT
-         CHARACTER(LEN=*), INTENT(IN) :: pname, msg
-         INTEGER(C_INT), INTENT(IN) :: code
-       END SUBROUTINE report
-    END INTERFACE
-    INTEGER :: n, nivac, ios, nmark, jerr, nrep
+    INTEGER, INTENT(OUT) :: nrep
+    CHARACTER(LEN=*), INTENT(OUT) :: first
+    TYPE(equ_diag_entry_c), INTENT(INOUT), OPTIONAL :: diag(*)
+    INTEGER, INTENT(IN), OPTIONAL :: diag_cap
+    INTEGER :: n, nivac, ios, nmark, jerr
     REAL(dp) :: bx_rmin, bx_rmax, bx_z, rv(0:30), zv(0:30)
     CHARACTER(LEN=128) :: why
     CHARACTER(LEN=40) :: rz
 
     nrep = 0
+    first = ' '
 
     ! --- bounds the arrays need (equcomm.f90) ---
     ! NR - 1 and NZ - 1 powers of two: the Buneman solver (eqgrd's csrz,
@@ -974,8 +943,20 @@ CONTAINS
     SUBROUTINE rep(pname, code, msg)
       CHARACTER(LEN=*), INTENT(IN) :: pname, msg
       INTEGER(C_INT), INTENT(IN) :: code
+      INTEGER :: i
       nrep = nrep + 1
-      CALL report(pname, code, msg)
+      IF (nrep == 1) first = TRIM(pname)//': '//TRIM(msg)
+      IF (.NOT. PRESENT(diag)) RETURN
+      IF (nrep > diag_cap) RETURN
+      diag(nrep)%param = C_NULL_CHAR
+      DO i = 1, MIN(LEN_TRIM(pname), EQU_DIAG_PARAM_LEN - 1)
+         diag(nrep)%param(i) = pname(i:i)
+      END DO
+      diag(nrep)%msg = C_NULL_CHAR
+      DO i = 1, MIN(LEN_TRIM(msg), EQU_DIAG_MSG_LEN - 1)
+         diag(nrep)%msg(i) = msg(i:i)
+      END DO
+      diag(nrep)%code = code
     END SUBROUTINE rep
 
   END SUBROUTINE check_inputs
@@ -1107,19 +1088,20 @@ CONTAINS
 
   !-------------------------------------------------------------------
   ! ends_with_last_record : the G-EQDSK file p ends with the record
-  ! equ_eqdsk_write writes last (format 2024: 0, 0.D0, 0) and a newline.
+  ! equ_eqdsk_write writes last (format 2024: 0, 0.D0, 0) and a newline,
+  ! which gfortran writes as CR LF on Windows.
   ! Without a free unit it is not checked (.TRUE.).
   !-------------------------------------------------------------------
   LOGICAL FUNCTION ends_with_last_record(p)
     CHARACTER(LEN=*), INTENT(IN) :: p
     CHARACTER(LEN=26) :: last
-    CHARACTER(LEN=27) :: tail
+    CHARACTER(LEN=28) :: tail      ! the record, CR, LF
     INTEGER :: u, ios
-    INTEGER(8) :: n
+    INTEGER(8) :: n, m
     ends_with_last_record = .FALSE.
     WRITE(last, '(i5,e16.9,i5)') 0, 0.0_dp, 0
     INQUIRE(FILE=p, SIZE=n)
-    IF (n < LEN(tail)) RETURN
+    IF (n < LEN(last) + 1) RETURN
     u = free_unit()
     IF (u < 0) THEN
        ends_with_last_record = .TRUE.
@@ -1128,10 +1110,15 @@ CONTAINS
     OPEN(UNIT=u, FILE=p, STATUS='OLD', ACTION='READ', ACCESS='STREAM', &
          FORM='UNFORMATTED', IOSTAT=ios)
     IF (ios /= 0) RETURN
-    READ(u, POS=n-LEN(tail)+1, IOSTAT=ios) tail
+    ! A file of the record and LF alone has no 28th byte: not a blank, with
+    ! which the record starts.
+    tail = ACHAR(0)
+    m = MIN(n, INT(LEN(tail), 8))
+    READ(u, POS=n-m+1, IOSTAT=ios) tail(LEN(tail)-m+1:)
     CLOSE(u)
     IF (ios /= 0) RETURN
-    ends_with_last_record = tail == last//ACHAR(10)
+    ends_with_last_record = tail(2:) == last//ACHAR(10) .OR. &
+                            tail == last//ACHAR(13)//ACHAR(10)
   END FUNCTION ends_with_last_record
 
   !-------------------------------------------------------------------

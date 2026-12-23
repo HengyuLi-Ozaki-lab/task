@@ -1,0 +1,100 @@
+name: equ-windows
+
+# libequapi with MinGW-w64, as task-web's Windows installer builds it, and the
+# tests that need neither fork nor symbolic links: equ/equ_path.c tells files
+# apart another way there, and gfortran ends a record with CR LF.
+#
+# Not a required check: the path filter skips it on other pull requests, and a
+# skipped required check sits at "expected" forever. workflow_dispatch works
+# once this file is on the default branch (as for clean-tree-build.yml).
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [kyoshimi-develop]
+    paths: ['equ/**', 'python/equlib/**', '.github/workflows/equ-windows.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: equ-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  equ:
+    name: libequapi on Windows
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      # By hand, not with actions/checkout: trmodels/mmm7.1 has a file name
+      # that Windows cannot create, and Git for Windows refuses to index it.
+      # The two folders are side by side, the first one named task: the
+      # Makefiles read ../task/make.header and ../../bpsd.
+      - name: Check out task (sparse) and bpsd
+        shell: bash
+        env:
+          REPO: ${{ github.server_url }}/${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          git clone -q -c core.protectNTFS=false -c core.autocrlf=false --no-checkout --filter=blob:none "$REPO" task
+          cd task
+          git sparse-checkout set lib mtxp pl eq dp ob wr wm tr fp equ python
+          git fetch -q origin "$COMMIT"
+          git checkout -q --detach FETCH_HEAD
+          git log --oneline -1
+          git clone -q -c core.autocrlf=false --branch develop https://github.com/k-yoshimi/bpsd.git ../bpsd
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: make mingw-w64-ucrt-x86_64-gcc-fortran
+
+      # SO_SONAME is empty: a DLL has no soname. The gfortran runtime goes
+      # beside the DLL, where Python looks for what it loads.
+      - name: Build libequapi.dll
+        shell: msys2 {0}
+        run: |
+          gfortran --version | head -1
+          cd task
+          cp mtxp/make.mtxp.nompi mtxp/make.mtxp
+          cat > make.header <<'HEADER'
+          LAPACK = nolapack.f
+          LIBLA =
+          MODLA95 =
+          MDSPLUS = nomdsplus.f
+          MDSLIB =
+          MFC = mpif90
+          GFLIBS =
+          OFLAGS = -g -O0 -m64 -fbounds-check -fbacktrace -fcheck=all -std=legacy
+          DFLAGS = $(OFLAGS)
+          FCFIXED = gfortran -ffixed-form
+          FCFREE = gfortran -ffree-form
+          MOD = mod
+          MODDIR = -Jmod
+          LD = ld
+          LDFLAGS = -r -o
+          FPP =
+          HEADER
+          make -C equ libequapi.so CC=gcc SO_SONAME=
+          mkdir ../out
+          cp equ/libequapi.so ../out/libequapi.dll
+          ldd ../out/libequapi.dll | awk '{print $3}' | grep -i '^/ucrt64/' | sort -u | xargs -I{} cp {} ../out/
+          ls -l ../out
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # The library is loaded first: without it the tests would be skipped,
+      # and the job green. pytest below 9.2, as in python-tests.yml.
+      - name: The tests that need neither fork nor symbolic links
+        shell: bash
+        working-directory: task
+        env:
+          PYTHONPATH: ${{ github.workspace }}\task\python
+          EQULIB_PATH: ${{ github.workspace }}\out\libequapi.dll
+        run: |
+          python -m pip install -q 'pytest<9.2'
+          python -c "from equlib._ffi import load_library; print('loaded', load_library()._name)"
+          python -m pytest python/equlib/tests/test_no_fork.py -v -rs -p no:cacheprovider
