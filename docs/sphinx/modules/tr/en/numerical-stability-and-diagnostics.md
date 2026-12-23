@@ -93,7 +93,7 @@ cell) rather than a sign of an underlying numerical problem.
 
 ### `tr_run` `ierr=3` (`CALC_FAILED`) diagnosis
 
-`tr_api_run` (`tr/tr_api.f90:402,434`) returns
+`tr_api_run` (`tr/tr_api.f90`) returns
 `TR_ERR_CALC_FAILED` for **any** non-zero result code from the
 underlying `tr_prep` / `tr_loop` routines. The wrapper
 deliberately collapses the full set of downstream failure
@@ -164,14 +164,14 @@ one of five `TrDiagCode` values from the enum at
 `tr/tr_api.h:76-82` (mirrored in `python/trlib/_ffi.py:74-78`).
 The enum reserves five categories; `tr_api_validate` emits four
 of them, and `MISSING_REQUIRED` is reserved for a later category
-(`tr/tr_api.f90:600`):
+(`tr_api_validate` in `tr/tr_api.f90`):
 
 - **`OUT_OF_RANGE`** — a parameter value sits outside the
   range that `tr_api_validate` checks. Validate's `NSMAX`
   check, for example, compares against the run-time species
   bound `NSM = 4` (not the compile-time C ABI bound
   `TR_MAX_NSMAX = 8`), so `NSMAX = 5` reaches `validate()`
-  and is reported here (`tr/tr_api.f90:630`). Note: values
+  and is reported here. Note: values
   beyond the registry's own range — e.g. `NSMAX > 8` — are
   rejected by `set_param` *before* validate runs
   (`tr/tr_param_registry.f90:173-175`), so you will not see
@@ -180,9 +180,11 @@ of them, and `MISSING_REQUIRED` is reserved for a later category
   use. The same code covers the per-species profiles of #189,
   the equation switches and the particle sources (section 14 of
   {doc}`parameters`), the edge model (`MDEDGE` other than 0 or 1,
-  a `CSPRS` below 0 with `MDEDGE = 1`), `RHOA` outside (0, 1],
+  a `CSPRS` below 0 with `MDEDGE = 1`), a start current whose shape
+  is 0 at every mesh point (`PROFJ1 = 0`), `AD0`, `CDP` or `CNP`
+  below 0, `RHOA` outside (0, 1],
   `MDLPR` outside {0, 1, 2},
-  and `EXTERNAL_DRIVEN_RW <= 0` with `EXTERNAL_DRIVEN_I != 0` (`tr/tr_api.f90:685-688`), a pair
+  and `EXTERNAL_DRIVEN_RW <= 0` with `EXTERNAL_DRIVEN_I != 0`, a pair
   that is reported here rather than as `INCONSISTENT_PAIR`.
 
 - **`OUT_OF_RANGE_AFTER_DEP`** — a value that passes its own
@@ -193,7 +195,9 @@ of them, and `MISSING_REQUIRED` is reserved for a later category
 
 - **`INCONSISTENT_PAIR`** — parameters that each pass but
   cannot run together: `MDLEQE` 1 or 2 without `MDLEQN = 1`,
-  and `MDLEQE = 2` outside a two-species hydrogenic plasma with
+  `MDLEQE = 1` with NCLASS (`MDNCLS` other than 0) and a `CNP`
+  other than 0, and
+  `MDLEQE = 2` outside a two-species hydrogenic plasma with
   no impurity density and no UFILE (section 14 of
   {doc}`parameters`); `RHOA < 1` with fewer than 3 mesh points
   inside it, with a `MODELG` other than 2, with `MDLUF` other
@@ -205,13 +209,16 @@ of them, and `MISSING_REQUIRED` is reserved for a later category
   larger (quasi-neutrality, section 3 of {doc}`parameters`;
   task-web-client #200), outside the UFILE modes and not beside
   a finding of the species-profile checks (which include `RIPS`
-  or `RIPE` below 0 with `MODELG = 9`). Reported only as well, two
+  or `RIPE` below 0 with `MODELG = 9`). Reported only as well, four
   settings a run takes without using them as their names say:
   `PROFJ1` or `PROFJ2` away from its default (−2 and 1) with a
   `MODELG` other than 2, the only one that builds the start
   current from them (task-web-client #297: on an ITER-size
   `MODELG = 9` case `PROFJ1 = 2` with `PROFJ2 = 0.5` left the
-  history of a 2000 s run as it was in every printed digit); and
+  history of a 2000 s run as it was in every printed digit);
+  `AV0` other than 0 where no pinch is built from it (`MDLAD`
+  other than 1, 2 and 4, or NCLASS) and a particle source with
+  `MDLEQN = 0`, the densities fixed (task-web-client #212); and
   `NRMAX` above `eq:NRMAX` with `MODELG = 9`, where EQ returns
   its metric on at most `eq:NRMAX` points (50 by default) and TR
   reads it through bpsd's splines (task-web-client #299: with
@@ -235,8 +242,9 @@ of them, and `MISSING_REQUIRED` is reserved for a later category
   `MODELG = 8` a blank `KNAMEQ2`, which TR cannot set.
 
 `tr_run` refuses the same findings except `FILE_MISSING`, the
-`EXTERNAL_DRIVEN` pair, quasi-neutrality and the two settings
-not used as named (`PROFJ1`/`PROFJ2`, `NRMAX` above `eq:NRMAX`),
+`EXTERNAL_DRIVEN` pair, quasi-neutrality and the four settings
+not used as named (`PROFJ1`/`PROFJ2`, `NRMAX` above `eq:NRMAX`,
+`AV0`, a source with `MDLEQN = 0`),
 which only `validate()` reports.
 
 The recommended workflow is to call `validate()` after

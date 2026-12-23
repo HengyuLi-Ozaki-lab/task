@@ -83,7 +83,7 @@ ms 以下の `DT` が必要になるのはまれですが, ソース駆動の
 
 ### `tr_run` `ierr=3` (`CALC_FAILED`) の診断
 
-`tr_api_run` (`tr/tr_api.f90:402,434`) は内部の `tr_prep` /
+`tr_api_run` (`tr/tr_api.f90`) は内部の `tr_prep` /
 `tr_loop` のいずれからの **非ゼロ戻り値** もすべて
 `TR_ERR_CALC_FAILED` に集約します. ラッパは故意に下流の
 失敗クラス全部を 1 つの ABI コードに潰しているため, `ierr=3`
@@ -148,13 +148,13 @@ KID 7/8 モード) には 4 個のスカラーが出ます:
 `TrDiagCode` 値のいずれかを持ちます. enum は 5 カテゴリを予約
 しており, `tr_api_validate` はそのうち 4 つを emit します.
 `MISSING_REQUIRED` は将来のカテゴリ用に予約されています
-(`tr/tr_api.f90:600`):
+(`tr/tr_api.f90` の `tr_api_validate`):
 
 - **`OUT_OF_RANGE`** — `tr_api_validate` がチェックする範囲を
   外れたパラメータ値. 例えば validate の `NSMAX` チェックは
   実行時の種数上限 `NSM = 4` (C ABI のコンパイル時上限
   `TR_MAX_NSMAX = 8` ではない) と比較するので, `NSMAX = 5` は
-  validate に到達しここで報告されます (`tr/tr_api.f90:630`).
+  validate に到達しここで報告されます.
   注意: registry の宣言範囲を超える値 (例: `NSMAX > 8`) は
   validate が走る **前** に `set_param` で拒否されます
   (`tr/tr_param_registry.f90:173-175`) ので, この診断リストには
@@ -162,9 +162,10 @@ KID 7/8 モード) には 4 個のスカラーが出ます:
   使えない値を catch することです. 同じコードで #189 の種ごとの
   分布, 方程式のスイッチと粒子源 ({doc}`parameters` の 14 節),
   周辺モデル (0, 1 以外の `MDEDGE`, `MDEDGE = 1` での負の `CSPRS`),
+  すべての格子点で 0 になる初期電流の分布 (`PROFJ1 = 0`), 負の `AD0`, `CDP`, `CNP`,
   (0, 1] の外の `RHOA`, {0, 1, 2} の外の `MDLPR`,
   `EXTERNAL_DRIVEN_I != 0` での `EXTERNAL_DRIVEN_RW <= 0`
-  (`tr/tr_api.f90:685-688`; 対ですが `INCONSISTENT_PAIR` ではなく
+  (対ですが `INCONSISTENT_PAIR` ではなく
   ここで報告) も報告されます.
 
 - **`OUT_OF_RANGE_AFTER_DEP`** — 自分の範囲は通るが他のパラメータ
@@ -172,7 +173,8 @@ KID 7/8 モード) には 4 個のスカラーが出ます:
   準備の試み (失敗も含む) と異なる `NRMAX` (k-yoshimi/bpsd#7 まで TR のメッシュは 1 プロセスに 1 つ).
 
 - **`INCONSISTENT_PAIR`** — それぞれは通るが一緒には動かない
-  パラメータ: `MDLEQN = 1` なしの `MDLEQE` 1 か 2, 不純物密度
+  パラメータ: `MDLEQN = 1` なしの `MDLEQE` 1 か 2,
+  NCLASS (0 以外の `MDNCLS`) と 0 以外の `CNP` での `MDLEQE = 1`, 不純物密度
   なし・UFILE なしの 2 種の水素系プラズマ以外での `MDLEQE = 2`
   ({doc}`parameters` の 14 節), 内側の格子点が 3 未満, 2 以外の `MODELG`, 0 以外の
   `MDLUF`, または周辺モデルの格子点がすべて外側にある `MDEDGE = 1` での `RHOA < 1`
@@ -182,12 +184,14 @@ KID 7/8 モード) には 4 個のスカラーが出ます:
   `PNS[1]` (準中性, {doc}`parameters` の 3 節; task-web-client #200).
   UFILE モードでは報告せず, 種ごとの分布のチェック (`MODELG = 9` での
   負の `RIPS`, `RIPE` を含む) の指摘があるときも報告しません.
-  同じく報告だけのものとして, 名前どおりには使われない設定が 2 つ
+  同じく報告だけのものとして, 名前どおりには使われない設定が 4 つ
   あります: 2 以外の `MODELG` での既定値 (−2 と 1) と異なる `PROFJ1`,
   `PROFJ2` (この 2 つから初期電流を作るのは `MODELG = 2` だけ;
   task-web-client #297: ITER 規模の `MODELG = 9` の計算で
   `PROFJ1 = 2`, `PROFJ2 = 0.5` としても 2000 s の履歴は出力した全桁で
-  同じ), および `MODELG = 9` での `eq:NRMAX` を超える `NRMAX`
+  同じ), ピンチを作らない場合 (1, 2, 4 以外の `MDLAD`, または NCLASS)
+  での 0 以外の `AV0`, 密度を固定する `MDLEQN = 0` での粒子源
+  (どちらも task-web-client #212), および `MODELG = 9` での `eq:NRMAX` を超える `NRMAX`
   (EQ が計量を返す点は多くても `eq:NRMAX` 点 (既定 50) で, TR は bpsd の
   スプラインで読む; task-web-client #299: 46 点を 92 点にすると
   中心電子温度が 2.6 % 動き, `eq:NRMAX` を 100 にすると 0.3 %;
@@ -208,7 +212,7 @@ KID 7/8 モード) には 4 個のスカラーが出ます:
   ディレクトリから探す). `MODELG = 8` では TR が設定できない `KNAMEQ2` が空.
 
 `tr_run` は `FILE_MISSING`, `EXTERNAL_DRIVEN` の対, 準中性, 名前どおりには
-使われない 2 つの設定 (`PROFJ1`/`PROFJ2`, `eq:NRMAX` を超える `NRMAX`) を
+使われない 4 つの設定 (`PROFJ1`/`PROFJ2`, `eq:NRMAX` を超える `NRMAX`, `AV0`, `MDLEQN = 0` での粒子源) を
 除いて同じものを拒否します. それらは `validate()` だけが報告します.
 
 推奨ワークフローは `set_params()` の後 `run()` の前に

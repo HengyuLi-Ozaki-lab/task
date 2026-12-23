@@ -120,7 +120,7 @@ with Trlib() as tr:
 | `RIPS` | double | 3.0 | MA | シミュレーション開始時のプラズマ電流 |
 | `RIPE` | double | 3.0 | MA | シミュレーション終了時のプラズマ電流 |
 | `PROFJ1` | double | −2.0 | – | `MODELG = 2` のときだけの初期電流分布: ≤ 0 なら抵抗から (j ∝ 1/η, 電場一定); > 0 なら j ∝ (1 − ρ^\|PROFJ1\|)^\|PROFJ2\|. 他の `MODELG` ではどちらも読まれず, 既定値と異なる値は `validate()` が報告する |
-| `PROFJ2` | double | 1.0 | – | その分布の指数 (`PROFJ1` > 0 のとき; 絶対値を使う) |
+| `PROFJ2` | double | 1.0 | – | その分布の指数 (`PROFJ1` > 0 のとき; 絶対値を使う); すべての格子点で 0 になる分布 (`PROFJ1` が 0, または `NRMAX` 50 で `PROFJ2` が約 7e6 以上) は規格化が NaN になるので `tr_run` が拒否する. `PROFJ1` ≤ 0 では抵抗が q を読むとき (`MDLETA` 1 から 4) だけ |
 
 ## 3. プラズマ組成 (Plasma composition)
 
@@ -281,10 +281,10 @@ rho `(NRAMAX - 0.5)/NRMAX` (`NRMAX` とともに動く) で欲しい値になる
 | `CDH`    | double     | 1.0 | 乱流 χ の重み (χ_s = CDH·χ_turb + CNH·χ_NC, χ_NC は新古典 χ `AKNC`) |
 | `CNH`    | double     | 1.0 | 新古典 χ の重み (同じ和) |
 | `MDNCLS` | int switch | 0   | 0: `MDLAD`, `MDLETA`, `MDLJBS` の新古典モデル; それ以外: 新古典輸送 (粒子と熱), 抵抗 (最初のステップから; 初期分布は `MDLETA` のもの), ブートストラップ電流に NCLASS を使い, `MDLAD`, `MDLAVK`, `MDLJBS` は使わない |
-| `AD0`    | double     | 0.5 | 粒子拡散係数: `MDLAD` 2, 3, 4 と NCLASS では χ_turb に対する係数 (`MDDW = 0`, 既定); `MDLAD` 1 では一定の D (`ALP` で質量と電荷の重み) |
-| `AV0`    | double     | 0.0 | 乱流内向きピンチ係数 (`MDLAD` 1, 2, 4; `MDLAD` 3 と NCLASS では使わない) |
-| `CDP`    | double     | 1.0 | 乱流粒子拡散の重み (D_s = CDP·D_turb + CNP·D_NC; 既定の `MDLAD` 3 と NCLASS では D_turb = AD0·χ_turb) |
-| `CNP`    | double     | 1.0 | 新古典粒子拡散の重み (同じ和) |
+| `AD0`    | double     | 0.5 | 粒子拡散係数: `MDLAD` 2, 3, 4 と NCLASS では χ_turb に対する係数 (`MDDW = 0`, 既定); `MDLAD` 1 では一定の D (`ALP` で質量と電荷の重み); 負の値は拒否する |
+| `AV0`    | double     | 0.0 | 乱流内向きピンチ係数 (`MDLAD` 1, 2, 4; `MDLAD` 3 と NCLASS では使わず, 0 以外の値は `validate()` が報告する); 負なら外向きのピンチ |
+| `CDP`    | double     | 1.0 | 乱流粒子拡散の重み (D_s = CDP·D_turb + CNP·D_NC; 既定の `MDLAD` 3 と NCLASS では D_turb = AD0·χ_turb); 負の値は拒否する |
+| `CNP`    | double     | 1.0 | 新古典粒子拡散の重み (同じ和); 負の値は拒否する |
 | `MDEDGE` | int switch | 0   | 周辺モデル. 0: なし; 1: 格子点 `NR ≥ NINT(0.93·NRMAX)` で乱流拡散係数の重み `CDH` (熱) と `CDP` (粒子) を `CSPRS` に置き換える (小半径の外側 7 % の輸送障壁). それ以外の値は `tr_run` が拒否する (以前は 0 として動いた) |
 | `CSPRS`  | double     | 0.0 | `MDEDGE = 1` のとき, 周辺領域での乱流熱拡散・粒子拡散の重み, ≥ 0 (負の値は拒否). 乱流粒子拡散係数を乱流熱拡散係数から取る場合 (既定の `MDLAD = 3`, `MDDW = 0` では NCLASS の有無によらず) は `CSPRS` が二重に掛かる; `MDLAD = 1` かつ `MDNCLS = 0` では一重; 乱流熱ピンチ (GLF23) は `CDH` のまま. 既定の 0 では周辺領域の乱流拡散がなくなる. `MDEDGE = 0` では読まれない |
 
@@ -536,7 +536,7 @@ TR が解く方程式 (`TR_EQS_SELECT`, `tr/trprep.f90`) と `tr/trpsc.f90` の�
 | `NSPSC[i]` | int[10] | 2 | – | 粒子源 i が供給するイオン種, 2..NSMAX; 電子には PZ 倍 |
 
 `tr_run` は実行前に次を拒否し, `validate()` が報告します: `MDLEQB`, `MDLEQN`, `MDLPSC` が {0, 1} の外;
-`MDLEQE` が {0, 1, 2} の外, `MDLEQN = 0` での `MDLEQE` 1 か 2, 上の場合以外の `MDLEQE = 2`; `MDLPSC = 1` のとき
+`MDLEQE` が {0, 1, 2} の外, `MDLEQN = 0` での `MDLEQE` 1 か 2, NCLASS と 0 でない `CNP` での `MDLEQE = 1`, 上の場合以外の `MDLEQE = 2`; `MDLPSC = 1` のとき
 `NPSCMAX` が 0..10 の外, 粒子源 i ≤ `NPSCMAX` ごとに `NSPSC[i]` が 2..NSMAX の外, `PSCRW[i]` ≤ 0 か 1e-10 m 未満,
 `|PSCR0[i]|` が 1e10 m 超. どれも配列の範囲外参照, NaN, 黙って別の値として動く, 誤った密度, あるいは `tr_prep`
 の中での停止 (`MDLEQB = 2`, `MDLEQN` なしの `MDLEQE`) になっていました. 負の幅は絶対値と同じガウス分布なので,
@@ -544,5 +544,8 @@ TR が解く方程式 (`TR_EQS_SELECT`, `tr/trprep.f90`) と `tr/trpsc.f90` の�
 UFILE に不純物があれば炭素を加える) ので, 粒子源は種 2 に限り, `MDLEQE = 2` は拒否します. 種が決まるのは
 `tr_prep` の中なので, 意図した制限です.
 
-NCLASS (`MDNCLS ≠ 0`) と `MDLEQE = 1` (両方の密度を解き, 準中性なし) では, PLATO の例が 10 µs の 100 ステップ
-以内に負の温度で止まりました. `MDLEQE` 0 と 2 では動きます.
+NCLASS (`MDNCLS ≠ 0`) と `MDLEQE = 1` (両方の密度を解き, 準中性なし) の組は, `CNP` が 0 でない限り拒否します: `CNP` を
+係数に持つ NCLASS の粒子種間の項が, 粒子源の有無によらず周辺で電子密度をイオンの電荷密度から離し, PLATO の例は
+10 µs の 100 ステップ以内に負の温度で止まりました (task-web-client #208).
+`MDLEQE` 0 と 2 では動きます. `MDLEQN = 0` での粒子源 (`MDLPSC = 1`) は `validate()` が報告するだけで, `tr_run` は
+拒否しません: それを受け取る密度の方程式がありません.

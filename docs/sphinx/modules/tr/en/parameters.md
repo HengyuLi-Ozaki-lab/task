@@ -127,7 +127,7 @@ file's current (in A).
 | `RIPS` | double | 3.0 | MA | plasma current at simulation start |
 | `RIPE` | double | 3.0 | MA | plasma current at simulation end |
 | `PROFJ1` | double | −2.0 | – | start current profile with `MODELG = 2` (only there): ≤ 0 takes j from the resistivity (j ∝ 1/η, constant E); > 0 takes j ∝ (1 − ρ^\|PROFJ1\|)^\|PROFJ2\|. With another `MODELG` neither is read, and `validate()` reports a value away from the default |
-| `PROFJ2` | double | 1.0 | – | exponent of that profile (with `PROFJ1` > 0; its absolute value is used) |
+| `PROFJ2` | double | 1.0 | – | exponent of that profile (with `PROFJ1` > 0; its absolute value is used); `tr_run` refuses a shape that is 0 at every mesh point (`PROFJ1` 0, or a `PROFJ2` of about 7e6 and more at `NRMAX` 50), whose normalisation gave NaN; with `PROFJ1` ≤ 0 only where the resistivity reads q (`MDLETA` 1 to 4) |
 
 ## 3. Plasma composition
 
@@ -299,10 +299,10 @@ family models.
 | `CDH`    | double     | 1.0 | turbulent χ sum weight (χ_s = CDH·χ_turb + CNH·χ_NC, χ_NC the neoclassical χ `AKNC`) |
 | `CNH`    | double     | 1.0 | neoclassical χ sum weight (same sum) |
 | `MDNCLS` | int switch | 0   | 0: the neoclassical models of `MDLAD`, `MDLETA`, `MDLJBS`; else NCLASS for the neoclassical transport (particle and heat), the resistivity (from the first step on; the start profile takes `MDLETA`'s) and the bootstrap current, and `MDLAD`, `MDLAVK` and `MDLJBS` are not used |
-| `AD0`    | double     | 0.5 | particle diffusivity: with `MDLAD` 2, 3, 4 and with NCLASS a factor of χ_turb (with `MDDW = 0`, the default); with `MDLAD` 1 a constant D, weighted by mass and charge through `ALP` |
-| `AV0`    | double     | 0.0 | turbulent inward pinch factor (`MDLAD` 1, 2 and 4; not with `MDLAD` 3 or NCLASS) |
-| `CDP`    | double     | 1.0 | turbulent particle-diffusivity sum weight (D_s = CDP·D_turb + CNP·D_NC; with the default `MDLAD` 3 and with NCLASS, D_turb = AD0·χ_turb) |
-| `CNP`    | double     | 1.0 | neoclassical particle-diffusivity sum weight (same sum) |
+| `AD0`    | double     | 0.5 | particle diffusivity: with `MDLAD` 2, 3, 4 and with NCLASS a factor of χ_turb (with `MDDW = 0`, the default); with `MDLAD` 1 a constant D, weighted by mass and charge through `ALP`; below 0 refused |
+| `AV0`    | double     | 0.0 | turbulent inward pinch factor (`MDLAD` 1, 2 and 4; not with `MDLAD` 3 or NCLASS, where `validate()` reports a value other than 0); below 0 an outward pinch |
+| `CDP`    | double     | 1.0 | turbulent particle-diffusivity sum weight (D_s = CDP·D_turb + CNP·D_NC; with the default `MDLAD` 3 and with NCLASS, D_turb = AD0·χ_turb); below 0 refused |
+| `CNP`    | double     | 1.0 | neoclassical particle-diffusivity sum weight (same sum); below 0 refused |
 | `MDEDGE` | int switch | 0   | edge model. 0: off; 1: on the mesh points `NR ≥ NINT(0.93·NRMAX)` the weights of the turbulent diffusivities, `CDH` (heat) and `CDP` (particles), are replaced by `CSPRS` (a transport barrier over the outer 7 % of the minor radius). `tr_run` refuses any other value (it ran as 0) |
 | `CSPRS`  | double     | 0.0 | with `MDEDGE = 1`, the weight of the turbulent heat and particle diffusivities in the edge region, ≥ 0 (a negative value is refused). Where the turbulent particle diffusivity is taken from the turbulent heat diffusivity (so with the defaults, `MDLAD = 3` and `MDDW = 0`, with or without NCLASS) it carries `CSPRS` twice; with `MDLAD = 1` and `MDNCLS = 0` once; a turbulent heat pinch (GLF23) keeps `CDH`. The default 0 removes the turbulent diffusion from the edge region. Not read with `MDEDGE = 0` |
 
@@ -562,7 +562,7 @@ Which equations TR solves (`TR_EQS_SELECT`, `tr/trprep.f90`) and the Gaussian pa
 | `NSPSC[i]` | int[10] | 2 | – | ion species source i feeds, 2..NSMAX; the electrons get PZ times as many |
 
 `tr_run` refuses, before the run, and `validate()` reports: `MDLEQB`, `MDLEQN` or `MDLPSC` outside {0, 1}; `MDLEQE`
-outside {0, 1, 2}, `MDLEQE` 1 or 2 with `MDLEQN = 0`, and `MDLEQE = 2` outside the case above; and with `MDLPSC = 1`,
+outside {0, 1, 2}, `MDLEQE` 1 or 2 with `MDLEQN = 0`, `MDLEQE = 1` with NCLASS and a `CNP` other than 0, and `MDLEQE = 2` outside the case above; and with `MDLPSC = 1`,
 `NPSCMAX` outside 0..10, and for each source i ≤ `NPSCMAX` an `NSPSC[i]` outside 2..NSMAX, a `PSCRW[i]` ≤ 0 or
 below 1e-10 m, or a `|PSCR0[i]|` above 1e10 m. These indexed an array out of bounds, ended in NaN, ran as another value
 without a word, gave wrong densities, or stopped inside `tr_prep` (`MDLEQB = 2`, `MDLEQE` without `MDLEQN`); a
@@ -571,5 +571,8 @@ negative width is the same Gaussian as its absolute value and is refused so that
 must feed species 2 and `MDLEQE = 2` is refused: a deliberate restriction, since the species are known only in
 `tr_prep`.
 
-With NCLASS (`MDNCLS ≠ 0`), `MDLEQE = 1` (both densities solved, no quasi-neutrality) ended a PLATO case with a
-negative temperature within 100 steps of 10 µs; `MDLEQE` 0 and 2 run it.
+With NCLASS (`MDNCLS ≠ 0`), `MDLEQE = 1` (both densities solved, no quasi-neutrality) is refused unless `CNP` is 0:
+NCLASS's particle terms between species, which `CNP` multiplies, move the electron density away from the ions' charge
+density at the edge, with a particle source or without one, and it ended a PLATO case with a negative temperature
+within 100 steps of 10 µs (task-web-client #208). `MDLEQE` 0 and 2 run it. `validate()` reports,
+and `tr_run` does not refuse, a source (`MDLPSC = 1`) with `MDLEQN = 0`: no density equation takes it.
