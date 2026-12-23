@@ -35,6 +35,10 @@ MODULE eqcom1_mod
   INTEGER :: NRGMAX, NZGMAX, NPSMAX, NRVMAX, NTVMAX
   INTEGER :: NRMAX,  NTHMAX, NSUMAX
   INTEGER :: MDLEQF, MDLEQC, MDLEQA, MDLEQX, MDLEQV, NPRINT
+  !   MDLEQW: where EQCALC starts a solve from: 0 the cold start (EQPSIN / EQPSIR), 1 the last
+  !     converged solve of this lifecycle when its mesh and boundary are the same (eqwarm_mod in
+  !     eqcalc.f90). Not in the legacy COMMON /EQPRN4/ of eqcom1.inc, which nothing includes.
+  INTEGER :: MDLEQW
 
   REAL(8) :: EPSEQ
   INTEGER :: NLPMAX
@@ -78,5 +82,20 @@ MODULE eqcom1_mod
   ! --- surface / wall curves (NSUM+1 samples) ---
   REAL(8) :: RSU(NSUM+1), ZSU(NSUM+1)
   REAL(8) :: RSW(NSUM+1), ZSW(NSUM+1)
+
+  ! --- QQPS provenance and failure reason ---
+  !   QQPS_FROM_FILE: QQPS holds the q column of the g-eqdsk file that
+  !     EQDSKR just read, so EQCALQ must not overwrite it. EQ_READ
+  !     clears it before every load and EQLOOP whenever the equilibrium
+  !     is re-solved; eq_init / eq_finalize reset it.
+  !   EQ_ERRMSG: why the last load / EQCALQ failed, for the C API's
+  !     eq_last_error (the MCP servers isolate the unit-6 log). eq_run
+  !     clears it on entry.
+  LOGICAL :: QQPS_FROM_FILE = .FALSE.
+  CHARACTER(LEN=256) :: EQ_ERRMSG = ' '
+  !   EQ_NLOOP: the iteration of EQLOOP running (1..NLPMAX), 0 outside
+  !     it; EQLOOP sets it and puts it back to 0 on every way out, and
+  !     EQAXIS reads it for its message (task-web-client #188).
+  INTEGER :: EQ_NLOOP = 0
 
 END MODULE eqcom1_mod

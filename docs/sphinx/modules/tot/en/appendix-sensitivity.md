@@ -49,7 +49,7 @@ in turn alters tr's flux-surface info, so eventually every entry in
 |---|---|---|---|
 | `tr:MDLNB = 1` (NBI ON) | `state.scalars["WPT"]` | ⊕↑ | Heating power added (computed inside tr) |
 | `wr:RF`, `wr:RPI` set | `state.scalars["WPT"]` | ⊕↑ | Ray-tracing result is fed back to tr |
-| `fp:MODEL_NBI = 1` (fp NBI analysis) | `state.scalars["AJT"]` (NB drive) | ⊕↑ | fp's Fokker–Planck result is fed back to tr |
+| `fp:MODEL_NBI = 1` (fp NBI analysis), through `run_pipeline`'s fp → tr coupling | `Tot.get_scalar("tr:AJRFT")` (fp's driven current enters as `EXTERNAL_DRIVEN_I`; with the current set the total stays at `RIP`) | ⊕↑ | fp's Fokker–Planck result is fed back to tr |
 
 ### 2.3 Coupling presence/absence changes results
 

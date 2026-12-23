@@ -18,7 +18,7 @@ physically meaningful results**.
 
 | Condition | Required parameter | Reason |
 |---|---|---|
-| `MODELG ∈ {3, 5, 7, 8}` | **`KNAMEQ`** (string) | Equilibrium-data filename. If unset, `tr_validate()` returns a `FILE_MISSING` diagnostic and `tr_prep` fails inside `run()` |
+| `MODELG ∈ {3, 5, 7, 8}` | **`KNAMEQ`** (string) | Equilibrium-data filename (for `MODELG = 7`, the VMEC file). If it is blank or names no file, `tr_validate()` returns a `FILE_MISSING` diagnostic naming it, and `run()` fails. `MODELG = 8` reads `KNAMEQ2` too, which neither `tr_set_param_str` nor `eq:KNAMEQ2` sets (blank unless a namelist sets it) |
 
 `KNAMEQ` is set via `set_param_str`:
 
@@ -117,12 +117,17 @@ Allowed values of `MODELG`:
 ## 2. Plasma current
 
 The plasma current ramps linearly from `RIPS` to `RIPE`. For
-steady-state runs set both equal.
+steady-state runs set both equal. Under `MODELG` 3, 5 and 8 the
+equilibrium's current replaces both, under `MDLUF` 1 and 3 the
+experimental data's; under `MODELG` 7 the ramp is added to the VMEC
+file's current (in A).
 
 | Name | Type | Default | Unit | Meaning |
 |---|---|---|---|---|
 | `RIPS` | double | 3.0 | MA | plasma current at simulation start |
 | `RIPE` | double | 3.0 | MA | plasma current at simulation end |
+| `PROFJ1` | double | −2.0 | – | start current profile with `MODELG = 2` (only there): ≤ 0 takes j from the resistivity (j ∝ 1/η, constant E); > 0 takes j ∝ (1 − ρ^\|PROFJ1\|)^\|PROFJ2\|. With another `MODELG` neither is read, and `validate()` reports a value away from the default |
+| `PROFJ2` | double | 1.0 | – | exponent of that profile (with `PROFJ1` > 0; its absolute value is used) |
 
 ## 3. Plasma composition
 
@@ -152,6 +157,25 @@ The default species layout (`trinit.f90`):
 | 4 | He    | 4  | 2 | 0   | 1.5 |
 | 5 | C (low ionization) | 12 | 2 | 0 | 0 |
 | 6 | C (high ionization) | 12 | 4 | 0 | 0 |
+
+**Quasi-neutrality.** TR takes the electrons' density equal to the ions'
+charge density, `PN[1] = Σ PZ[s]·PN[s]` over `s = 2..NSMAX`, and the same
+for `PNS` (`trprof` dilutes the main ions by the impurity model's charge,
+which it takes in proportion to the electrons). Nothing makes the namelist
+agree: `validate()` reports a difference above 1e-3 of the larger as
+`INCONSISTENT_PAIR` on `PN[1]` or `PNS[1]`, and `tr_run` does not refuse it
+(task-web-client #200). Measured on TR's defaults, one process per case,
+10 steps: ions far below the electrons fail at once (`PN[1] = 0.5` with
+`PN[2]` from 0.005 to 0.05: `NEGATIVE TEMPERATURE AT STEP 0`), `PN[2]` = 0.1
+and 0.4 complete, and so does `PN[1] = 0.4` with `PN[2] = 0.5`. A
+quasi-neutral centre density far below the edge's fails too: `PN[1] = PN[2]`
+at 1e-4 (`PN/PNS` = 2e-3) and below ends with `ierr=3`, from 5e-4 (0.01) it
+completes. On the TST-2 case (`MDLIMP = 3`), whose impurity charge grows as
+the mean density falls, `PN[1] = PN[2] = 0.002` fails in `tr_prep`
+(`negative DILUTE`) and 0.005 completes. Beyond the refusal of a zero or
+negative centre density (#189, task-web-client #190), no lower bound on a positive centre
+density, or on `PN/PNS`, is checked: such a run fails at once, in `tr_prep`
+or within its first ten steps.
 
 ## 4. Initial profile shape
 
@@ -200,6 +224,59 @@ Allowed values of `MDLIMP`:
 | `LMAXTR` | int    | 10    | — | maximum number of inner iterations |
 | `NGTSTP` | int    | 2     | — | save interval for time-evolution graphs |
 | `NGRSTP` | int    | 100   | — | save interval for radial-profile graphs |
+| `NRMAX`  | int    | 50    | — | TR's radial mesh, 3 to 500 (`TR_MAX_NRMAX`). One value per process: `tr_run` refuses an `NRMAX` other than the one of the process's first preparation, until bpsd resizes its splines (k-yoshimi/bpsd#7); a change of the EQ grid also needs `eq_bpsd_put` to size its arrays again. With `MODELG = 9` keep it at or below `eq:NRMAX` (50 by default): EQ returns its metric on at most that many points (fewer the further `eq:RB` is outside `RA`, unless `eq:NSUMAX` is 0), and `validate()` reports an `NRMAX` above `eq:NRMAX` |
+| `NTEQIT` | int    | 0     | — | step interval of the EQ re-solve under `MODELG = 9` (0 = never). Each re-solve starts EQ's iteration cold, or with `eq:MDLEQW` 1 from the solve before it (below) |
+| `RHOA`   | double | 1.0   | — | edge of the transport region, normalized radius, 0 < `RHOA` ≤ 1. Below 1 the transport is solved on the mesh points `NR ≤ NRAMAX = INT(RHOA·NRMAX)` only (see below). `tr_run` refuses a value outside (0, 1], fewer than 3 points inside, and `RHOA < 1` with a `MODELG` other than 2, with `MDLUF` other than 0, or with `MDEDGE` 1 and `NRAMAX < NINT(0.93·NRMAX)` |
+
+**The fixed edge region (`RHOA < 1`).** The transport is solved on the mesh points `NR ≤ NRAMAX = INT(RHOA·NRMAX)`, so
+the edge of the region is the face rho = `NRAMAX/NRMAX`, at or below `RHOA` (`INT` truncates in double precision:
+`RHOA` 0.58 with `NRMAX` 50 gives 28.999999999999996, so 28 points and the face 0.56). To solve `NRAMAX` points
+whatever the rounding, set `RHOA` = (`NRAMAX` + 0.5)/`NRMAX` (0.93 for 46 of 50, the face 0.92): without data the
+solver uses `RHOA` only through `NRAMAX` and as the switch `RHOA ≠ 1`.
+Without experimental data (`MDLUF = 0`) the boundary values of the solve at that face are the start profile's density and
+temperatures on the mesh point `NRAMAX` (`TR_EDGE_DETERMINER`, `tr_prof_impurity`), for the whole run; the points
+outside keep the start profile. The start profile is shaped over the whole radius by `PN`, `PT`, `PNS`, `PTS`,
+`PROFN1`, `PROFN2` and `PROFT1`, `PROFT2` (section 4; the last two are not in the registry and stay `tr_init`'s 2 and
+1), so choose them for the values wanted at rho `(NRAMAX - 0.5)/NRMAX` (that point moves with `NRMAX`). With the current
+set (`MDLCD` 0 and `MDLEQB` 1, the defaults) the boundary condition of the poloidal field puts the plasma current `RIP`
+inside the region; the start profile's current stays on
+the faces outside, so the first point outside carries the difference, often as a negative current density. `AJT` and
+`AJTTOR`, sums over the whole mesh, therefore stay at the start profile's current (`RIPS` at the preparation,
+continuations included) and equal `RIP` only while `RIP` is that value: after a ramp they stay at `RIPS` on the flat
+top too. Read `RIP` for the plasma current (`ALI` is normalized by `AJTTOR` too).
+`VLOOP` is the one-turn voltage on the last solved point. `get_state` gives every mesh point; the global quantities
+(`WPT`, `PNBT`, `POHT`, `PINT`, ...) are sums over the whole mesh, so they include the frozen region (the power
+deposited there is lost). Of `POUT`, the conducted and convected power is the flux through the edge of the region, and
+the radiation, charge-exchange and ionization losses are integrated over the whole mesh. The edge model (`MDEDGE = 1`)
+acts from the mesh point `NINT(0.93·NRMAX)` outwards: `tr_run` refuses it when `NRAMAX` is below that point. Only
+`MODELG` 2 runs with `RHOA < 1`: under 3, 5, 8 and 9 TR reads EQ's metric through bpsd, which does not keep the
+narrowed mesh, and under the others the frozen points get no start current (`tr_prof_current` runs under `MODELG` 2
+only), so their `q` is not finite. `RHOA` is structural: after a set, `continue_run` refuses and a new `run` takes it.
+
+A name `eq:NAME` (`eq:RB`, `eq:NRMAX`, ...) in `set_param` is set in EQ's registry, so `MODELG = 9` takes EQ's wall and grid
+without `tot`; an unknown one is refused, and the next `run` prepares again. A failed `MODELG = 9` solve ends a library
+run with a failure record (`tr_last_error`; see `python/trlib/README.md`).
+
+`eq:MDLEQW` (EQ's `MDLEQW`: 0, the default, or 1; the fraction of a value is dropped first, as for every integer
+name, and a value whose integer part is not 0 or 1 is refused) says where the `MODELG = 9` solves start
+EQ's iteration. With 0 every solve starts cold, from a parabolic ψ, and the run is what it was before the name existed,
+to the bit. With 1 every solve after the first one of the run (the later solves of the preparation's q-scaling and the
+re-solve every `NTEQIT` steps) starts from the solve before it; a warm start that does not end converged is followed
+by the cold solve, so the iteration fails only when it fails from the cold start of the same inputs too. A warm solve
+that converges and then fails after the iteration (`EQCALQ`, the tracing of the flux surfaces) is not solved again and
+stays kept; no input was found that fails so and runs from the cold start (EQ's `parameters.md`, section 11). The run
+then agrees with the cold run within the tolerance of the equilibrium iteration, not to the bit: measured on two runs
+of 8 and 9 steps (macOS arm64, gfortran; each history column and profile relative to its largest value) 4e-6 and 3e-5
+at the default `eq:EPSEQ` 1e-6, and 1e-7 at `eq:EPSEQ` 1e-8; on a 2000 s run of an ITER design-point study, 7e-6 or
+less in Q, the central temperatures, the stored energy, q(0) and l_i, and 1.2e-3 in the loop voltage. A new
+preparation in the same lifecycle (a `run` after a structural set)
+starts its first solve from the last solve of the run before it, so with 1 it is the first preparation only within that
+tolerance. Like every `eq:` name it is set before the process's first preparation;
+a later lifecycle of the same process runs with 0. The switch is for long, strongly shaped runs whose cold solves
+fail: the study's case with elongation 1.85 failed at 960 s from the cold start and reached 2000 s with 1, in 411 warm
+starts of which none failed. A warm solve can also take more iterations than the cold one, and where `eq:NLPMAX` lies
+between the two counts every solve is tried warm and then solved cold (`CHANGELOG.md`; EQ's `parameters.md`, section
+11).
 
 ## 7. Transport model
 
@@ -218,6 +295,16 @@ family models.
 | `CHP`    | double     | 0.0 | semi-empirical correction coefficient |
 | `CK0`    | double     | 12.0 | electron χ coefficient |
 | `CK1`    | double     | 12.0 | ion χ coefficient |
+| `MDCD05` | int switch | 0   | CDBM05: 0 the original CDBM; any other value multiplies CDBM's turbulent χ by (2√κ / (1 + κ²))^1.5 on each surface, κ its elongation (0.482 at κ 1.85), under `MODELG` 2 with `MDLUF` 0 (κ = `RKAP`) the same as scaling `CK0` and `CK1` by it. Read with `MDLKAI` 31 and 32 only |
+| `CDH`    | double     | 1.0 | turbulent χ sum weight (χ_s = CDH·χ_turb + CNH·χ_NC, χ_NC the neoclassical χ `AKNC`) |
+| `CNH`    | double     | 1.0 | neoclassical χ sum weight (same sum) |
+| `MDNCLS` | int switch | 0   | 0: the neoclassical models of `MDLAD`, `MDLETA`, `MDLJBS`; else NCLASS for the neoclassical transport (particle and heat), the resistivity (from the first step on; the start profile takes `MDLETA`'s) and the bootstrap current, and `MDLAD`, `MDLAVK` and `MDLJBS` are not used |
+| `AD0`    | double     | 0.5 | particle diffusivity: with `MDLAD` 2, 3, 4 and with NCLASS a factor of χ_turb (with `MDDW = 0`, the default); with `MDLAD` 1 a constant D, weighted by mass and charge through `ALP` |
+| `AV0`    | double     | 0.0 | turbulent inward pinch factor (`MDLAD` 1, 2 and 4; not with `MDLAD` 3 or NCLASS) |
+| `CDP`    | double     | 1.0 | turbulent particle-diffusivity sum weight (D_s = CDP·D_turb + CNP·D_NC; with the default `MDLAD` 3 and with NCLASS, D_turb = AD0·χ_turb) |
+| `CNP`    | double     | 1.0 | neoclassical particle-diffusivity sum weight (same sum) |
+| `MDEDGE` | int switch | 0   | edge model. 0: off; 1: on the mesh points `NR ≥ NINT(0.93·NRMAX)` the weights of the turbulent diffusivities, `CDH` (heat) and `CDP` (particles), are replaced by `CSPRS` (a transport barrier over the outer 7 % of the minor radius). `tr_run` refuses any other value (it ran as 0) |
+| `CSPRS`  | double     | 0.0 | with `MDEDGE = 1`, the weight of the turbulent heat and particle diffusivities in the edge region, ≥ 0 (a negative value is refused). Where the turbulent particle diffusivity is taken from the turbulent heat diffusivity (so with the defaults, `MDLAD = 3` and `MDDW = 0`, with or without NCLASS) it carries `CSPRS` twice; with `MDLAD = 1` and `MDNCLS = 0` once; a turbulent heat pinch (GLF23) keeps `CDH`. The default 0 removes the turbulent diffusion from the edge region. Not read with `MDEDGE = 0` |
 
 Selectable transport models for `MDLKAI` (representative values;
 families are organized in groups of 10):
@@ -281,7 +368,10 @@ the bootstrap-current Sauter model (`MDLJBS=5`) are active.
 | `MDLPEL` | int switch | 1 | pellet-injection model |
 | `MDLJBS` | int switch | 5 | bootstrap-current model |
 | `MDLST`  | int switch | 0 | sawtooth model |
+| `MDLPR`  | int switch | 0 | radiation loss in the energy equation: 0 bremsstrahlung and line radiation; 1 also cyclotron radiation (CYTRAN, with `tr_init`'s wall absorption 0.2 and mode reflection 0.95); 2 acts as 1; refused outside {0, 1, 2} (without data any other value left the radiation out of the energy equation while `POUT` still counted it) refused as 1 or 2 with `MDLUF` other than 0: with data (1, 2, 3) the energy equation takes the data's loss whatever `MDLPR` is, and with any `MDLUF` but 0, under a `MODELG` other than 3, 5, 8 and 9, CYTRAN runs on geometry the data branch of `TRSTGF` leaves at 0 (read in the source; not run: no UFILE data at hand) |
+| `TPRST`  | double | 0.1 | sawtooth period [s], > 0 |
 | `MDLNF`  | int switch | 0 | fusion-reaction model |
+| `MODEL_PNF` | int switch | 0 | multi-reaction fusion model ported from `trx` (see below) |
 | `MDLUF`  | int switch | 0 | UFILE (experimental data) reader model |
 
 `MDLNB`:
@@ -324,7 +414,52 @@ the bootstrap-current Sauter model (`MDLJBS=5`) are active.
 | 5 | DHe³ (no particle source) |
 | 6 | DHe³ (with particle source) |
 
-`MDLST`: 0 (OFF, default) / 1 (ON).
+`MODEL_PNF`:
+
+| Value | Reactions | Count | In the solve |
+|---|---|---|---|
+| 0 (default) | none: `MDLNF` alone decides | 0 | — |
+| 1 | DT | 1 | the fusion particle source, the fusion power and the slowing-down time (`SNF`, `PNF`, `TAUF`), in place of `MDLNF`'s |
+| 2, 12 | DT, DD | 4 | evaluated, not used |
+| 3 | DT, DD, DHe³ | 6 | evaluated, not used |
+| 4, 14 | DT, DD, DHe³, TT, THe³ | 13 | evaluated, not used |
+
+The model of `trx` (`tr/libnf.f90`, `tr/trpnf_multi.f90`). `tr_set_param` takes the name `MODEL_PNF`, the `&TR`
+namelist `model_pnf`; the MCP server does not declare it yet. A run that sets both `MODEL_PNF` and `MDLNF` is
+refused: with one reaction the two would write the same source. Any other value is refused when the run is
+prepared. Changed on a prepared case that is not prepared again (the standalone `tr2`'s `L` then `C`; since
+upstream #259 every set through the library or `tot` makes the next run prepare again), a nonzero value other
+than the prepared one is refused, `MDLNF` set beside a nonzero `MODEL_PNF` is refused, and 0 turns the model off
+at once.
+
+It does not replace `MDLNF` yet:
+
+- `MODEL_PNF = 1` passes `SNF`, `PNF` and `TAUF` to the solve and nothing else. `PFIN`, `PFCL` and the fusion slot of
+  `RNF` and `RTF` stay zero, as in `trx`: the alpha power fills the fast-ion energy and is not passed to the thermal species, so a D-T
+  run is not heated by its alphas as it is with `MDLNF = 1`.
+- It reads the reactants from species 2 and 3 and gives the alpha to species 4, as `MDLNF` does, and does not check
+  that they are D, T and He⁴.
+- Its rates are cubic splines of the logarithm of a table (points at 1, 2, 5, 10, … 1000 keV) over the logarithm
+  of the temperature. Its D-T rate agrees with `MDLNF`'s within 5 % from 1 to 5 keV, 1.3 % from 5 to 100 keV, and
+  6 % at the table's points from 1 to 500 keV (at the last point, 1000 keV, the table is 1.46 times `MDLNF`'s rate).
+- With more than one reaction nothing reaches the solve, because TR has one fusion fast-ion slot.
+
+What was checked: on a 10 keV D-T case the change `MODEL_PNF = 1` makes agrees within 2 % with the change it makes
+in `trx`, once five defects of `trx` are corrected and its rate fit is made TR's
+(`test_run/baselines/tr_fus_dt_hot/SOURCE.md`). It has not been
+compared with a measurement.
+
+`MDLST`: 0 (OFF, default); otherwise the sum of what a crash mixes inside the mixing radius: 1 the temperatures (each
+species' to its density-weighted mean there), 2 the densities (to their volume mean), 4 the q profile (`1/q - 1 = C
+rho^2`: 1 on the axis and above 1 from there to the mixing radius, with `C` such that the profile holds the helical
+flux the crash removes). The mixing radius is the first mesh point where the helical flux, the sum from the axis of
+`1/q - 1` weighted with the cross-section's area between two surfaces, is back below its value on the axis. With q
+above 1 on the first mesh point that is the first point, and the crash changes nothing, whatever q is further out.
+When the flux is back below its axis value on no mesh point, the mixing radius is the last one: the crash mixes the
+whole plasma, and bit 4 rewrites q up to the edge (to values below 1 if q was below 1 on every point), which leaves
+the plasma current `AJTTOR` off `RIP` for that step. A crash comes when q on the axis has been below 1 for `TPRST` in
+all since the last one (to half a step; with `TPRST` below `DT`/2, at every step whatever q is). Under `MODELG` 3, 5
+and 8 q is the equilibrium file's at every step, and bit 4 changes nothing.
 
 `MDLUF`:
 
@@ -364,6 +499,7 @@ Active when `MDLIC ≠ 0`.
 | `PICR0`  | double | 0.0 | m | radial centre of power deposition |
 | `PICRW`  | double | 0.5 | m | radial width of power deposition |
 | `PICNPR` | double | 2.0 | — | parallel refractive index $N_\parallel$ |
+| `PICTOT` | double | 0.0 | MW | total ICRF input power |
 
 ## 11. ECRF (Electron Cyclotron Range of Frequencies)
 
@@ -375,6 +511,7 @@ Active when `MDLEC ≠ 0`.
 | `PECR0`  | double | 0.0 | m | radial centre of power deposition |
 | `PECRW`  | double | 0.2 | m | radial width of power deposition |
 | `PECNPR` | double | 0.0 | — | parallel refractive index $N_\parallel$ |
+| `PECTOT` | double | 0.0 | MW | total ECRF input power |
 
 ## 12. LH (Lower Hybrid Range)
 
@@ -406,3 +543,33 @@ This is set via **`set_param_str`**, not `set_param`.
 ```python
 tr.set_param_str("KNAMEQ", "eqdata.ITER01")
 ```
+
+## 14. Equations solved and the particle source
+
+Which equations TR solves (`TR_EQS_SELECT`, `tr/trprep.f90`) and the Gaussian particle sources of `tr/trpsc.f90`
+(a gas puff). The densities move only with `MDLEQN = 1`: a source with `MDLEQN = 0` adds nothing.
+
+| Name | Type | Default | Unit | Meaning |
+|---|---|---|---|---|
+| `MDLEQB` | int switch | 1 | – | 1: B_θ (the current profile) evolved; 0: held at the start profile (`PROFJ1`). With `MODELG = 3` TR reloads ψ from the equilibrium every step, so the current profile stays the equilibrium's; but with 1 each step uses the current its B_θ equation solved, in the ohmic heating (`TRAJOH`) and in the q that `TRCALC` gives the transport and bootstrap models, while with 0 no B_θ equation is solved and the equilibrium's current is used: the temperatures move by up to about 0.6 % on the cases measured (task-web-client#211: a PLATO-shaped equilibrium, `Te0` 228.19 eV with 1 and 226.88 eV with 0) |
+| `MDLEQN` | int switch | 0 | – | 0: densities held at the start profiles; 1: evolved |
+| `MDLEQE` | int switch | 0 | – | with `MDLEQN = 1`: 0 solves the ion densities and takes the electrons from quasi-neutrality; 1 solves both; 2 solves the electrons and takes the bulk ions from quasi-neutrality, only for `NSMAX = 2` with a hydrogen or deuterium species 2 of charge 1, no impurity density (`MDLIMP = 0`, or `MDLIMP` 1–4 with `PNC` = `PNFE` = 0) and no UFILE (`tr/trexec.f90` adds the other species instead of subtracting them) |
+| `MDLPSC` | int switch | 0 | – | 0: no particle source; 1: `NPSCMAX` Gaussian sources |
+| `NPSCMAX` | int | 1 | – | number of sources, 0..10 (`NPSCM`) |
+| `PSCTOT[i]` | double[10] | 0.0 | 10²⁰ s⁻¹ | total rate of source i (its profile is normalised to it over the plasma volume; a source far from every mesh point puts it all where it is nearest) |
+| `PSCR0[i]` | double[10] | 0.0 | m | centre of source i, in metres of minor radius (RA·ρ), not in ρ |
+| `PSCRW[i]` | double[10] | 0.5 | m | width of source i: S ∝ exp(−((RA·ρ − PSCR0)/PSCRW)²); positive, at least 1e-10 m |
+| `NSPSC[i]` | int[10] | 2 | – | ion species source i feeds, 2..NSMAX; the electrons get PZ times as many |
+
+`tr_run` refuses, before the run, and `validate()` reports: `MDLEQB`, `MDLEQN` or `MDLPSC` outside {0, 1}; `MDLEQE`
+outside {0, 1, 2}, `MDLEQE` 1 or 2 with `MDLEQN = 0`, and `MDLEQE = 2` outside the case above; and with `MDLPSC = 1`,
+`NPSCMAX` outside 0..10, and for each source i ≤ `NPSCMAX` an `NSPSC[i]` outside 2..NSMAX, a `PSCRW[i]` ≤ 0 or
+below 1e-10 m, or a `|PSCR0[i]|` above 1e10 m. These indexed an array out of bounds, ended in NaN, ran as another value
+without a word, gave wrong densities, or stopped inside `tr_prep` (`MDLEQB = 2`, `MDLEQE` without `MDLEQN`); a
+negative width is the same Gaussian as its absolute value and is refused so that the sign means nothing. With a UFILE
+(`MDLUF ≠ 0`) `tr_prep` may change NSMAX (`TR_EQS_SELECT` adds carbon when the UFILE has an impurity), so a source
+must feed species 2 and `MDLEQE = 2` is refused: a deliberate restriction, since the species are known only in
+`tr_prep`.
+
+With NCLASS (`MDNCLS ≠ 0`), `MDLEQE = 1` (both densities solved, no quasi-neutrality) ended a PLATO case with a
+negative temperature within 100 steps of 10 µs; `MDLEQE` 0 and 2 run it.

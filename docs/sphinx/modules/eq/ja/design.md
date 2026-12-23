@@ -20,7 +20,7 @@ C から呼ばれる関数は **6 つ** + `eq_validate` と `eq_save`. 標準の
 | `eq_run`            | `eq_api_run`            | `mode` 引数で動作切り替え (時間発展なし) |
 | `eq_get_state`      | `eq_api_get_state`      | EQCOMM のスカラー・ψ-面プロファイルを C 構造体にコピー |
 | `eq_finalize`       | `eq_api_finalize`       | `eq_bpsd_reset` で SAVE フラグを再起動 |
-| `eq_validate`       | `eq_api_validate`       | グリッド寸法 + `KNAMEQ` ファイル存在チェック |
+| `eq_validate`       | `eq_api_validate`       | グリッド寸法, 読み込むファイル (`KNAMEQ`, `MODELG=8` では `KNAMEQ2`), 拒否される `MODELG=15`, Grad-Shafranov 求解では壁とそのグリッド (`RB >= RA`, `RB < RR`)・電流の符号・箱 (`parameter-setting`) |
 | `eq_save`           | `eq_api_save`           | 直前の `eq_run` の平衡を `KNAMEQ` のファイルに保存 (`EQSAVE`). ファイルを開けない, または書いた長さより短い場合はエラー |
 
 すべて `BIND(C, NAME="eq_xxx")` で C ABI シンボルを固定しています.
@@ -31,22 +31,28 @@ C から呼ばれる関数は **6 つ** + `eq_validate` と `eq_save`. 標準の
 
 | `mode` | 挙動 | 元 CLI |
 |---|---|---|
-| 0 | `EQCALC` (解析的 G-S 解) + `EQCALQ` (post-processing) | `R` → `F` |
+| 0 | `EQCALC` (Grad-Shafranov 求解) + `EQCALQ` (post-processing) | `R` → `F` |
 | 1 (既定) | `equnit::eq_load` — `KNAMEQ` のファイルを読み平衡を構築 | `L` |
 | 2 以上 | (将来拡張用) — `EqlibNotImplementedError` | — |
+| 負 | `EQ_ERR_INVALID` — `EqlibInvalidParamError` | — |
 
 `tr` の `tr_run(ntmax)` とは引数の意味が違うので注意してください.
 
 ```{note}
-`mode=0` は `MODELG ∈ {0, 1, 2}` (解析的幾何) で使います. 装置パラメータ
+`mode=0` は `MODELG ∈ {0, 1, 2}` (ファイルを使わない幾何) で使います. 装置パラメータ
 (`RR`, `RA`, `BB`, `RIP`) と圧力・電流プロファイル係数 (`PP*`, `PJ*`,
-`FF*` 等) から解析的に Grad-Shafranov を解きます. 元 `eqx2` CLI の `R`
+`FF*` 等) から固定境界の Grad-Shafranov 方程式を数値的に解きます (`EQCALC` は
+ψ の相対変化が `EPSEQ` を下回るまで, 最大 `NLPMAX` 回反復. 出発点は磁気軸を `RR` に
+置いた放物型の ψ, `MDLEQW = 1` ではメッシュと境界が同じ場合に, ライフサイクル内で
+最後に収束した解: `parameters.md` の 11 節). 元 `eqx2` CLI の `R`
 (Run) コマンドが対応する経路で, `EQCALC` で平衡を構築した後 `EQCALQ` で
 post-processing して `qaxis`, `qsurf`, `betat`, `betap`, `pvol` 等の
 診断量を埋めます.
 
-`mode=1` は `MODELG ∈ {3, 5, 8}` (ファイル系) で使い, `KNAMEQ` で指定
-された EQDSK ファイルを読み込みます.
+`mode=1` は `MODELG ∈ {3, 5, 8, 9, 25}` (ファイル系) で使い, `KNAMEQ` で指定
+されたファイルを読み込みます (`eqfile.f90` の `EQ_READ`: 3 と 9 は TASK/EQ 形式,
+5 と 25 は G-EQDSK 形式, 8 は QST/JAEA 形式の 2 ファイルで `KNAMEQ2` も読む.
+固定の `eqdb.dat` を読む `MODELG = 15` は拒否します).
 ```
 
 ### C 構造体レイアウト (`eq_state_t`)
@@ -72,9 +78,9 @@ typedef struct {
 
 ## パラメータレジストリ (`eq_param_registry.f90`)
 
-`tr` と同じ `SELECT CASE` 方式で約 94 ケースを公開します.
+`tr` と同じ `SELECT CASE` 方式で約 95 ケースを公開します.
 
-- **78 個の数値スカラー**: `RR`, `RA`, `BB`, `RIP`, `Q0`, `QA`,
+- **83 個の数値スカラー**: `RR`, `RA`, `BB`, `RIP`, `Q0`, `QA`,
   `EPSEQ`, `MODELG`, `MDLEQF` など
 - **5 個の配列ファミリ**:
   - `PSIB[0..5]` — **0-origin** (eqcom1_mod の宣言 `PSIB(0:5)` 由来)
@@ -92,7 +98,7 @@ typedef struct {
 **6 番目** の関数 `eq_set_param_str` の存在理由です.
 
 `tr` も後から `tr_set_param_str` を追加しましたが, eq では設計初期から
-EQDSK ファイル名を扱うため必須でした.
+平衡ファイル名を扱うため必須でした.
 
 ## ライブラリ内部のソース構成
 
@@ -101,14 +107,14 @@ EQDSK ファイル名を扱うため必須でした.
 | グループ | 主なファイル | 役割 |
 |---|---|---|
 | **API 層**           | `eq_api.f90`, `eq_param_registry.f90`, `eq_state.f90` | C ABI エントリ. 物理カーネルには触れない |
-| **メインソルバ**     | `eqcalq.f90`, `eqcalc.f90`, `eqcalv.f90`, `equnit.f90` | Grad-Shafranov 反復, 自由境界計算 |
+| **メインソルバ**     | `eqcalq.f90`, `eqcalc.f90`, `eqcalv.f90`, `equnit.f90` | 与えた境界の内側での Grad-Shafranov 反復 (自由境界ソルバ `eqcalx.f` の EQCALX はビルドされない: `eq/Makefile` のどのソースリストにもなく, 呼び出す箇所もない) |
 | **プロファイル**     | `eqfunc.f90`, `eqsub.f90`, `eqsplf.f90`, `eqgetp.f90` | $p(\psi)$, $F(\psi)$, $q(\psi)$ の評価 |
 | **共通モジュール**   | `eqcom0_mod.f90`〜`eqcom3_mod.f90`, `equcom.f90` | グローバル状態 (COMMON ブロックを MODULE 化) |
-| **入出力**           | `eqfile.f90`, `equread.f90`, `eq-eqdsk.f90`, `eqgout.f90` | EQDSK 読み, 結果出力 |
+| **入出力**           | `eqfile.f90`, `equread.f90`, `eq-eqdsk.f90`, `eq-qst.f90`, `eqgout.f90` | 平衡ファイル読み (TASK/EQ, G-EQDSK, QST/JAEA, `eqdb.dat`), 結果出力 |
 | **BPSD 連携**        | `eqbpsd.f90`, `eqintf.f90`, `equintf.f90` | モジュール間データ橋渡し |
 | **グラフィクス**     | `eq_graphics_stubs.f90`, `eqgsub.f90` | ライブラリ版ではスタブ化 |
 | **対話メニュー**     | `eqmenu.f90` | `eqx2` CLI 専用 (ライブラリ版では未使用) |
-| **その他**           | `eq-qst.f90`, `eqlib.f90`, `eqrppl.f90` | 補助ルーチン |
+| **その他**           | `eqlib.f90`, `eqrppl.f90` | 補助ルーチン |
 
 ## F90 モダナイゼーション (F-1 〜 F-5)
 
@@ -136,6 +142,15 @@ F-5 完了で `eq/` 配下のソースは F90 のみ. 他モジュールから
 - これを忘れると suite-level SEGV (テストの `test_reinit_divergence`)
   が再発します.
 - 詳細は issue #110 / PR #163 を参照.
+
+ウォームスタート (`MDLEQW = 1`) のために保持する解 (最後に収束した求解の ψ, 磁気軸,
+磁束と, その求解のメッシュ寸法と境界入力. `eq/eqcalc.f90` の `eqwarm_mod`) も同じ種類の
+状態です. すべてのライブラリの init が `eq_init` 経由で通る `EQINIT` がこれを捨て
+(`EQWARM_DROP`), `EQFINI` と `eq_api_finalize` も捨てます. したがって, あるライフサイクルが
+別のライフサイクルの解から始まることはなく, 最初の求解は必ずコールドスタートです.
+`EQCALC` は `MDLEQW = 1` で `EQLOOP` が 0 を返したときだけ保存し, `MDLEQW` が 1 以外の
+求解では捨てるので, 既定値では何も確保せず, 何も複写しません. この状態は `eq_state_t` には
+含まれず, どのファイルにも書かれません.
 
 ## PIC ビルドの依存関係
 

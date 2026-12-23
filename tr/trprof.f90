@@ -22,6 +22,15 @@ CONTAINS
 
       CALL TR_EDGE_DETERMINER(0)
       CALL TR_EDGE_SELECTOR(0)
+!     Note: unlike TRCALC/TRMDLT this routine widens and never narrows, so
+!     tr_prep returns with NRMAX=NROMAX at RHOA/=1 until the first TRCALC
+!     narrows it.  Left as upstream has it: it is a missing narrow, not a
+!     missed early exit, and two callers DO depend on the wide value --
+!     tr_prof_impurity and tr_prof_current (trprep.f90:181,189) both run
+!     after this and initialise the outer region.  A narrow added here would
+!     truncate them; if the asymmetry is ever closed the place is the end of
+!     tr_prep.  The library keeps the wide value between its calls too
+!     (tr_api's whole_mesh_after_loop): RHOA is in tr_param_registry.
       IF(RHOA.NE.1.D0) NRMAX=NROMAX
       DO NR=1,NRMAX
          RG(NR) = DBLE(NR)*DR
@@ -323,10 +332,19 @@ CONTAINS
          PNSS(7)=PNS(7)
          PNSS(8)=PNS(8)
          IF(RHOA.NE.1.D0) THEN
-            PNSSA(1)=PNSA(1)
-            PNSSA(2:NSMAX)=PNSA(2:NSMAX)*DILUTE
-            PNSSA(7)=PNSA(7)
-            PNSSA(8)=PNSA(8)
+            IF(MDLUF.EQ.0) THEN
+!              No data: the density at rho = RHOA is the start profile's
+!              there (TR_EDGE_DETERMINER), as diluted above. PNSA is read
+!              from data only and is 0 here.
+               PNSSA(1:NSMAX)=RN(NRAMAX,1:NSMAX)
+               PNSSA(7)=RN(NRAMAX,7)
+               PNSSA(8)=RN(NRAMAX,8)
+            ELSE
+               PNSSA(1)=PNSA(1)
+               PNSSA(2:NSMAX)=PNSA(2:NSMAX)*DILUTE
+               PNSSA(7)=PNSA(7)
+               PNSSA(8)=PNSA(8)
+            ENDIF
          ENDIF
       ELSE
          PNSS(1:NSMAX)=PNS(1:NSMAX)

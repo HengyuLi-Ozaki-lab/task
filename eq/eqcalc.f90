@@ -16,6 +16,53 @@
 !       (IMPLICIT COMPLEX*16(C),REAL*8(A,B,D-F,H,O-Z)) and USEs the F-1
 !       MODULEs (eqcom0/1/2_mod) for COMMON symbols.
 !
+!   ************************************************
+!   **  Cached factorization of the GS band matrix **
+!   ************************************************
+!
+!     The band matrix Q depends only on the mesh and the boundary shape
+!     (EQDEFB, EQBAND), not on PSI or the current, so it is the same in
+!     every Picard iteration and, for a fixed shape, in every re-solve.
+!     EQFACT factors it once and keeps the factors; it factors again only
+!     when Q differs, bit for bit, from the matrix last factored.
+!     The cache lives as long as the process, also after the library's
+!     finalize: every solve compares its own Q with QSRC first, so it never
+!     uses factors of another matrix. NFACT and NREUSE count factorizations
+!     and reuses since the process started (diagnostics; nothing reads them).
+!
+      MODULE eqfact_mod
+      IMPLICIT NONE
+      PRIVATE
+      PUBLIC :: QSRC, QF, QAM, IQPV, NQC, LQC, LQM, FACT_OK, NFACT, NREUSE
+      REAL(8), ALLOCATABLE, SAVE :: QSRC(:,:), QF(:,:), QAM(:,:)
+      INTEGER, ALLOCATABLE, SAVE :: IQPV(:)
+      INTEGER, SAVE :: NQC=0, LQC=0, LQM=0, NFACT=0, NREUSE=0
+      LOGICAL, SAVE :: FACT_OK=.FALSE.
+      END MODULE eqfact_mod
+!
+!     The solve kept for a warm start (MDLEQW=1, task-web-client #300).
+!
+!     PSIW and the five scalars are PSI on the solve mesh and PSI0, PSIPA,
+!     PSITA, RAXIS, ZAXIS as EQLOOP left them when the solve before
+!     converged. The rest is what that solve's mesh and boundary were made
+!     from (EQMESH and EQDEFB: NTGMAX, NSGMAX, RR, RA, RKAP, RDLT) and what
+!     the R-Z grid of every iteration is made from (EQTORZ: RR, RB, RKAP,
+!     NRGMAX, NZGMAX): a solve starts from PSIW only when all nine are its
+!     own. The arrays on the volume mesh are not kept: the cold start that
+!     precedes EQWARM_GET has set them.
+!     Something is kept exactly while PSIW is allocated: from a solve that
+!     converged with MDLEQW=1 (EQWARM_PUT) to EQWARM_DROP, which EQINIT,
+!     EQFINI and eq_finalize call, and a set of MDLEQW to 0, and EQCALC for
+!     a solve with MDLEQW other than 1 or one that did not converge.
+      MODULE eqwarm_mod
+      IMPLICIT NONE
+      REAL(8), ALLOCATABLE, SAVE :: PSIW(:,:)
+      REAL(8), SAVE :: PSI0W=0.D0, PSIPAW=0.D0, PSITAW=0.D0
+      REAL(8), SAVE :: RAXISW=0.D0, ZAXISW=0.D0
+      INTEGER, SAVE :: NTGW=0, NSGW=0, NRGW=0, NZGW=0
+      REAL(8), SAVE :: RRW=0.D0, RAW=0.D0, RBW=0.D0, RKAPW=0.D0, RDLTW=0.D0
+      END MODULE eqwarm_mod
+!
 !   **************************************
 !   **       CALCULATE EQUILIBRIUM      **
 !   **************************************
@@ -28,6 +75,7 @@
       USE eqcom2_mod
       IMPLICIT COMPLEX*16(C),REAL*8(A,B,D-F,H,O-Z)
       INTEGER, INTENT(OUT) :: IERR
+      CHARACTER(LEN=LEN(EQ_ERRMSG)) :: KERRMSG
 
       IERR=0
       CALL EQMESH
@@ -36,13 +84,132 @@
       ELSE
          CALL EQPSIR
       ENDIF
+!
+!     MDLEQW=1: start from the solve before, when it converged on this
+!     mesh and boundary: EQWARM_GET puts its PSI and axis over the cold
+!     start just made. Any other value is the cold start, with nothing
+!     kept (a value set through the namelist comes here unchecked).
+!
+      LWARM=0
+      IF(MDLEQW.EQ.1) THEN
+         KERRMSG=EQ_ERRMSG
+         CALL EQWARM_GET(LWARM)
+         IF(LWARM.EQ.1.AND.NPRINT.GE.1) WRITE(6,'(A)') &
+              ' EQCALC: warm start from the last converged solve (MDLEQW=1)'
+      ELSE
+         CALL EQWARM_DROP
+      ENDIF
       CALL EQDEFB
       CALL EQLOOP(IERR)
+!
+!     A warm start that did not end converged is not handed on, whatever
+!     its status (100, NLPMAX iterations without convergence, included):
+!     the solve is made again from the cold start, as if the warm one had
+!     not been tried, and its result and status are what the caller gets.
+!
+      IF(LWARM.EQ.1.AND.IERR.NE.0) THEN
+         WRITE(6,'(A,I0,A)') ' EQCALC: the warm start failed (IERR=',IERR, &
+              '): solving again from the cold start'
+         EQ_ERRMSG=KERRMSG
+         IF(Q0*QA.GT.0.D0) THEN
+            CALL EQPSIN
+         ELSE
+            CALL EQPSIR
+         ENDIF
+         CALL EQDEFB
+         CALL EQLOOP(IERR)
+      ENDIF
+!     What is kept is this solve, if it converged, and nothing otherwise.
+      IF(MDLEQW.EQ.1) THEN
+         IF(IERR.EQ.0) THEN
+            CALL EQWARM_PUT
+         ELSE
+            CALL EQWARM_DROP
+         ENDIF
+      ENDIF
          IF(IERR.NE.0.AND.IERR.NE.100) RETURN
       CALL EQTORZ
       CALL EQCALP
       RETURN
       END
+!
+!   ************************************************
+!   **   The solve kept for a warm start (MDLEQW)  **
+!   ************************************************
+!
+!     EQWARM_PUT: keep the solve EQLOOP has just converged to.
+!
+      SUBROUTINE EQWARM_PUT
+
+      USE plcomm
+      USE eqcom0_mod
+      USE eqcom1_mod
+      USE eqcom2_mod
+      USE eqwarm_mod
+      IMPLICIT NONE
+
+      IF(ALLOCATED(PSIW)) THEN
+         IF(SIZE(PSIW,1).NE.NTGMAX.OR.SIZE(PSIW,2).NE.NSGMAX) DEALLOCATE(PSIW)
+      ENDIF
+      IF(.NOT.ALLOCATED(PSIW)) ALLOCATE(PSIW(NTGMAX,NSGMAX))
+      PSIW(1:NTGMAX,1:NSGMAX)=PSI(1:NTGMAX,1:NSGMAX)
+      PSI0W=PSI0
+      PSIPAW=PSIPA
+      PSITAW=PSITA
+      RAXISW=RAXIS
+      ZAXISW=ZAXIS
+      NTGW=NTGMAX
+      NSGW=NSGMAX
+      NRGW=NRGMAX
+      NZGW=NZGMAX
+      RRW=RR
+      RAW=RA
+      RBW=RB
+      RKAPW=RKAP
+      RDLTW=RDLT
+      RETURN
+      END SUBROUTINE EQWARM_PUT
+!
+!     EQWARM_GET: LWARM=1 and PSI, PSI0, PSIPA, PSITA, RAXIS, ZAXIS of the
+!     kept solve, when one is kept for this mesh and boundary; else
+!     LWARM=0 and nothing touched.
+!
+      SUBROUTINE EQWARM_GET(LWARM)
+
+      USE plcomm
+      USE eqcom0_mod
+      USE eqcom1_mod
+      USE eqcom2_mod
+      USE eqwarm_mod
+      IMPLICIT NONE
+      INTEGER, INTENT(OUT) :: LWARM
+
+      LWARM=0
+      IF(.NOT.ALLOCATED(PSIW)) RETURN
+      IF(NTGW.NE.NTGMAX.OR.NSGW.NE.NSGMAX.OR. &
+         NRGW.NE.NRGMAX.OR.NZGW.NE.NZGMAX) RETURN
+      IF(RRW.NE.RR.OR.RAW.NE.RA.OR.RBW.NE.RB.OR. &
+         RKAPW.NE.RKAP.OR.RDLTW.NE.RDLT) RETURN
+      PSI(1:NTGMAX,1:NSGMAX)=PSIW(1:NTGMAX,1:NSGMAX)
+      PSI0=PSI0W
+      PSIPA=PSIPAW
+      PSITA=PSITAW
+      RAXIS=RAXISW
+      ZAXIS=ZAXISW
+      LWARM=1
+      RETURN
+      END SUBROUTINE EQWARM_GET
+!
+!     EQWARM_DROP: keep nothing (a no-op when nothing is kept).
+!
+      SUBROUTINE EQWARM_DROP
+
+      USE eqwarm_mod
+      IMPLICIT NONE
+
+      IF(ALLOCATED(PSIW)) DEALLOCATE(PSIW)
+      RETURN
+      END SUBROUTINE EQWARM_DROP
 !
 !   ************************************************
 !   **       Mesh Definition (sigma, theta)       **
@@ -327,11 +494,29 @@
       INTEGER, INTENT(OUT) :: IERR
 
       IERR=0
-
+!     Re-solving replaces the equilibrium (EQCALC and the menu's C
+!     command both come through here), so QQPS is no longer a g-eqdsk
+!     file's q column: let EQCALQ recompute it.
+      QQPS_FROM_FILE=.FALSE.
+!
+!     ----- Adaptive under-relaxation of the GS Picard iteration -----
+!     A full Picard step (PSI <- solution) oscillates for stiff (high-q,
+!     low-current) equilibria. Damp the update when the residual grows and
+!     relax back towards a full step while it decreases.
+      OMEGA=1.D0
+      SULMP=1.D30
+!
       DO NLOOP=1,NLPMAX
-         CALL EQBAND
+         EQ_NLOOP=NLOOP
+         IF(NLOOP.EQ.1) THEN
+            CALL EQBAND
+            CALL EQFACT
+         ENDIF
          CALL EQRHSV(IERR)
-         IF(IERR.NE.0) RETURN
+         IF(IERR.NE.0) THEN
+            EQ_NLOOP=0
+            RETURN
+         ENDIF
          CALL EQSOLV
 
          SUM0=0.D0
@@ -343,12 +528,28 @@
             ENDDO
          ENDDO
          SUML=SQRT(SUM1/SUM0)
-
+!
+!        --- adapt the relaxation factor and damp the just-applied step ---
+         IF(SUML.GT.SULMP) THEN
+            OMEGA=MAX(0.1D0,0.5D0*OMEGA)
+         ELSE
+            OMEGA=MIN(1.D0,1.2D0*OMEGA)
+         ENDIF
+         SULMP=SUML
+         IF(OMEGA.LT.1.D0) THEN
+            DO NSG=1,NSGMAX
+               DO NTG=1,NTGMAX
+                  PSI(NTG,NSG)=PSI(NTG,NSG)-(1.D0-OMEGA)*DELPSI(NTG,NSG)
+               ENDDO
+            ENDDO
+         ENDIF
+!
          IF(SUML.LT.EPSEQ) THEN
             IF(NPRINT.GE.1) THEN
                WRITE(6,'(A,1P4E14.6,I5)') &
                  'SUML,R/ZAXIS,PSI0=',SUML,RAXIS,ZAXIS,PSI0,NLOOP
             ENDIF
+            EQ_NLOOP=0
             RETURN
          ELSE
             IF((NPRINT.EQ.1.AND.NLOOP.EQ.1).OR. &
@@ -358,6 +559,7 @@
             ENDIF
          ENDIF
       ENDDO
+      EQ_NLOOP=0
 
       IF(NPRINT.GE.1) THEN
          WRITE(6,'(A,1P4E14.6,I5)') &
@@ -540,9 +742,16 @@
             CALL EQJPSI(PSIPNL,HJPSID,HJPSI)
             CALL EQTPSI(PSIPNL,TPSI,DTPSI)
             CALL EQOPSI(PSIPNL,OMGPSI,DOMGPSI)
+!           T = 2*pi*R*B_phi of the current HJT above (psi is the total
+!           poloidal flux). From j_zeta0 = -2*pi*RRC*dp/dpsi
+!           - T*dT/dpsi/(2*pi*mu0*RRC), with p = p(psi,RRC), integrated
+!           from the boundary:
+!             T**2 = (2*pi*BB*RR)**2 + 4*pi*mu0*RRC*TJ*int(HJPSI dpsi)
+!                    - 8*pi**2*mu0*RRC**2*p(psi,RRC)
+!           Same expression for TTV and TTPS below.
             TT(NTG,NSG)=SQRT((2.D0*PI*BB*RR)**2 &
                        +2.D0*RMU0*RRC &
-                       *(2.D0*PI*TJ*HJPSID-RRC*PPSI &
+                       *(2.D0*PI*TJ*HJPSID-4.D0*PI**2*RRC*PPSI &
                        *EXP(RRC**2*OMGPSI**2*AMP/(2.D0*TPSI))))
             RHO(NTG,NSG)=(PPSI*AMP/TPSI) &
                         *EXP(RMM(NTG,NSG)**2*OMGPSI**2*AMP/(2.D0*TPSI))
@@ -741,9 +950,10 @@
             CALL EQJPSI(PSIPNL,HJPSID,HJPSI)
             CALL EQTPSI(PSIPNL,TPSI,DTPSI)
             CALL EQOPSI(PSIPNL,OMGPSI,DOMGPSI)
+!           T**2 as for TT in the MDLEQF=0 branch above
             TTVL=SQRT((2.D0*PI*BB*RR)**2 &
                         +2.D0*RMU0*RRC &
-                        *(2.D0*PI*TJ*HJPSID-RRC*PPSI &
+                        *(2.D0*PI*TJ*HJPSID-4.D0*PI**2*RRC*PPSI &
                         *EXP(RRC**2*OMGPSI**2*AMP/(2.D0*TPSI))))
          ELSEIF (IMDLEQF.EQ.1) THEN
             CALL EQPPSI(PSIPNL,PPSI,DPPSI)
@@ -783,6 +993,7 @@
       SUBROUTINE EQSOLV
 
       USE libbnd
+      USE eqfact_mod
       USE plcomm
       USE eqcom0_mod
       USE eqcom1_mod
@@ -822,10 +1033,15 @@
 !         WRITE(6,'(1p5E12.4)') FJT(I),(Q(J,I),J=1,4*NTGMAX-1)
 !      ENDDO
 
-      CALL BANDRD(Q,FJT,NTGMAX*NSGMAX,4*NTGMAX-1,MWM,IERR)
+      IF(FACT_OK) THEN
+         CALL BANDRD_SOLVE(QF,FJT,NQC,LQC,LQC,QAM,LQM,IQPV)
+      ELSE
+         CALL EQBAND
+         CALL BANDRD(Q,FJT,NTGMAX*NSGMAX,4*NTGMAX-1,MWM,IERR)
          IF(IERR.NE.0) THEN
             WRITE(6,*) 'XX EQSOLV: BANDRD ERROR: IERR = ',IERR
          ENDIF
+      ENDIF
 !
 !      WRITE(6,'(1p5E12.4)') (FJT(I),I=1,2*NTGMAX)
 
@@ -845,6 +1061,63 @@
          DELPSI(NTG,NSG)=PSI(NTG,NSG)-PSIOLD(NTG,NSG)
       ENDDO
       ENDDO
+      RETURN
+      END
+!
+!   ************************************************
+!   **   Factor Q, or reuse the cached factors    **
+!   ************************************************
+!
+      SUBROUTINE EQFACT
+
+      USE libbnd
+      USE eqfact_mod
+      USE plcomm
+      USE eqcom0_mod
+      USE eqcom1_mod
+      USE eqcom2_mod
+      USE, INTRINSIC :: ISO_FORTRAN_ENV, ONLY: INT64
+      IMPLICIT NONE
+      INTEGER :: N, L, LM, IERR, I, J
+      LOGICAL :: SAME
+
+      N=NTGMAX*NSGMAX
+      L=4*NTGMAX-1
+      LM=(L-1)/2
+      IF(FACT_OK.AND.N.EQ.NQC.AND.L.EQ.LQC) THEN
+!        Compare the bits, not the values: +0 .EQ. -0 holds, but the two
+!        can give zeros of different sign in the solution.
+         SAME=.TRUE.
+         CMP: DO J=1,N
+            DO I=1,L
+               IF(TRANSFER(Q(I,J),1_INT64).NE. &
+                  TRANSFER(QSRC(I,J),1_INT64)) THEN
+                  SAME=.FALSE.
+                  EXIT CMP
+               ENDIF
+            ENDDO
+         ENDDO CMP
+         IF(SAME) THEN
+            NREUSE=NREUSE+1
+            RETURN
+         ENDIF
+      ENDIF
+      IF(N.NE.NQC.OR.L.NE.LQC) THEN
+         IF(ALLOCATED(QSRC)) DEALLOCATE(QSRC,QF,QAM,IQPV)
+         ALLOCATE(QSRC(L,N),QF(L,N),QAM(LM,N),IQPV(N))
+         NQC=N
+         LQC=L
+         LQM=LM
+      ENDIF
+      QSRC(1:L,1:N)=Q(1:L,1:N)
+      QF(1:L,1:N)=Q(1:L,1:N)
+      CALL BANDRD_FACTOR(QF,N,L,L,QAM,LM,IQPV,IERR)
+      IF(IERR.NE.0) THEN
+         FACT_OK=.FALSE.
+      ELSE
+         FACT_OK=.TRUE.
+      ENDIF
+      NFACT=NFACT+1
       RETURN
       END
 !
@@ -1065,9 +1338,10 @@
             CALL EQOPSI(PSIPNL,OMGPSI,DOMGPSI)
             PPPS(NPS)=PPSI
             OMPS(NPS)=OMGPSI
+!           T**2 as for TT in EQRHSV (MDLEQF=0)
             TTPS(NPS)=SQRT((2.D0*PI*BB*RR)**2 &
                         +2.D0*RMU0*RRC &
-                        *(2.D0*PI*TJ*HJPSID-RRC*PPSI &
+                        *(2.D0*PI*TJ*HJPSID-4.D0*PI**2*RRC*PPSI &
                         *EXP(RRC**2*OMGPSI**2*AMP/(2.D0*TPSI))))
             TEPS(NPS)=TPSI/(AEE*1.D3)
          ELSEIF (IMDLEQF.EQ.1) THEN

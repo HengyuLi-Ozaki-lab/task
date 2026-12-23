@@ -25,7 +25,7 @@
 | `DT` × `NTMAX` | `T` (時刻) | `T = DT × NTMAX` | run 完了時の最終時刻 |
 | `NSMAX` | `state.nsmax` | `nsmax = NSMAX` | 出力配列の第 2 軸サイズ |
 | `RIPS = RIPE` | プラズマ電流 | 全時刻で `Ip = RIPS` (定常) | 異なる値だと線形傾斜 |
-| `RIPS ≠ RIPE` | プラズマ電流 | 時刻 0 で `RIPS`, 終了時刻で `RIPE`, 線形補間 | — |
+| `RIPS ≠ RIPE` | プラズマ電流 | 時刻 0 で `RIPS`, 以後線形. 最後のステップは `RIPE` より 1 増分少ない電流で解かれる (`AJTTOR`; `RIP` は既に `RIPE`) | ステップは `RIP` で解かれ, `RIP` は解いた後に増分を加える |
 | `MODELG = 3` | 必須入力 | `KNAMEQ` のファイル存在が必要 | 無いと {doc}`parameter-setting` の `validate()` が `FILE_MISSING` |
 | `MDLNB = 0` | NBI 系 | `PNBR0`, `PNBRW`, `PNBENG`, `PNBRTG` 全て無視 | — |
 | `MDLEC = 0` | ECRF 系 | `PECCD`, `PECR0`, `PECRW`, `PECNPR` 無視 | — |
@@ -55,7 +55,7 @@
 
 | 入力 | 主に影響する出力 | 方向 | 物理的根拠 |
 |---|---|---|---|
-| `RIPS` ↑ | `AJT` (全電流) | = | 直接決まる |
+| `RIPS` ↑ | `AJTTOR` (プラズマ電流; `MODELG` 2 かつ `MDLUF` 0 では `AJT` も) | = | `MODELG` 2, 9 では直接決まる. ファイルの平衡 (`MODELG` 3, 5, 8) では `RIPS`, `RIPE` はその電流で置き換わる |
 | `RIPS` ↑ | `Q0`, `QP` (全 $q$) | ↓ | $q \propto B / I_p$ |
 | `RIPS` ↑ | `RQ1` ($q=1$ 面の半径) | ↑ | $q$ プロファイル全体が下がるので $q=1$ 面が外側へ |
 | `RIPS` ↑ | `BETAN` (規格化 $\beta$) | ↓ | $\beta_N = \beta_A / (I_p/(aB))$ — 分母増 |
@@ -82,11 +82,11 @@
 | 入力 | 主に影響する出力 | 方向 | 物理的根拠 |
 |---|---|---|---|
 | `MDLNB ≥ 1` (NBI ON) | `WPT` | ⊕↑ | 外部加熱パワーが加わる |
-| `MDLNB ≥ 1` | `AJT` | ⊕↑ | NB 駆動電流分が加わる |
+| `MDLNB ≥ 1`, `PNBCD` > 0 | `AJNBT` | ⊕↑ | NB 駆動電流. 電流を指定した計算 (`MDLCD` 0) では総電流は変わらず, オーミック電流 (`AJOHT`) と置き換わる |
 | `MDLNB ≥ 1` | `TAUE1` | 〜↓ | Power degradation: $\tau_E \propto P^{-0.5{\sim}-0.7}$ |
 | `PNBENG` ↑ | NB ドライブ電流 | ↑ | 高エネルギービームほど CD 効率が上がる |
 | `MDLEC ≥ 1` (ECRF ON) | `WPT`, $T_e$ プロファイル | ⊕↑ | 局所電子加熱 |
-| `MDLLH ≥ 1` (LH ON) | `AJT` | ⊕↑ | LH 電流駆動 |
+| `MDLLH ≥ 1` (LH ON), `PLHTOT` > 0, `PLHCD` > 0 | `AJRFT` | ⊕↑ | LH 電流駆動 (`PLHCD` と吸収パワーに比例, `tr/trprf.f90`). 電流を指定した計算ではオーミック電流と置き換わる |
 | `MDLLH ≥ 1`, `PLHTOT` ↑ | `WPT` | ⊕↑ | 入力パワー比例 |
 | `MDLIC ≥ 1` (ICRF ON) | $T_i$ プロファイル | ⊕↑ | 局所イオン加熱 |
 | `PNBR0`, `PECR0` を中心側へ | プロファイルピーキング | ↑ | 加熱位置で温度勾配が立つ |

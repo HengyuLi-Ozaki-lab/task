@@ -1,13 +1,14 @@
 # Registered Input Parameters
 
-`eq/eq_param_registry.f90` registers a total of 94 entries (≈78 numeric
+`eq/eq_param_registry.f90` registers a total of 95 entries (83 numeric
 scalars, 5 array families, 7 strings). The names match the Fortran
 `/EQ/` namelist. Default values are set in `eq/eqinit.f90::EQINIT`.
 
 ## Required and recommended parameters
 
-Most parameters have defaults, so a minimal call to `run()` works
-without any explicit setting. However, some parameters become
+Most parameters have defaults, so a minimal call to `run(mode=0)` (the
+Grad-Shafranov solve) works without any explicit setting; `run()`, which is
+`mode=1`, also needs a file format in `MODELG` and fails with the default 2. However, some parameters become
 **required under specific conditions**, and others **should be
 overridden** to obtain physically meaningful results.
 
@@ -15,14 +16,14 @@ overridden** to obtain physically meaningful results.
 
 | Condition | Required parameter | Reason |
 |---|---|---|
-| `MODELG ∈ {3, 5, 8}` | **`KNAMEQ`** (string) | Equilibrium-data filename. If unset, `validate()` returns a `FILE_MISSING` diagnostic and `run()` produces an invalid equilibrium. |
+| `MODELG ∈ {3, 5, 8, 9, 25}` | **`KNAMEQ`** (string) | Equilibrium-data filename. If it is blank or names no file, `validate()` returns a `FILE_MISSING` diagnostic and `run()` fails, naming the file. `MODELG = 8` reads `KNAMEQ2` too. `MODELG = 15`, which reads the fixed file `eqdb.dat` instead, is refused by `run()` (its reader passes `equ_set_psi` one of the three arrays it takes, and the load of a well-formed file ended the process); `validate()` reports it as `OUT_OF_RANGE` on `MODELG`. |
 
 ```python
 eq.set_param("MODELG", 3)
 eq.set_param_str("KNAMEQ", "eqdata.ITER01")
 ```
 
-With `MODELG=2` (analytic toroidal geometry, the default) `KNAMEQ` is
+With `MODELG=2` (toroidal geometry, the default; solved with `run(mode=0)`) `KNAMEQ` is
 unused, so **strictly speaking nothing is required**.
 
 ### Strongly recommended (defaults are too generic)
@@ -190,7 +191,7 @@ These are checked against the compile-time maxima by `validate()`.
 | `NTHMAX` | int | 64  | poloidal mesh in flux coordinates |
 | `NSUMAX` | int | 65  | number of boundary points |
 | `NRVMAX` | int | 50  | radial mesh for surface averaging |
-| `NTVMAX` | int | 200 | poloidal mesh for surface averaging |
+| `NTVMAX` | int | 400 | poloidal mesh for surface averaging |
 | `NPFCMAX` | int | 0  | number of PF coils |
 
 ## 10. Iteration / convergence
@@ -198,10 +199,12 @@ These are checked against the compile-time maxima by `validate()`.
 | Name | Type | Default | Meaning |
 |---|---|---|---|
 | `EPSEQ`  | double | 1×10⁻⁶ | convergence tolerance for equilibrium iteration |
-| `NLPMAX` | int    | 20     | maximum number of equilibrium iterations |
+| `NLPMAX` | int    | 100    | maximum number of equilibrium iterations |
 | `EPSNW`  | double | 1×10⁻² | Newton-method convergence tolerance |
 | `DELNW`  | double | 1×10⁻² | derivative step size for Newton method |
 | `NLPNW`  | int    | 20     | maximum Newton iterations |
+
+Where the equilibrium iteration starts from is the switch `MDLEQW` of section 11.
 
 ## 11. Mode switches
 
@@ -215,11 +218,12 @@ These are checked against the compile-time maxima by `validate()`.
 | `MDLEQF` | int switch | 0 | which profiles to supply |
 | `MDLEQA` | int switch | 0 | choice of $\rho$ |
 | `MDLEQC` | int switch | 0 | poloidal-coordinate selector |
-| `MDLEQX` | int switch | 0 | free-boundary calculation method |
+| `MDLEQX` | int switch | 0 | free-boundary calculation method; read only by the free-boundary solver `eqcalx.f`, which is not built, so it changes nothing |
 | `MDLEQV` | int switch | 3 | $\psi$-extrapolation order in vacuum |
+| `MDLEQW` | int switch | 0 | where a solve (`run(mode=0)`) starts its iteration: 0 the cold start, 1 the last converged solve of the lifecycle (table below). `set_param` drops the fraction first (0.5 is 0, 1.5 is 1) and refuses a value whose integer part is not 0 or 1 |
 | `NPRINT` | int switch | 0 | output verbosity |
 | `IDEBUG` | int switch | 0 | debug output flag |
-| `MODEFR` | int switch | 0 | file-read mode of `FROPEN`: 0 reads the file named by `KNAMEQ`; 1 asks for a file name on unit 5 |
+| `MODEFR` | int switch | 0 | file-read mode of `FROPEN`. Only 0, which reads the file named by `KNAMEQ`, is taken: `set_param` refuses 1, which asks for a file name on unit 5 (standard input), and every other value |
 | `MODEFW` | int switch | 0 | file-write mode of `FWOPEN`: 0 overwrites an existing file, 3 refuses one; 1, 2 and 4 to 7 can read unit 5, and `eq_save` takes 0 and 3 only |
 
 Allowed values of `MODELG`:
@@ -228,12 +232,15 @@ Allowed values of `MODELG`:
 |---|---|
 | 0 | slab geometry |
 | 1 | cylindrical geometry |
-| 2 (default) | toroidal geometry (analytic) |
-| 3 | TASK/EQ output-file path (requires `KNAMEQ`) |
-| 4 | VMEC output path |
-| 5 | EQDSK file path (requires `KNAMEQ`) |
-| 6 | Boozer-coordinate output |
-| 8 | (TASK-internal path; requires `KNAMEQ`) |
+| 2 (default) | toroidal geometry (solved with `run(mode=0)`) |
+| 3 | TASK/EQ file, loaded with `run(mode=1)` (requires `KNAMEQ`) |
+| 4 | VMEC output path (no `run(mode=1)` load) |
+| 5 | G-EQDSK file, loaded with `run(mode=1)` (requires `KNAMEQ`) |
+| 6 | Boozer-coordinate output (no `run(mode=1)` load) |
+| 8 | QST/JAEA file pair, loaded with `run(mode=1)` (requires `KNAMEQ` and `KNAMEQ2`) |
+| 9 | TASK/EQ file, read by the same reader as 3 (`EQRTSK`) (requires `KNAMEQ`) |
+| 15 | the fixed file `eqdb.dat` (not `KNAMEQ`); `run(mode=1)` refuses it, as its reader cannot load a file |
+| 25 | G-EQDSK file, read by the same reader as 5 (`EQDSKR`) (requires `KNAMEQ`) |
 
 Allowed values of `MDLEQF`:
 
@@ -245,6 +252,72 @@ Allowed values of `MDLEQF`:
 | 3 | $P, J_\parallel$ (analytic) |
 | 4 | $P, q$ (analytic) |
 | 5–9 | spline versions of 0–4 |
+
+Allowed values of `MDLEQW` (the start of the iteration of `run(mode=0)`, and of each solve TR asks for under its
+`MODELG = 9`):
+
+| Value | The iteration starts from |
+|---|---|
+| 0 (default) | the cold start: a parabolic $\psi$ with the axis at `RR` (`EQPSIN`, or `EQPSIR` when `Q0*QA` is not positive). Nothing is kept between solves, and a solve is the same to the bit whatever was solved before it. |
+| 1 | $\psi$, the axis and the fluxes of the solve before it, when that solve converged with `MDLEQW = 1` in this `init` ... `finalize` lifecycle and had the same `NSGMAX`, `NTGMAX`, `NRGMAX`, `NZGMAX`, `RR`, `RA`, `RB`, `RKAP` and `RDLT`; otherwise the cold start. |
+
+With 1:
+
+- **What is kept** is the last solve, when it converged: `init` and `finalize` drop it, and so do `set_param` of
+  `MDLEQW` to 0, a solve with `MDLEQW` other than 1 and a solve that does not end converged. The nine inputs above
+  are the ones the mesh, the boundary and the R-Z table of $\psi$ are built from; after a change of one of them the
+  next solve is the cold solve, to the bit, and it is the one kept from then on. A change of any other input (the
+  profiles, `BB`, `RIP`, `MDLEQF`, `EPSEQ`, the meshes of the outputs) keeps the warm start.
+- **A warm start that does not end converged** (any status other than 0, "out of iterations" included) is followed by
+  the cold solve: EQ prints ` EQCALC: the warm start failed (IERR=n): solving again from the cold start`, and the
+  result, the status and the message the caller gets are the cold solve's. The iteration of a solve with
+  `MDLEQW = 1` is therefore either a converged warm one or the cold solve's. That covers the iteration only: a warm
+  solve that converges and whose post-processing (`EQCALQ`, the tracing of the flux surfaces) then fails is not
+  solved again, and stays kept. No case was found where a solve fails from the warm start and runs from the cold one:
+  in 50 changes of an input outside the nine, the 46 whose cold solve ran also ran from the warm start, and 4 failed
+  from both.
+- **The result** is the cold solve's within the tolerance of the iteration, not to the bit, and it depends within
+  that tolerance on the solves before it in the lifecycle. Measured (macOS arm64, gfortran, `EPSEQ` 1e-6; each array
+  relative to its largest value): a second solve of the same inputs differs from the first by 6e-7 to 1.2e-6 with
+  `MDLEQF` 0 and `MDLEQA` 0 (three cases) and by 1e-7 to 5.0e-6 in eleven cases with `MDLEQF` 1 to 4 or `MDLEQA` 1;
+  a solve after a change of the profile inputs differs from the cold solve of the same inputs by 1.7e-6 (median) and
+  1.7e-5 (largest), over the 132 changes among 12 profile sets. A smaller `EPSEQ` brings the two closer: at 1e-8 six
+  such comparisons differ by 4e-9 to 3e-8, where they differ by 5e-7 to 2.5e-6 at 1e-6.
+- **The iterations**: a second solve of the same inputs takes 1 with `MDLEQF` 0 and 1 when `MDLEQA` is 0 (the cold
+  solve 9 to 18). With `MDLEQA` 1 (10 where the cold solve takes 13, `MDLEQF` 0), and with `MDLEQF` 2, 3 and 4, where
+  a parallel current or a q profile is given, it is not converged at once: $\psi$ is kept, and the arrays on the
+  volume mesh are not. In ten such cases it took 9 to 34 where the cold solve took 13 to 45: fewer in eight of them,
+  and more in two, both with `MDLEQF` 4 (19 against 15 with `Q0` 2, `QA` 8 and `PP0` 0.05; 16 against 13 on an
+  ITER-size shaped case). Over the 132 changes a warm solve took 16.5 on average and a cold one 18.4, and in 17 of
+  them the warm solve took more (at most 6 more).
+- **When the warm solve needs more than `NLPMAX`** and the cold solve does not, every solve of those inputs is tried
+  warm, runs out of iterations (EQ prints `XX EQLOOP: NLOOP exceeds NLPMAX` and then the line above), is solved again
+  cold, and keeps the cold solve, so the next solve of the same inputs does the same. Measured on the first of the two
+  cases above: with `NLPMAX` 15 every solve after the first is a warm attempt that uses up the 15 and then the cold
+  solve's 15; with `NLPMAX` 19 it is the warm solve's 19. The results are the cold solve's, and each solve costs both
+  attempts. A larger `NLPMAX`, or `MDLEQW` 0, ends it. It did not happen in the five long `MODELG = 9` runs below,
+  where no warm start failed.
+- **Warm starts that failed**: none in those 132 changes. In 75 changes towards extreme profiles (15 from each of 5
+  kept solves) 29 warm starts did not end converged, 19 out of iterations and 10 on an error of the iteration; the
+  cold solve that followed failed too in 27 and ran in 2.
+- At `NPRINT` 1 or more a warm start prints ` EQCALC: warm start from the last converged solve (MDLEQW=1)`.
+- `set_param` drops the fraction first, as for every integer name: 0.5 is 0, and gives up what was kept as 0 does, and
+  1.5 is 1. A value whose integer part is not 0 or 1 (2, -1, 2.5, a value that is not finite) is refused and leaves the
+  switch as it was. The `/EQ/` namelist of the stand-alone program checks no switch: there 1 is the warm start and every
+  other value the cold start, and what was kept is given up by the next solve of the menu's `R` command with such a
+  value, not by the read: a change to 0 and back to 1 with no such solve between keeps it. The menu's `C` command
+  continues the iteration through `EQLOOP` alone: it neither starts warm nor stores or gives up anything.
+
+The switch was made for TR's `MODELG = 9`, which solves again every `NTEQIT` steps from its evolved profiles (there
+the name is `eq:MDLEQW`). Measured on the cases of an ITER design-point study (2000 s in steps of 0.1 s, the
+equilibrium every 49 steps): a strongly shaped case ($\kappa$ 1.85, $\delta$ 0.48) printed 943
+`XX EQMAGS: NOT ENOUGH N` lines from its cold solves and failed at 960 s, after 199 solves, and the run with
+`MDLEQW = 1` reached 2000 s with none: 411 warm starts, none failed, 17.7 iterations a solve on average where the cold
+run took 25.4. On the study's base case ($\kappa$ 1.70, $\delta$ 0.33) the two runs differ over 4001 history rows by
+at most 6.6e-6 in Q, T_e(0), T_i(0), W, q(0) and l_i and by 1.2e-3 in the loop voltage, and a solve took 16.5
+iterations warm against 23.7 cold: fewer than the cold run's solve in 302 of the 411, more in 56 (at most 5 more).
+No warm start failed among the about 2050 of five such runs. `CHANGELOG.md` has the numbers of each run; no test
+repeats these runs, which take too long.
 
 ## 12. Computation domain / limiters
 
@@ -293,8 +366,8 @@ the physically natural choice (see {doc}`faq` Q1).
 
 | Name | Type | Default | Meaning |
 |---|---|---|---|
-| `KNAMEQ`  | CHARACTER(80) | `'eqdata'`  | equilibrium-data file (required for `MODELG=3,5,8`) |
-| `KNAMEQ2` | CHARACTER(80) | `'eqdata2'` | additional equilibrium data |
+| `KNAMEQ`  | CHARACTER(80) | `'eqdata'`  | equilibrium-data file (required for `MODELG=3,5,8,9,25`) |
+| `KNAMEQ2` | CHARACTER(80) | `'eqdata2'` | additional equilibrium data (required for `MODELG=8`) |
 | `KNAMWR`  | CHARACTER(80) | `'wrdata'`  | ray-tracing data |
 | `KNAMWM`  | CHARACTER(80) | `'wmdata'`  | full-wave data |
 | `KNAMFP`  | CHARACTER(80) | `'fpdata'`  | Fokker-Planck data |

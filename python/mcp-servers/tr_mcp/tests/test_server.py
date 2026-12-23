@@ -153,6 +153,8 @@ class _MockTrlib:
 
     def get_state(self) -> Any:
         class _S:
+            scalars: Dict[str, float] = {"WPT": 1.0}   # the handlers return TrState.scalars (all named results)
+
             def to_dict(self_inner) -> Dict[str, Any]:
                 return {
                     "NT": 0, "NRMAX": 0, "NSMAX": 0,
@@ -421,6 +423,104 @@ class TestIntegration(unittest.TestCase):
                 "tr reinit cycle produced divergent state (possible "
                 f"heap-reuse leak): differing keys = {sorted(diffs)}"
             )
+
+
+# The names the server must describe: PECTOT/PICTOT (total EC/IC input
+# power, MW) and CDH/CNH (the weights of chi_s = CDH*chi_turb +
+# CNH*chi_NC, the neoclassical AKNC). The Fortran registry accepting them is tested in
+# python/trlib/tests/test_registry_heating_and_diffusivity.py.
+HEATING_AND_DIFFUSIVITY_NAMES = ("PECTOT", "PICTOT", "CDH", "CNH")
+
+
+class TestHeatingAndDiffusivityRegistry(unittest.TestCase):
+    """PECTOT, PICTOT, CDH and CNH are in the parameter table the server
+    describes. One assertion over the whole set, no ``subTest``: pytest's
+    ``--forked`` mode reports a failing ``subTest`` as passed."""
+
+    def test_all_four_names_are_described_as_float(self) -> None:
+        described = srv.handle_describe_parameters()["parameters"]
+        missing = sorted(set(HEATING_AND_DIFFUSIVITY_NAMES) - set(described))
+        self.assertFalse(
+            missing, f"missing from describe_parameters: {missing}")
+        wrong_type = {
+            name: described[name]["type"]
+            for name in HEATING_AND_DIFFUSIVITY_NAMES
+            if described[name]["type"] != "float"
+        }
+        self.assertFalse(
+            wrong_type, f"described with a type other than float: {wrong_type}")
+
+
+# The names of the PLATO case (NCLASS, the equations solved, the start current profile, particle
+# transport, the particle source) with the type the server must describe for each. The Fortran
+# registry accepting them is tested in
+# python/trlib/tests/test_registry_nclass_and_particle_source.py.
+NCLASS_AND_SOURCE_TYPES = {
+    "MDNCLS": "int", "MDLEQB": "int", "MDLEQN": "int", "MDLEQE": "int",
+    "PROFJ1": "float", "PROFJ2": "float", "AD0": "float", "AV0": "float", "CDP": "float", "CNP": "float",
+    "MDLPSC": "int", "NPSCMAX": "int", "PSCTOT": "float[NPSCM]", "PSCR0": "float[NPSCM]",
+    "PSCRW": "float[NPSCM]", "NSPSC": "int[NPSCM]",
+}
+
+
+class TestNclassAndParticleSourceRegistry(unittest.TestCase):
+    """The sixteen names are described, each with its type. One assertion
+    over the whole set, no ``subTest``."""
+
+    def test_the_names_are_described_with_their_types(self) -> None:
+        described = srv.handle_describe_parameters()["parameters"]
+        wrong = {
+            name: described.get(name, {}).get("type")
+            for name, kind in NCLASS_AND_SOURCE_TYPES.items()
+            if described.get(name, {}).get("type") != kind
+        }
+        self.assertFalse(wrong, f"missing or with another type: {wrong}")
+
+
+# The edge model's two names with the type the server must describe for each. The Fortran registry accepting
+# them is tested in python/trlib/tests/test_registry_edge_model.py.
+EDGE_MODEL_TYPES = {"MDEDGE": "int", "CSPRS": "float"}
+
+
+class TestEdgeModelRegistry(unittest.TestCase):
+    """Both names are described, each with its type and in the transport group. One assertion over the set, no
+    ``subTest``."""
+
+    def test_the_names_are_described_with_their_types(self) -> None:
+        described = srv.handle_describe_parameters()["parameters"]
+        wrong = {
+            name: described.get(name, {}).get("type")
+            for name, kind in EDGE_MODEL_TYPES.items()
+            if described.get(name, {}).get("type") != kind
+        }
+        self.assertFalse(wrong, f"missing or with another type: {wrong}")
+
+    def test_the_names_are_in_the_transport_group(self) -> None:
+        described = srv.handle_describe_parameters()["parameters"]
+        groups = {name: described.get(name, {}).get("group") for name in EDGE_MODEL_TYPES}
+        self.assertEqual(groups, {name: "transport" for name in EDGE_MODEL_TYPES})
+
+
+# The fixed edge region's name. The Fortran registry accepting it is tested in
+# python/trlib/tests/test_registry_rhoa.py.
+class TestRhoaRegistry(unittest.TestCase):
+    """RHOA is described as a float in the plasma group, beside NRMAX, whose mesh it cuts."""
+
+    def test_rhoa_is_described_as_a_float_in_the_plasma_group(self) -> None:
+        described = srv.handle_describe_parameters()["parameters"]
+        got = {key: described.get("RHOA", {}).get(key) for key in ("type", "group")}
+        self.assertEqual(got, {"type": "float", "group": "plasma"})
+
+
+class TestCdbm05AndRadiationRegistry(unittest.TestCase):
+    """MDCD05 beside CDBM's coefficients (transport), MDLPR beside the other module switches; both integers."""
+
+    def test_mdcd05_and_mdlpr_are_described_as_integers_in_their_groups(self) -> None:
+        described = srv.handle_describe_parameters()["parameters"]
+        got = {name: {key: described.get(name, {}).get(key) for key in ("type", "group")}
+               for name in ("MDCD05", "MDLPR")}
+        self.assertEqual(got, {"MDCD05": {"type": "int", "group": "transport"},
+                               "MDLPR": {"type": "int", "group": "modules"}})
 
 
 if __name__ == "__main__":  # pragma: no cover

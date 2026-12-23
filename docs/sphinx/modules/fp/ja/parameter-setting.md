@@ -8,8 +8,7 @@
 ```python
 fp.set_params(RR=3.0, BB=3.0, NSMAX=1,
               NPMAX=50, NTHMAX=25, NRMAX=20,
-              DELT=0.001, NTMAX=100,
-              MODELE=1)
+              DELT=0.001, NTMAX=100)
 ```
 
 ## 方法 B — 配列要素 (`set_param`)
@@ -52,8 +51,7 @@ fp.set_params(NSMAX=2, NSAMAX=2, NSBMAX=2,
 ### 波動による電子加速
 
 ```python
-fp.set_params(NSMAX=1,
-              MODELE=1,                     # 電子のみ
+fp.set_params(NSMAX=1,                      # 粒子種 1 のみ: 電子
               MODEL_WAVE=1,                 # 波動駆動 ON
               PABS_LH=1.0)                  # LH 波の吸収パワー [MW]
 ```

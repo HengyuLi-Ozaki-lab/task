@@ -2,8 +2,9 @@
 
 `eqlib` is a thin `ctypes`-based Python wrapper around
 `eq/libeqapi.so`, the in-process shared-library version of the TASK/EQ
-MHD-equilibrium code. It lets scripts drive EQ calculations (EQDSK
-load and downstream `equnit` post-processing) from Python without
+MHD-equilibrium code. It lets scripts drive EQ calculations (the
+Grad-Shafranov solve, or the load of an equilibrium file with `equnit`'s
+post-processing) from Python without
 shelling out to the standalone `eq` binary or going through namelist
 files.
 
@@ -15,7 +16,7 @@ TASK/EQ has two user-facing deliverables:
 |---|---|---|
 | Binary | `eq/eq` | `eq/libeqapi.so` |
 | Entry | interactive menu | 6 C ABI functions |
-| I/O | namelist + EQDSK + ASCII | in-memory state struct |
+| I/O | namelist + equilibrium files (TASK/EQ, G-EQDSK) + ASCII | in-memory state struct |
 | Graphics | PGPlot / Fortran 90 graphics | excluded (replaced by stubs) |
 | Python | — | `python/eqlib` |
 
@@ -84,7 +85,7 @@ from eqlib import Eq
 
 with Eq() as eq:
     eq.set_params(RR=3.0, BB=3.0, RIP=1.0, MODELG=3)
-    eq.set_param_str("KNAMEQ", "eqdata")   # path to EQDSK file
+    eq.set_param_str("KNAMEQ", "eqdata")   # path to a TASK/EQ file (MODELG=3)
     eq.run()                               # mode=1 (default) → eq_load
     state = eq.get_state()
 
@@ -180,7 +181,8 @@ is ASCII: a `bytes` path and a non-ASCII one are refused. Once the path is
 accepted, `KNAMEQ` stays at it also when the save then fails. After a
 failed write, what is at the path cannot be taken for the equilibrium that
 was to be saved (usually it is a short file): do not load it (`run(1)` with `MODELG=3`
-ends the process on a file that is cut off).
+raises `EqlibCalculationFailedError` where a read of a file that is cut off
+fails, and what reads without an error is not that equilibrium either).
 
 A save whose file was not opened, or is shorter than what was written, is
 an error:
@@ -214,7 +216,7 @@ Idempotent. The context manager calls this automatically on exit.
 ## Supported parameters
 
 The registry below reflects `eq/eq_param_registry.f90` at Phase L-3
-(94 `CASE` entries: ~78 numeric scalars, 5 array families, 7 string
+(95 `CASE` entries: 83 numeric scalars, 5 array families, 7 string
 keys). Add to it by extending the Fortran `SELECT CASE`; no Python
 change is required — names are forwarded verbatim.
 
@@ -229,7 +231,7 @@ change is required — names are forwarded verbatim.
 | Radial profile | `PROFR0`, `PROFR1`, `PROFR2` | |
 | Convergence | `EPSEQ`, `EPSNW`, `DELNW`, `NLPMAX`, `NLPNW` | |
 | Domain | `RGMIN`, `RGMAX`, `ZGMIN`, `ZGMAX`, `ZLIMP`, `ZLIMM`, `FRBIN` | |
-| Model switches | `MODELG`, `MODELQ`, `IDEBUG`, `MODEFR`, `MODEFW`, `MDLEQF`, `MDLEQC`, `MDLEQA`, `MDLEQX`, `MDLEQV`, `NPRINT` | int (cast via INT(value)) |
+| Model switches | `MODELG`, `MODELQ`, `IDEBUG`, `MODEFR`, `MODEFW`, `MDLEQF`, `MDLEQC`, `MDLEQA`, `MDLEQX`, `MDLEQV`, `MDLEQW`, `NPRINT` | int (cast via INT(value)); `MODEFR` takes 0 only (1 would read a file name from standard input); `MDLEQW` takes 0 and 1 only (the fraction is dropped first, as for every name of this row, and a value whose integer part is not 0 or 1 is refused): 0 (default) starts every `run(0)` from the cold start, 1 from the last converged solve of the lifecycle when its mesh and boundary (`NSGMAX`, `NTGMAX`, `NRGMAX`, `NZGMAX`, `RR`, `RA`, `RB`, `RKAP`, `RDLT`) are the same, with the cold solve after a warm start that does not end converged. With 1 a result agrees with the cold solve's within the tolerance of the iteration (measured at `EPSEQ` 1e-6: 2e-6 typically, 2e-5 at most, of an array's largest value), not to the bit (`docs/sphinx/modules/eq/en/parameters.md`, section 11) |
 | Mesh sizes | `NRMAX`, `NTHMAX`, `NSUMAX`, `NSGMAX`, `NTGMAX`, `NUGMAX`, `NRGMAX`, `NZGMAX`, `NPSMAX`, `NRVMAX`, `NTVMAX`, `NPFCMAX` | int |
 | 1-D arrays (0-origin) | `PSIB[0..5]` | **Bare `"PSIB"` rejected — always pass `[i]`** |
 | 1-D arrays (1-origin) | `RIPFC[1..10]`, `RPFC[1..10]`, `ZPFC[1..10]`, `WPFC[1..10]` | PF-coil descriptors |
@@ -259,7 +261,7 @@ against the `eq` binary.
 | `zg` | `list[float]` | `[nzgmax]` Z-grid coordinates |
 | `psips` | `list[float]` | `[npsmax]` psi-surface ψ values |
 | `ppps` | `list[float]` | `[npsmax]` pressure profile |
-| `ttps` | `list[float]` | `[npsmax]` T (= R·Bφ) profile |
+| `ttps` | `list[float]` | `[npsmax]` T (= 2π·R·Bφ) profile |
 | `qqps` | `list[float]` | `[npsmax]` q profile |
 
 Scalars (canonical order): `raxis`, `zaxis`, `psi0`, `psipa`,
@@ -274,7 +276,7 @@ Every `eq_*` return code maps to a concrete subclass of `EqlibError`:
 | 0 | — | success |
 | 1 | `EqlibInvalidParamError` | invalid parameter name / index / value (incl. bare `"PSIB"`), or a negative `eq_run` mode |
 | 2 | `EqlibNotInitializedError` | API call before `eq_init` or after `close` |
-| 3 | `EqlibCalculationFailedError` | `eq_run` / `eq_get_state` failed (e.g. EQDSK file missing) |
+| 3 | `EqlibCalculationFailedError` | `eq_run` / `eq_get_state` failed (e.g. an equilibrium file missing, or not of the format `MODELG` names) |
 | 4 | `EqlibNotImplementedError` | `eq_run` with a mode above 1 (modes 0 and 1 are implemented) |
 
 Spec-style aliases (`EqLibError`, `EqLibInvalidParam`,
@@ -286,8 +288,10 @@ Spec-style aliases (`EqLibError`, `EqLibInvalidParam`,
 | CLI step | `eqlib` equivalent |
 |---|---|
 | edit `eqparm` namelist | `eq.set_param(...)` / `eq.set_params(...)` |
-| EQDSK file path / namelist `KNAMEQ` | `eq.set_param_str("KNAMEQ", path)` |
-| menu option for EQDSK load | `eq.run(mode=1)` (default `mode=1`) |
+| equilibrium file path / namelist `KNAMEQ` | `eq.set_param_str("KNAMEQ", path)` |
+| menu `R` (`EQCALC`, then `EQCALQ`) | `eq.run(mode=0)` |
+| menu `L` (load `KNAMEQ` in the format `MODELG` names) | `eq.run(mode=1)` (default `mode=1`); unlike `L`, it does not turn `MODELG=2` into 3 (set `MODELG` first), and it refuses `MODELG=15` (the fixed file `eqdb.dat`, whose reader cannot load a file), which `L` still passes to that reader |
+| menu `K` (asks for a G-EQDSK file name, `MODELG=5`) | `eq.set_param_str("KNAMEQ", path)`, `eq.set_param("MODELG", 5)`, then `eq.run(mode=1)` |
 | inspect graphics output | `eq.get_state()` → numpy / matplotlib |
 | menu `Q` (quit) | exit context manager / `eq.close()` |
 | batch parameter sweep | Python `for` loop (see `examples/parameter_sweep.py`) |
@@ -307,9 +311,8 @@ These three behaviours catch new users:
    `KNAMPF` go through the dedicated 6th C ABI entry. They cannot be
    passed via `set_params(**kwargs)`.
 3. **`Eq.run()` defaults to `mode=1`.** Calling `eq.run()` with no
-   argument loads the current `KNAMEQ` via `equnit::eq_load`. This
-   matches the canonical EQDSK-driven workflow. With the default
-   `MODELG=2` it fails (`EqlibCalculationFailedError`): set a `MODELG`
+   argument loads the current `KNAMEQ` via `equnit::eq_load`. With the
+   default `MODELG=2` it fails (`EqlibCalculationFailedError`): set a `MODELG`
    that reads a file and `KNAMEQ` first, or solve for the equilibrium
    from the parameters (`EQCALC` + `EQCALQ`, without an equilibrium
    file) with an explicit `eq.run(0)`.
@@ -344,7 +347,7 @@ These three behaviours catch new users:
 | `EqlibInvalidParamError` on a name that should work | not yet in `eq_param_registry.f90` | add a `CASE ("MYNAME")` and rebuild `libeqapi.so` |
 | `EqlibInvalidParamError` on `"PSIB"` | bare name has no idx | always use `"PSIB[0]"` … `"PSIB[5]"` |
 | `EqlibError: libeqapi.so does not export eq_set_param_str` | pre-L-3 build | rebuild `libeqapi.so` after the L-3 registry land |
-| `EqlibCalculationFailedError` in `eq.run()` | `MODELG` does not read a file (the default 2 does not), `KNAMEQ` not set, or the file missing | set `MODELG` and `set_param_str("KNAMEQ", path)` first, or `eq.run(0)` to solve without a file |
+| `EqlibCalculationFailedError` in `eq.run()` | `MODELG` does not read a file (the default 2 does not), `KNAMEQ` not set, the file missing, or not of the format `MODELG` names (`eq.last_error()` says which) | set `MODELG` and `set_param_str("KNAMEQ", path)` first, or `eq.run(0)` to solve without a file |
 | `EqlibNotImplementedError` in `eq.run()` | mode above 1 | `eq.run()` (mode=1, file load) or `eq.run(0)` (Grad-Shafranov solve) |
 
 ## Tests

@@ -266,7 +266,7 @@
       NSUMAX = 65
 
       NRVMAX = 50
-      NTVMAX = 200
+      NTVMAX = 400
 !
 !     *** CONTROL PARAMETERS ***
 !
@@ -277,7 +277,7 @@
 !        NLPNW  : Maximum iteration number in newton method
 !
       EPSEQ  = 1.D-6
-      NLPMAX = 20
+      NLPMAX = 100
       EPSNW  = 1.D-2
       DELNW  = 1.D-2
       NLPNW  = 20
@@ -320,6 +320,16 @@
 !                 if negative, wall is extraporated by polynomials
 !
       MDLEQV = 3
+!
+!        MDLEQW : Start of the Picard iteration of a solve (EQCALC)
+!            0: cold start: parabolic psi, axis at RR (EQPSIN, EQPSIR)
+!            1: warm start: psi and axis of the last converged solve of
+!               this lifecycle, when that solve had the same NSGMAX,
+!               NTGMAX, NRGMAX, NZGMAX, RR, RA, RB, RKAP and RDLT;
+!               otherwise the cold start. A warm start that does not
+!               end converged is followed by the cold start.
+!
+      MDLEQW = 0
 !
 !        NPRINT: Level print out
 !            0: no print
@@ -368,6 +378,10 @@
       MODEFW=0 ! dangerous setting
       MODEFR=0 ! dangerous setting
 
+!     A lifecycle starts with nothing kept for a warm start (MDLEQW):
+!     every library's init comes through here (equnit's eq_init).
+      CALL EQWARM_DROP
+
       RETURN
       END SUBROUTINE EQINIT
 !
@@ -379,13 +393,16 @@
 !     the state-leak that caused suite-level SEGV in
 !     test_reinit_divergence.
 !
-!     This is intentionally minimal — eq has no heap allocations to
-!     free, just SAVE flags that need rearming for the next init cycle.
+!     This is intentionally minimal — eq has SAVE flags that need
+!     rearming for the next init cycle, and one heap allocation to
+!     free: the solve kept for a warm start (MDLEQW, eqwarm_mod).
 !
       SUBROUTINE EQFINI
       USE eqbpsd, ONLY: eq_bpsd_reset
       IMPLICIT NONE
+      EXTERNAL EQWARM_DROP
       CALL eq_bpsd_reset
+      CALL EQWARM_DROP
       RETURN
       END SUBROUTINE EQFINI
 !
@@ -448,6 +465,7 @@
                     NPSMAX,NRVMAX,NTVMAX,NRMAX,NTHMAX,NSUMAX, &
                     MODEFR,MODEFW, &
                     MDLEQF,MDLEQC,MDLEQA,MDLEQX,MDLEQV,NPRINT, &
+                    MDLEQW, &
                     PSIB,NPFCMAX,RIPFC,RPFC,ZPFC,WPFC,FRBIN
 
       READ(NID,EQ,IOSTAT=IST,ERR=9800,END=9900)
@@ -484,6 +502,7 @@
              9X,'EPSEQ,NLPMAX,EPSNW,DELNW,NLPNW'/ &
              9X,'RGMIN,RGMAX,RZMIN,RZMAX,ZLIMP,ZLIMM'/ &
              9X,'MODEFR,MODEFW,'/ &
+             9X,'MDLEQW,'/ &
              9X,'PSIB,NPFCMAX,RIPFC,RPFC,ZPFC,WPFC,FRBIN')
       END SUBROUTINE EQPLST
 !
@@ -653,6 +672,7 @@
       WRITE(6,602) 'NPRINT',NPRINT, &
                    'NLPMAX',NLPMAX, &
                    'NLPNW ',NLPNW
+      WRITE(6,602) 'MDLEQW',MDLEQW
 
       RETURN
   601 FORMAT(4(A6,'=',1PE11.2:2X))
