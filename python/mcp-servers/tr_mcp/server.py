@@ -90,6 +90,14 @@ from trlib import (  # noqa: E402
     TrlibRunError,
     TrlibNotImplementedError,
 )
+from trlib.reporting import (  # noqa: E402
+    NONFINITE_SCHEMA,
+    NUMBER_OR_NULL,
+    ResultFlags,
+    WriteTracker,
+    failure_suffix,
+    json_safe,
+)
 
 # The fd isolation shared by the stdio servers; it lives beside the wrapper,
 # in ``<repo>/python/``.
@@ -334,12 +342,15 @@ STATE_SCHEMA: Dict[str, Any] = {
                 "still the run before's: until a run or continue_run of one step or more since the handle was opened or a parameter "
                 "was written, get_state and run_and_get_state return T only, and nothing before the handle's first "
                 "successful preparation. After a negative-temperature failure (TR_CHECK) they are the failed "
-                "iterate's (Q0, which the loop computes after a step, the last completed step's), while the "
-                "history ends on the last recorded step. A library built before the "
+                "iterate's (Q0, which the loop computes after a step, the last completed step's), and after a "
+                "failure on a state that is not finite (NONFINITE) or of an equilibrium solve in the loop (EQ_FAILED) "
+                "the failed step's; after another failure in the loop (OTHER) Q0 and the profile are that step's (T can be the step's before it), the others too when it was an "
+                "output step (a multiple of NGTSTP, NTSTEP or NGRSTP) or the call's last, else the last output step's; "
+                "the history ends on the last recorded step. A library built before the "
                 "scalar table gives the 14 of tr_state_t only"
             ),
             "properties": {
-                name: {"type": "number", **entry} for name, entry in SCALAR_SCHEMA.items()
+                name: {"type": NUMBER_OR_NULL, **entry} for name, entry in SCALAR_SCHEMA.items()
             },
         },
         "profile": {
@@ -349,13 +360,14 @@ STATE_SCHEMA: Dict[str, Any] = {
                 "type": "object",
                 "properties": {
                     "NR": {"type": "integer", "description": "1-origin radial index"},
-                    "RN": {"type": "array", "items": {"type": "number"}, "description": "density per species (length NSMAX)"},
-                    "RT": {"type": "array", "items": {"type": "number"}, "description": "temperature per species"},
-                    "AJ": {"type": "number", "description": "current density"},
-                    "QP": {"type": "number", "description": "safety factor"},
+                    "RN": {"type": "array", "items": {"type": NUMBER_OR_NULL}, "description": "density per species (length NSMAX)"},
+                    "RT": {"type": "array", "items": {"type": NUMBER_OR_NULL}, "description": "temperature per species"},
+                    "AJ": {"type": NUMBER_OR_NULL, "description": "current density"},
+                    "QP": {"type": NUMBER_OR_NULL, "description": "safety factor"},
                 },
             },
         },
+        "nonfinite": NONFINITE_SCHEMA,
     },
     "required": ["NT", "NRMAX", "NSMAX", "scalars", "profile"],
 }
@@ -364,50 +376,26 @@ STATE_SCHEMA: Dict[str, Any] = {
 # =====================================================================
 # Server state (process-wide singleton).
 # =====================================================================
-class _ServerState:
-    """Holds the single live :class:`Trlib` instance for this server."""
+class _ServerState(ResultFlags):
+    """Holds the single live :class:`Trlib` instance for this server, and whether TR's global results are its own
+    (:class:`trlib.reporting.ResultFlags`: ``evaluated``, ``prepared``)."""
 
     def __init__(self) -> None:
+        super().__init__(TrlibRunError)
         self.tr: Optional[Trlib] = None
-        # evaluated: a run or continue_run of one step or more has evaluated TR's global results since the handle was opened or a
-        # parameter was written. Until then they are not this handle's: a run of 0 steps evaluates no step, and
-        # finalize then init does not clear them (CLAUDE.md, module state). prepared: a preparation has succeeded on
-        # this handle, so T is its own (tr_init does not reset T; tr_prep does). The state tools return every scalar
-        # when evaluated, T alone when only prepared, none before that.
-        self.evaluated = False
-        self.prepared = False
 
     def ensure_open(self) -> Trlib:
         """Return the live handle, opening one if needed."""
         if self.tr is None or self.tr.closed:
             self.tr = Trlib()
-            self.evaluated = False
-            self.prepared = False
+            self.reset()
         return self.tr
 
     def close(self) -> None:
         if self.tr is not None and not self.tr.closed:
             self.tr.close()
         self.tr = None
-        self.evaluated = False
-        self.prepared = False
-
-
-class _WriteTracker:
-    """Passes ``set_param`` and ``set_param_str`` on to the handle and notes whether one of them succeeded, so that
-    a write the library refuses (an unknown name, a bad value) or an empty bulk set does not hide valid results."""
-
-    def __init__(self, tr: Trlib) -> None:
-        self._tr = tr
-        self.wrote = False
-
-    def set_param(self, name: str, value: float) -> None:
-        self._tr.set_param(name, value)
-        self.wrote = True
-
-    def set_param_str(self, name: str, value: str) -> None:
-        self._tr.set_param_str(name, value)
-        self.wrote = True
+        self.reset()
 
 
 STATE = _ServerState()
@@ -530,18 +518,6 @@ def _apply_bulk_params(tr: Trlib, params: Dict[str, SupportedValue]) -> List[str
     return applied
 
 
-def _failure_suffix(failure: Any, text: str = "") -> str:
-    """The library's record of what failed or was refused (tr_last_error), as one bracketed string. ``text`` is the
-    exception's own message: a detail it already carries (trlib puts a refusal's reason in it) is not repeated."""
-    if failure is None or failure.kind == "NONE":
-        return ""
-    detail = "" if failure.detail and failure.detail in text else f"; {failure.detail}"
-    return (
-        f" [failure: kind={failure.kind} code={failure.code} "
-        f"nt={failure.nt} time={failure.time:g} s{detail}]"
-    )
-
-
 def _wrap_trlib_error(exc: Exception) -> "ToolError":  # noqa: F821
     """Translate a trlib exception into the MCP ToolError class.
 
@@ -550,12 +526,12 @@ def _wrap_trlib_error(exc: Exception) -> "ToolError":  # noqa: F821
     """
     if isinstance(exc, TrlibParamError):
         msg = f"invalid parameter: {exc}"
-        msg += _failure_suffix(getattr(exc, "failure", None), str(exc))     # a refusal of tr_continue carries its record
+        msg += failure_suffix(getattr(exc, "failure", None), str(exc))     # a refusal of tr_continue carries its record
     elif isinstance(exc, TrlibStateError):
         msg = f"library not initialized (call init first): {exc}"
     elif isinstance(exc, TrlibRunError):
         msg = f"calculation failed: {exc}"
-        msg += _failure_suffix(getattr(exc, "failure", None), str(exc))
+        msg += failure_suffix(getattr(exc, "failure", None), str(exc))
     elif isinstance(exc, TrlibNotImplementedError):
         msg = f"not implemented in this libtrapi.so build: {exc}"
     elif isinstance(exc, TrlibInitError):
@@ -592,7 +568,7 @@ def handle_set_param(name: str, value: float) -> str:
     try:
         tr = STATE.ensure_open()
         tr.set_param(name, _number(name, value))
-        STATE.evaluated = False
+        STATE.parameter_written()
         return f"set {name} = {value}"
     except Exception as exc:
         raise _wrap_trlib_error(exc) from exc
@@ -610,7 +586,7 @@ def handle_set_param_str(name: str, value: str) -> str:
     try:
         tr = STATE.ensure_open()
         tr.set_param_str(name, str(value))
-        STATE.evaluated = False
+        STATE.parameter_written()
         return f"set {name} = {value!r}"
     except Exception as exc:
         raise _wrap_trlib_error(exc) from exc
@@ -623,44 +599,15 @@ def handle_set_params(params: Dict[str, SupportedValue]) -> str:
         )
     try:
         tr = STATE.ensure_open()
-        writes = _WriteTracker(tr)
-        try:
-            applied = _apply_bulk_params(writes, params)  # type: ignore[arg-type]
-        finally:
-            if writes.wrote:                                # a partial write changed the configuration too
-                STATE.evaluated = False
+        applied = _apply_bulk_params(WriteTracker(tr, STATE), params)  # type: ignore[arg-type]
         return f"set {len(applied)} parameter(s): {applied}"
     except Exception as exc:
         raise _wrap_trlib_error(exc) from exc
 
 
-def _has_rows(tr: Trlib) -> bool:
-    """Whether the handle's history has a row: TR records one only after a successful preparation and the
-    evaluation of the step it starts on (TRGLOB, TRATOT); a failed preparation leaves none (tr_history_length is 0)."""
-    try:
-        return int(tr.history_length()) > 0
-    except Exception:      # a library without the history, or a handle that cannot say: treat as not evaluated
-        return False
-
-
 def _run(tr: Trlib, nsteps: int) -> None:
-    """``tr.run(nsteps)``, keeping ``STATE.prepared`` and ``STATE.evaluated``. A failed run counts as evaluated only
-    when it left a history row: a preparation can fail under any failure kind (``MODELG`` 9's q-scaling records
-    ``EQ_FAILED``, and the first record of a run is the one kept), so the kind does not tell."""
-    try:
+    with STATE.running(tr, nsteps):
         tr.run(nsteps)
-    except TrlibRunError:
-        if _has_rows(tr):
-            STATE.prepared = True
-            if nsteps > 0:
-                STATE.evaluated = True
-        else:
-            STATE.prepared = False
-            STATE.evaluated = False
-        raise
-    STATE.prepared = True
-    if nsteps > 0:
-        STATE.evaluated = True
 
 
 def handle_run(ntmax: int = 1) -> str:
@@ -672,39 +619,12 @@ def handle_run(ntmax: int = 1) -> str:
         raise _wrap_trlib_error(exc) from exc
 
 
-def _history_rows(tr: Trlib) -> Optional[int]:
-    """The handle's history length, or ``None`` when the library cannot say (no history API)."""
-    try:
-        return int(tr.history_length())
-    except Exception:
-        return None
-
-
-def _continue(tr: Trlib, nsteps: int) -> None:
-    """``tr.continue_run(nsteps)``, keeping ``STATE.evaluated``. A successful call of one step or more ends on a step
-    that computes the global results (TRGLOB). A failed one counts when it added a history row, or when it failed in
-    ``TR_CHECK``, whose two exits compute the globals of the failed iterate (``tr/trexec.f90``, before
-    ``tr_failure_record``) without a row: it keeps the rows from before it (no preparation), and its steps compute
-    the globals on output steps only, so another failure before one is not counted. A refusal runs nothing and
-    changes no flag."""
-    before = _history_rows(tr)
-    try:
-        tr.continue_run(nsteps)
-    except TrlibRunError as exc:
-        after = _history_rows(tr)
-        grew = before is not None and after is not None and after > before
-        checked = getattr(exc.failure, "kind", None) == "TR_CHECK"
-        if nsteps > 0 and (grew or checked):
-            STATE.evaluated = True
-        raise
-    if nsteps > 0:
-        STATE.evaluated = True
-
-
 def handle_continue_run(nsteps: int = 1) -> str:
     try:
         tr = STATE.ensure_open()
-        _continue(tr, int(nsteps))
+        count = int(nsteps)
+        with STATE.continuing(tr, count):
+            tr.continue_run(count)
         return f"continued {nsteps} time step(s)"
     except Exception as exc:
         raise _wrap_trlib_error(exc) from exc
@@ -714,14 +634,12 @@ def _state_dict(tr: Trlib) -> Dict[str, Any]:
     """The state as the tools return it: ``to_dict()`` (the 14 scalars of the C struct, which the baselines
     compare) with ``scalars`` replaced by all the library's named global results, by ``T`` alone until a run or
     continue_run of one step or more since the handle was opened or a parameter was written (``STATE.evaluated``), and by nothing
-    before the handle's first successful preparation (``STATE.prepared``)."""
+    before the handle's first successful preparation (``STATE.prepared``). A number that is not finite is ``None``,
+    and ``nonfinite`` names it."""
     state = tr.get_state()
     out = state.to_dict()
-    out["scalars"] = dict(state.scalars)
-    if not STATE.evaluated:
-        keep = {"T"} if STATE.prepared else set()
-        out["scalars"] = {k: v for k, v in out["scalars"].items() if k in keep}
-    return out
+    out["scalars"] = STATE.current(state.scalars)
+    return json_safe(out)
 
 
 def handle_get_state() -> Dict[str, Any]:
@@ -828,7 +746,8 @@ def handle_describe_history_schema() -> Dict[str, Any]:
             "call adds nsteps / NGTSTP rows only when it starts on one; a changed parameter starts the history again, a control set followed by continue_run does not; at most 10001 rows are kept "
             "('full' says when they are). Values are single precision (about 7 digits). A run that fails on a negative "
             "temperature (TR_CHECK) or with a state that is not finite (NONFINITE) ends its history on the last recorded "
-            "step: the failed step is not a row; a failed preparation leaves no rows. Under "
+            "step: the failed step is not a row; a failed preparation leaves no rows, and neither does a run refused after a "
+            "structural parameter was set. A value that is not finite is null, and 'nonfinite' names its column. Under "
             "MODELG 9 the row of a step that ends with an EQ re-solve holds the Q0 of before the re-solve."
         ),
         "columns": HISTORY_SCHEMA,
@@ -838,16 +757,17 @@ def handle_describe_history_schema() -> Dict[str, Any]:
 def handle_get_history(names: Optional[List[str]] = None) -> Dict[str, Any]:
     """The run's time history: ``{"rows": n, "full": bool, "columns": {name: [values]}}``.
 
-    ``names`` selects columns (``None`` = all); an unknown name is an error that names it.
+    ``names`` selects columns (``None`` = all); an unknown name is an error that names it. A value that is not finite
+    is ``None``, and ``nonfinite`` then names its column (``columns.TAUE1``).
     """
     try:
         tr = STATE.ensure_open()
         data = tr.history(names)
-        return {
+        return json_safe({
             "rows": tr.history_length(),
             "full": tr.history_full(),
             "columns": {k: [float(x) for x in v] for k, v in data.items()},
-        }
+        })
     except Exception as exc:
         raise _wrap_trlib_error(exc) from exc
 

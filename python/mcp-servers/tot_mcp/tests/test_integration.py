@@ -73,6 +73,12 @@ class TestL6Integration(unittest.TestCase):
         with self.subTest("run"):
             msg = srv.handle_run(0)  # zero steps is a valid no-op
             self.assertIn("0", msg)
+        with self.subTest("get_state after no step"):
+            # No step computed a result: WPT and the rest would be the 0 of a fresh process or the run before's
+            # (task-web-client #219), so the time is all there is.
+            self.assertEqual(srv.handle_get_state()["scalars"], {"T": 0.0})
+        with self.subTest("run one step"):
+            self.assertIn("1", srv.handle_run(1))
         with self.subTest("get_state"):
             state = srv.handle_get_state()
             # L-6 surfaces TR-authoritative slots: tr_present=1, NRMAX>0.

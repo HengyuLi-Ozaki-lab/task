@@ -26,6 +26,8 @@ except NameError:  # pragma: no cover  # Python 3.10 path
     except ImportError:  # pragma: no cover
         ExceptionGroup = None  # type: ignore[assignment]
 
+from trlib.reporting import ResultFlags
+
 from .errors import (
     TotPipelineCouplingError,
     TotPipelineLifecycleError,
@@ -391,6 +393,9 @@ class TotPipeline:
         # compute_rjt_volint needs tr's RR/RA). Per spec §5.4.
         self._params: Dict[str, Any] = {}
         self._closed: bool = False
+        # Whether TR's global results are this pipeline's (task-web-client #219): a tr step of 0 steps computes none,
+        # and a new handle does not clear those of the pipeline before.
+        self._tr_results = ResultFlags()
         # L-7b-ii Phase 2b: instance-level rule table. Starts as a shallow
         # copy of the module-level COUPLING_RULES (always-on rules) and
         # adds _MONO_ONLY_RULES (e.g. ('eq','tr')) if this pipeline is
@@ -510,12 +515,31 @@ class TotPipeline:
                 )
             setter(bare, value)
             self._params[namespaced] = value
+            self._note_write(ns)
         else:
             # Store the coerced value so coupling rules reading self._params
             # see the same scalar the wrapper actually received.
             coerced = float(value)
             module.set_param(bare, coerced)
             self._params[namespaced] = coerced
+            self._note_write(ns)
+
+    def _note_write(self, module: str) -> None:
+        if module == "tr":
+            self._tr_results.parameter_written()
+
+    def _run_module(self, name: str, module, kwargs: Dict[str, Any]):
+        """Run one step and return the module's state. TR's state keeps only the scalars this pipeline's steps
+        computed (:class:`trlib.reporting.ResultFlags`, as ``tr_mcp`` answers): ``T`` alone after 0 steps."""
+        if name != "tr":
+            module.run(**kwargs)
+            return module.get_state()
+        with self._tr_results.running(module, kwargs.get("ntmax")):
+            module.run(**kwargs)
+        state = module.get_state()
+        if isinstance(getattr(state, "scalars", None), dict):
+            state.scalars = self._tr_results.current(state.scalars)
+        return state
 
     def close(self) -> None:
         """Finalize all opened module wrappers. Idempotent. If any close
@@ -648,6 +672,7 @@ class TotPipeline:
                             # Record the injected value so subsequent rules can see it
                             # (mirrors set_param's _params bookkeeping).
                             self._params[f"{name}:{rule.dst_param}"] = transformed
+                            self._note_write(name)
                             applied.append(rule.doc)
                         elif rule.kind == "verify":
                             assert rule.verify is not None    # type narrowing (see transfer branch)
@@ -672,8 +697,7 @@ class TotPipeline:
                                 )
                             applied.append(rule.doc)   # only on success
 
-                module.run(**kwargs)
-                cur_state = module.get_state()
+                cur_state = self._run_module(name, module, kwargs)
                 # _state_to_scalars gives tr's .scalars dict, and fp's with timefp and the counts beside it.
                 result_steps.append(PipelineStep(
                     module=name,

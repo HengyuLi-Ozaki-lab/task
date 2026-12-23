@@ -110,6 +110,16 @@ from totlib import (  # noqa: E402
 from totlib._ffi import TOT_NAMESPACES  # noqa: E402
 from totlib.errors import TotPipelineCouplingError, TotPipelineRunError  # noqa: E402
 
+# TR runs inside tot: what tr_mcp says about TR's results, tot_mcp says the same way.
+from trlib.reporting import (  # noqa: E402
+    NONFINITE_SCHEMA,
+    NUMBER_OR_NULL,
+    ResultFlags,
+    WriteTracker,
+    failure_suffix,
+    json_safe,
+)
+
 # The fd isolation shared by the stdio servers; it lives beside the wrapper,
 # in ``<repo>/python/``.
 import _fd_isolation  # noqa: E402
@@ -299,9 +309,13 @@ STATE_SCHEMA: Dict[str, Any] = {
             "description": (
                 "14 integrated plasma scalars (T, WPT, AJT, Q0, BETA0, "
                 "BETAP0, BETAA, BETAN, TAUE1, TAUE2, ZEFF0, ALI, RQ1, "
-                "AJRFT)"
+                "AJRFT), as tr_mcp gives them: T only until a run or continue_run of one step or more since the "
+                "handle was opened or a tr: or eq: parameter was written (a run of 0 steps computes no result: the "
+                "library still holds the run before's), nothing before the handle's first successful preparation. "
+                "After a failure on a negative temperature, on a state that is not finite or of an equilibrium solve in "
+                "the loop they are the failed step's (tr_mcp's describe_state_schema says more)"
             ),
-            "additionalProperties": {"type": "number"},
+            "additionalProperties": {"type": NUMBER_OR_NULL},
         },
         "profile": {
             "type": "array",
@@ -310,13 +324,14 @@ STATE_SCHEMA: Dict[str, Any] = {
                 "type": "object",
                 "properties": {
                     "NR": {"type": "integer", "description": "1-origin radial index"},
-                    "RN": {"type": "array", "items": {"type": "number"}, "description": "density per species (length NSMAX)"},
-                    "RT": {"type": "array", "items": {"type": "number"}, "description": "temperature per species"},
-                    "AJ": {"type": "number", "description": "current density"},
-                    "QP": {"type": "number", "description": "safety factor"},
+                    "RN": {"type": "array", "items": {"type": NUMBER_OR_NULL}, "description": "density per species (length NSMAX)"},
+                    "RT": {"type": "array", "items": {"type": NUMBER_OR_NULL}, "description": "temperature per species"},
+                    "AJ": {"type": NUMBER_OR_NULL, "description": "current density"},
+                    "QP": {"type": NUMBER_OR_NULL, "description": "safety factor"},
                 },
             },
         },
+        "nonfinite": NONFINITE_SCHEMA,
     },
     "required": ["presence", "NT", "NRMAX", "NSMAX", "scalars", "profile"],
 }
@@ -325,22 +340,32 @@ STATE_SCHEMA: Dict[str, Any] = {
 # =====================================================================
 # Server state (process-wide singleton).
 # =====================================================================
-class _ServerState:
-    """Holds the single live :class:`Tot` instance for this server."""
+class _ServerState(ResultFlags):
+    """Holds the single live :class:`Tot` instance for this server, and whether TR's global results are its own
+    (:class:`trlib.reporting.ResultFlags`: ``evaluated``, ``prepared``), as ``tr_mcp`` does."""
 
     def __init__(self) -> None:
+        super().__init__(TotlibCalculationFailedError)
         self.tot: Optional[Tot] = None
 
     def ensure_open(self) -> Tot:
         """Return the live handle, opening one if needed."""
         if self.tot is None or self.tot.closed:
             self.tot = Tot()
+            self.reset()
         return self.tot
 
     def close(self) -> None:
         if self.tot is not None and not self.tot.closed:
             self.tot.close()
         self.tot = None
+        self.reset()
+
+
+def _bears_on_tr(name: str) -> bool:
+    """Whether a namespaced parameter changes TR's configuration: TR's own and its equilibrium's. tot runs only TR, so
+    a set for another module leaves its results valid."""
+    return name.partition(":")[0] in ("tr", "eq")
 
 
 STATE = _ServerState()
@@ -592,10 +617,12 @@ def _wrap_totlib_error(exc: Exception) -> "ToolError":  # noqa: F821
         msg = f"invalid parameter: {text}" if hint is None else (
             f"invalid parameter: {text.rstrip('.')}. Hint: {hint}."
         )
+        msg += failure_suffix(exc.failure, text)     # a refused run or continue_run carries TR's record
     elif isinstance(exc, TotlibNotInitializedError):
         msg = f"library not initialized (call init first): {exc}"
     elif isinstance(exc, TotlibCalculationFailedError):
         msg = f"calculation failed: {exc}"
+        msg += failure_suffix(exc.failure, str(exc))
     elif isinstance(exc, TotlibNotImplementedError):
         msg = (
             f"not implemented in this libtotapi.so build: {exc}"
@@ -612,6 +639,8 @@ def _wrap_totlib_error(exc: Exception) -> "ToolError":  # noqa: F821
             f"failure. Partial results are accessible via the __cause__ chain. "
             f"Original error: {exc}"
         )
+        # The step's own exception carries TR's record when the step was tr's.
+        msg += failure_suffix(getattr(exc.__cause__, "failure", None), str(exc))
     elif isinstance(exc, TotlibInitError):
         msg = f"tot_init failed: {exc}"
     elif isinstance(exc, TotlibError):
@@ -652,11 +681,11 @@ def handle_set_param(name: str, value: Union[float, int, str]) -> str:
             f"use set_params with a {{name: array|dict}} mapping instead"
         )
     try:
-        tot = STATE.ensure_open()
+        writes = WriteTracker(STATE.ensure_open(), STATE, _bears_on_tr)
         if isinstance(value, str):
-            tot.set_param_str(name, value)
+            writes.set_param_str(name, value)
         else:
-            tot.set_param(name, float(value))
+            writes.set_param(name, float(value))
         return f"set {name} = {value}"
     except Exception as exc:
         raise _wrap_totlib_error(exc) from exc
@@ -668,17 +697,30 @@ def handle_set_params(params: Dict[str, SupportedValue]) -> str:
             f"set_params expects a dict; got {type(params).__name__}"
         )
     try:
-        tot = STATE.ensure_open()
-        applied = _apply_bulk_params(tot, params)
+        writes = WriteTracker(STATE.ensure_open(), STATE, _bears_on_tr)
+        applied = _apply_bulk_params(writes, params)  # type: ignore[arg-type]
         return f"set {len(applied)} parameter(s): {applied}"
     except Exception as exc:
         raise _wrap_totlib_error(exc) from exc
 
 
+def _run(tot: Tot, nsteps: int) -> None:
+    with STATE.running(tot, nsteps):
+        tot.run(nsteps)
+
+
+def _state_dict(tot: Tot) -> Dict[str, Any]:
+    """The state as the tools return it: ``to_dict()`` with the scalars that are the current case's
+    (:meth:`ResultFlags.current`), a number that is not finite as ``None`` and named in ``nonfinite``."""
+    out = tot.get_state().to_dict()
+    out["scalars"] = STATE.current(out["scalars"])
+    return json_safe(out)
+
+
 def handle_run(ntmax: int = 1) -> str:
     try:
         tot = STATE.ensure_open()
-        tot.run(int(ntmax))
+        _run(tot, int(ntmax))
         return f"advanced {ntmax} time step(s)"
     except Exception as exc:
         raise _wrap_totlib_error(exc) from exc
@@ -687,7 +729,9 @@ def handle_run(ntmax: int = 1) -> str:
 def handle_continue_run(nsteps: int = 1) -> str:
     try:
         tot = STATE.ensure_open()
-        tot.continue_run(int(nsteps))
+        count = int(nsteps)
+        with STATE.continuing(tot, count):
+            tot.continue_run(count)
         return f"continued {nsteps} time step(s)"
     except Exception as exc:
         raise _wrap_totlib_error(exc) from exc
@@ -695,8 +739,7 @@ def handle_continue_run(nsteps: int = 1) -> str:
 
 def handle_get_state() -> Dict[str, Any]:
     try:
-        tot = STATE.ensure_open()
-        return tot.get_state().to_dict()
+        return _state_dict(STATE.ensure_open())
     except Exception as exc:
         raise _wrap_totlib_error(exc) from exc
 
@@ -768,8 +811,8 @@ def handle_run_and_get_state(
         tot = STATE.ensure_open()
         if params:
             _apply_bulk_params(tot, params)
-        tot.run(int(ntmax))
-        return tot.get_state().to_dict()
+        _run(tot, int(ntmax))
+        return _state_dict(tot)
     except Exception as exc:
         raise _wrap_totlib_error(exc) from exc
 
@@ -792,7 +835,8 @@ def handle_run_pipeline(
 
     Returns:
         dict: PipelineResult.to_dict() — flat per-module final scalars
-        plus a "_steps" timeline of every step that ran.
+        plus a "_steps" timeline of every step that ran. tr's scalars are T only when the step computed no result
+        (ntmax 0), as in tr_mcp; a number that is not finite is None, and "nonfinite" names it.
     """
     global PIPELINE_STATE
 
@@ -812,7 +856,7 @@ def handle_run_pipeline(
         if params:
             for k, v in params.items():
                 PIPELINE_STATE.set_param(k, v)
-        return PIPELINE_STATE.run_pipeline(normalized).to_dict()
+        return json_safe(PIPELINE_STATE.run_pipeline(normalized).to_dict())
     except Exception as exc:
         # Mid-run failure: tear down the half-initialised pipeline so the
         # next invocation (and any concurrent legacy-tool call) starts
@@ -1031,7 +1075,9 @@ def build_server() -> Any:
 
         Returns:
             dict: PipelineResult.to_dict() — flat per-module final scalars
-            plus a "_steps" timeline of every step that ran.
+            plus a "_steps" timeline of every step that ran. tr's scalars
+            are T only after a step of ntmax 0 (it computes no result). A
+            number that is not finite is null, and "nonfinite" names it.
         """
         return handle_run_pipeline(steps=steps, params=params)
 

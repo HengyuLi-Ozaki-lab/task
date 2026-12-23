@@ -282,6 +282,8 @@ LLM は `describe_parameters` を呼び、`parameters["eq"]` を抽出して返�
 
 > `continue_run` は TR の `tr_continue` を呼びます: 前回の `run` / `continue_run` 以降に設定した制御パラメータ (`tr:RIPE`, `tr:PNBTOT`, `tr:PICTOT`, `tr:PECTOT`, `tr:PLHTOT`, `tr:NTEQIT`, `tr:TPRST`) は最初のステップから効き, `NT`・`T`・履歴は続きます. ほかの `tr:` 名は構造パラメータで, 準備後に設定すると `continue_run` が拒否され (メッセージに TR の記録と名前が入ります), 次の `run` が再準備します. `eq:` 名は TR がケースを準備した後は設定そのものが拒否されます (k-yoshimi/bpsd#7 より前の bpsd では準備後の EQ グリッドの変更がメモリを壊すため. 最初の `run` の前に設定してください). `run(0)` はステップを進めませんが `RIPS = RIPE` になり, 事前に設定した電流ランプが失われます (動作確認に使わないでください). `continue_run(0)` は検査だけです. 詳細は `python/trlib/README.md` の "Continuing a run".
 
+> `get_state` の `scalars` は, 1 ステップ以上の `run` / `continue_run` の後にだけ全部返ります。`init` の後や, `tr:` / `eq:` の名前を設定した後, 0 ステップの `run` の後は `T` だけ (最初の準備が成功する前は空) です: ライブラリの中には前の計算の値が残っているためです。非有限の値は `null` になり, その名前が `nonfinite` に入ります。`tr_mcp` と同じ規則で, `run_pipeline` の `tr` のスカラーも同じです。
+
 > L-6 以降、`init` / `finalize` は eq・tr・ti・fp・wr を立ち上げ / 終了し、`run` は TR の時間発展を進め、`get_state` は TR の値を返します (L-3〜L-5 ではスタブで `TOT_ERR_NOT_IMPL` を返していました)。モジュール間の結合は `run_pipeline` (7.1) が受け持ちます。
 
 ### 7.1. `run_pipeline` ツール (L-7a)
@@ -388,6 +390,7 @@ export PYTHONPATH=/absolute/path/to/task/python:$PYTHONPATH
 ### Q6. `calculation failed: ...` と返ってきました
 
 - 入力値の整合性が崩れていないかご確認ください（特に `tr:NSMAX`, `tr:PN`, `tr:PT`, `tr:DT`）。
+- エラー文字列の末尾の `[failure: kind=... code=... nt=... time=... s; ...]` が TR の記録です (何が, どのステップで失敗したか)。`kind` の意味は `python/trlib/README.md` の "Failures" にあります。TR の検査で拒否された `run` は `invalid parameter: ...` (`kind=REFUSED`) になり, 理由が入ります。
 - `finalize` してから `init` し直すとクリーンな状態に戻せます。
 
 ### Q7. 複数のサーバプロセスを同時起動できますか
