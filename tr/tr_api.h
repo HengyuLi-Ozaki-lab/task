@@ -131,7 +131,9 @@ int tr_run(int ntmax);
  * k-yoshimi/bpsd#7. TOT's eq: dispatcher calls eq_param_set directly: the guard
  * does not apply in totlib or the mono build.
  * Under MODELG 3, 5 and 8 EQ's NRMAX is TR's NRMAX + 1, NTHMAX is 64 and
- * NSUMAX is 0 (tr_set_metric). */
+ * NSUMAX is 0 (tr_set_metric).
+ * A mesh size too small for an EQ solve (eq:NPSMAX 1, eq:NSUMAX -1; the
+ * floors are eq_set_param's, eq/eq_api.h) returns TR_ERR_INVALID too. */
 int tr_set_param(const char* name, double value);
 int tr_set_param_str(const char* name, const char* value);
 int tr_get_state(tr_state_t* state);
@@ -151,17 +153,19 @@ size_t tr_state_size(void);
  *   TR_ERR_NOT_INIT (2): library not initialized
  * Caller workflow: validate -> fix any reported issues -> validate again
  * -> tr_run. The function does NOT mutate tr state.
- * tr_run has no check of its own for five findings. With four it does
+ * tr_run has no check of its own for seven findings. With six it does
  * not refuse the run (reported only; the run may still fail in a step,
  * as densities that are not quasi-neutral can make it): the
  * OUT_OF_RANGE of EXTERNAL_DRIVEN_RW (a width that is not positive with
- * a current that is not 0), and three INCONSISTENT_PAIR findings:
+ * a current that is not 0), and five INCONSISTENT_PAIR findings:
  * densities that are not quasi-neutral, PROFJ1 or PROFJ2 away from the
- * default with a MODELG other than 2 (not read), and NRMAX above
- * eq:NRMAX with MODELG 9. With the fifth, FILE_MISSING, the run fails
+ * default with a MODELG other than 2 (not read), NRMAX above eq:NRMAX
+ * with MODELG 9, AV0 other than 0 where no pinch is built from it (MDLAD
+ * other than 1, 2 and 4, or NCLASS), and a particle source with MDLEQN 0
+ * (it moves nothing). With the seventh, FILE_MISSING, the run fails
  * in its preparation (EQ_FAILED with MODELG 3, 5 and 8, PREP_FAILED
  * with MODELG 7). The entry carries no severity: a caller that stops
- * on any finding stops on the four too.
+ * on any finding stops on the six too.
  */
 int tr_validate(tr_diag_entry_t* diag, int diag_cap, int* ndiag_out);
 

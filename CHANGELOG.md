@@ -748,6 +748,23 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- **EQ and TR refuse inputs that ended in NaN, in a negative temperature or in an aborted process** (task-web-client
+  #208, #210, #212, #230). A run they let through is the run it was. `tr_run` refuses the TR ones with a `REFUSED`
+  record and `validate()` reports them:
+  - `MDLEQE` 1 (both densities solved) with NCLASS (`MDNCLS` other than 0) and `CNP` other than 0: the electron density
+    left the ions' at the edge and the run ended in a negative temperature or gave wrong densities. `MDLEQE` 0 and 2 run
+    with NCLASS, and so does `MDLEQE` 1 with `CNP` 0, the factor of the terms that do it.
+  - `PROFJ1` 0, and a `PROFJ2` so large (about 7e6 at `NRMAX` 50) that the start current's shape is 0 at every mesh
+    point: its normalisation divided by 0. Only where the shape is used: `MODELG` 2 without experimental data and, with
+    `PROFJ1` 0 or below, a resistivity that reads q (`MDLETA` 1 to 4).
+  - `AD0`, `CDP` or `CNP` below 0 where there is a particle diffusivity (`MDLAD` other than 0, or NCLASS).
+  - `validate()` also reports, and `tr_run` does not refuse, an `AV0` other than 0 where no pinch is built from it and
+    a particle source with `MDLEQN` 0, which does nothing.
+  - EQ's mesh sizes have a floor each, checked when they are set, by EQ's own setter and by TR's and TOT's `eq:` names
+    (`XX eq_param_set:` on unit 6): 2 for `NSGMAX`, `NPSMAX`, `NRVMAX`; 3 for `NTGMAX`, `NRGMAX`, `NZGMAX`; 4 for
+    `NTVMAX`, `NRMAX`; 1 for `NTHMAX`; 0 for `NSUMAX`. `NPSMAX` 1 and `NSUMAX` -1 indexed past an array. A run
+    that only loads a file worked with `NRMAX` 2 or 3 and is refused too.
+
 - **EQU library: `libequapi.so` loads on Linux systems with glibc 2.41 or later.** `equ_validate` and `equ_run` passed an
   internal procedure to `check_inputs`, for which gfortran puts a trampoline on the stack and marks the library as
   needing an executable one. From 2.41 on glibc refuses to load such a library into a process whose stack is not

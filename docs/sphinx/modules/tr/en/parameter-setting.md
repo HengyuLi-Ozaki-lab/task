@@ -92,6 +92,8 @@ the species-profile checks, which include `RIPS` or `RIPE` below 0 with
 density `PZ[ns]·PN[ns]`, and `PNS[1]` by `PZ[ns]·PNS[ns]`, for `validate()`
 to stay clean. Reported and not refused as well (`INCONSISTENT_PAIR`):
 `PROFJ1` or `PROFJ2` away from its default with a `MODELG` other than 2,
-which does not read them (task-web-client #297), and `NRMAX` above
+which does not read them (task-web-client #297); `AV0` other than 0 where
+no pinch is built from it, and a particle source with `MDLEQN = 0`
+(task-web-client #212); and `NRMAX` above
 `eq:NRMAX` with `MODELG = 9`, where EQ returns its metric on at most
 `eq:NRMAX` points (task-web-client #299); the diagnostics page has both.

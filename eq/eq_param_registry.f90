@@ -304,6 +304,8 @@ CONTAINS
   !     leaves is then a mesh count or a model switch. The bound is the
   !     range every compiler converts alike: -HUGE(0) - 1 and the
   !     fractions just above HUGE(0) are refused with the rest.
+  !   - For a mesh size, a value below its floor (mesh_floor), with a
+  !     line on unit 6.
   !
   ! This is asked when the value is set, not with the checks that are
   ! made together before a run (issue #143): once converted, the value
@@ -321,6 +323,7 @@ CONTAINS
     CHARACTER(LEN=*), INTENT(IN) :: b
     REAL(rkind),      INTENT(IN) :: value
     LOGICAL :: refused
+    INTEGER :: floor
 
     refused = .NOT. ieee_is_finite(value)
     IF (refused) RETURN
@@ -333,7 +336,48 @@ CONTAINS
           "NZGMAX", "NPSMAX", "NRVMAX", "NTVMAX", "NPFCMAX")
        refused = ABS(value) > REAL(HUGE(0), rkind)
     END SELECT
+    IF (refused) RETURN
+    floor = mesh_floor(b)
+    IF (floor < 0) RETURN
+    refused = INT(value) < floor
+    IF (refused) WRITE(6, '(3A,I0,A,I0)') 'XX eq_param_set: ', TRIM(b), ' = ', INT(value), &
+         ' refused: EQ needs at least ', floor
   END FUNCTION value_refused
+
+  !-------------------------------------------------------------------
+  ! mesh_floor : the smallest value of a mesh size that an EQ solve can
+  ! work with (task-web-client #230), or -1 for a name without one.
+  !
+  ! The maxima are checked where the sizes are used (eq_validate, TR's
+  ! eq_mesh_violation). A value below the floor is refused when it is set,
+  ! whoever sets it: eq_set_param, TR's and TOT's eq: names. Measured at
+  ! a4dbad37, one process per value, EQ's defaults solved alone and TR
+  ! under MODELG 9: below a floor every one of those runs ended the
+  ! process on an array bound (NPSMAX and NRVMAX 1 in SPL1D, NRGMAX and
+  ! NZGMAX 1 in SPL2D, NSGMAX 1 in BANDRD, NTGMAX 1 and NRMAX 0 in EQ's
+  ! own arrays, NTVMAX 0 in EQMAGS's, NTHMAX and NSUMAX -1 in EQCALF),
+  ! or failed (NRGMAX, NZGMAX and NTGMAX 2, NTVMAX 1 to 3, NRMAX 3,
+  ! NTHMAX 0 for EQ alone), or returned NaN as a success (NRMAX 2 for EQ
+  ! alone). At a floor at least one of the two ran: EQ alone needs NRMAX 5 and NTHMAX
+  ! 3 on its defaults, and a shaped plasma can need more of any of them.
+  ! A loaded file is not solved: eq_run(1) with MODELG 3 ran with NRMAX 2
+  ! and 3, and those are refused all the same (q on the axis 0.2 % and
+  ! the edge's toroidal flux 7 to 11 % off NRMAX 50's).
+  ! NUGMAX has none: the solve does not read it.
+  !-------------------------------------------------------------------
+  FUNCTION mesh_floor(b) RESULT(floor)
+    CHARACTER(LEN=*), INTENT(IN) :: b
+    INTEGER :: floor
+
+    SELECT CASE (TRIM(b))
+    CASE ("NSGMAX", "NPSMAX", "NRVMAX");  floor = 2
+    CASE ("NTGMAX", "NRGMAX", "NZGMAX");  floor = 3
+    CASE ("NTVMAX", "NRMAX");             floor = 4
+    CASE ("NTHMAX");                      floor = 1
+    CASE ("NSUMAX");                      floor = 0
+    CASE DEFAULT;                         floor = -1
+    END SELECT
+  END FUNCTION mesh_floor
 
   !-------------------------------------------------------------------
   ! eq_param_set_str : string-valued parameter setter.

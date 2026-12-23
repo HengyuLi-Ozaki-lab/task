@@ -177,7 +177,12 @@ $$F(\psi) = B_T R + \mathrm{FF}_0 (1-\psi^{P_{R0}})^{P_{F0}} + \cdots$$
 
 ## 9. Grid dimensions
 
-These are checked against the compile-time maxima by `validate()`.
+Ten of these are checked against the compile-time maxima by `validate()` (all but `NTVMAX` and `NPFCMAX`).
+A size too small for a solve is refused when it is set, also for a run that only loads a file (`set_param`, one
+`XX eq_param_set:` line): below 2 for `NSGMAX`,
+`NPSMAX` and `NRVMAX`, 3 for `NTGMAX`, `NRGMAX` and `NZGMAX`, 4 for `NTVMAX` and `NRMAX`, 1 for `NTHMAX`, 0 for `NSUMAX`.
+Below these the process ended on an array bound, or the run failed or returned NaN (task-web-client #230). At them a
+run is not certain: with the defaults `run(0)` needs `NRMAX` 5 and `NTHMAX` 3.
 
 | Name | Type | Default | Purpose |
 |---|---|---|---|

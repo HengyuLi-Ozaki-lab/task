@@ -5,6 +5,8 @@ both setters, ``tr_validate`` said nothing, and the preparation wrote ``SIGM(129
 (eq/eqcalc.f90:230): a Fortran run-time error ending the process. The bounds are those of ``eq_validate``
 (eq/eq_api.f90) taken from EQ's own parameters (eqcom0_mod).
 
+A size below EQ's floor (python/eqlib/tests/test_mesh_floors.py) is refused when it is set, through ``eq:`` too.
+
 Every case that can end the process runs in ``subprocess.run`` with a timeout.
 """
 from __future__ import annotations
@@ -109,3 +111,19 @@ def test_a_modelg_that_does_not_use_eq_s_grid_checks_nothing():
     ''')
     assert p.returncode == 0, p.stdout[-600:] + p.stderr[-1200:]
     assert "VALIDATE []" in p.stdout and "NT 1" in p.stdout, p.stdout[-800:]
+
+
+@pytest.mark.parametrize("name, low", [("NPSMAX", 1), ("NSUMAX", -1), ("NSGMAX", 1), ("NRMAX", 3)])
+def test_a_size_below_eq_s_floor_is_refused_when_it_is_set(name, low):
+    p = _child('''
+        t = Trlib()
+        t.set_param("MODELG", 9)
+        try:
+            t.set_param("eq:%s", %d); print("SET")
+        except TrlibParamError:
+            print("REFUSED")
+        t.run(1); print("NT", t.get_state().nt)
+    ''' % (name, low))
+    assert p.returncode == 0, p.stdout[-600:] + p.stderr[-1200:]
+    assert "REFUSED" in p.stdout and "NT 1" in p.stdout, p.stdout[-800:]
+    assert "XX eq_param_set: %s = %d refused" % (name, low) in p.stdout, p.stdout[-800:]

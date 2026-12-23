@@ -130,7 +130,12 @@ int eq_set_param(const char* name, double value);
  * eq_set_param and eq_set_param_str return EQ_ERR_INVALID for a name of
  * more than 64 characters, and eq_set_param_str for a value of more than
  * 80: neither is cut. Trailing blanks are not counted, as long as the
- * string ends within 4096 characters of the buffer's end. */
+ * string ends within 4096 characters of the buffer's end.
+ * eq_set_param also returns EQ_ERR_INVALID, with one line on unit 6, for a
+ * mesh size too small for a solve: below 2 for NSGMAX, NPSMAX and NRVMAX, 3
+ * for NTGMAX, NRGMAX and NZGMAX, 4 for NTVMAX and NRMAX, 1 for NTHMAX, 0
+ * for NSUMAX. eq_validate reports a size above its compile-time maximum
+ * (all but NTVMAX and NPFCMAX). */
 int eq_set_param_str(const char* name, const char* value);
 int eq_get_state(eq_state_t* state);
 int eq_finalize(void);

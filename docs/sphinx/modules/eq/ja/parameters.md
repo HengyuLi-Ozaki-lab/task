@@ -176,7 +176,11 @@ $$F(\psi) = B_T R + \mathrm{FF}_0 (1-\psi^{P_{R0}})^{P_{F0}} + \cdots$$
 
 ## 9. メッシュ寸法 (Grid dimensions)
 
-`validate()` でコンパイル時最大値超過がチェックされる項目です.
+`NTVMAX` と `NPFCMAX` を除く 10 個は `validate()` でコンパイル時最大値超過がチェックされます.
+平衡計算に小さすぎる値は, ファイルを読むだけの実行でも設定時に拒否されます (`set_param`, `XX eq_param_set:` の 1 行): `NSGMAX`, `NPSMAX`, `NRVMAX` は
+2 未満, `NTGMAX`, `NRGMAX`, `NZGMAX` は 3 未満, `NTVMAX`, `NRMAX` は 4 未満, `NTHMAX` は 1 未満, `NSUMAX` は 0 未満.
+これより小さいと配列の範囲外参照でプロセスが終了するか, 実行が失敗するか, NaN を返していました (task-web-client #230).
+下限の値で必ず解けるわけではありません: 既定値での `run(0)` には `NRMAX` 5, `NTHMAX` 3 が必要です.
 
 | 名前 | 型 | 既定値 | 用途 |
 |---|---|---|---|

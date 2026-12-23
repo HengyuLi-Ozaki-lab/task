@@ -86,8 +86,8 @@ MODULE tr_api
   ! + RIPS, RIPE (current_for_eq); + the equation switches, NPSCMAX and three per particle source
   ! (source_and_equation_violations; NPSCM = 10, tr/trcomm_const.f90); + NRMAX (mesh_violation); + the ten EQ mesh sizes
   ! (eq_mesh_violation); + MDEDGE and CSPRS (edge_model_violations); + RHOA (rhoa_violations); + MDLPR
-  ! (radiation_violations)
-  INTEGER, PARAMETER :: SPC_MAX_VIOL = 3 * TR_MAX_NSMAX + 2 + 6 + 3 * 10 + 1 + 10 + 2 + 1 + 1
+  ! (radiation_violations); + the start current's shape, AD0, CDP and CNP (shape_and_multiplier_violations)
+  INTEGER, PARAMETER :: SPC_MAX_VIOL = 3 * TR_MAX_NSMAX + 2 + 6 + 3 * 10 + 1 + 10 + 2 + 1 + 1 + 4
 
   LOGICAL, SAVE :: g_initialized = .FALSE.
   LOGICAL, SAVE :: g_prepared    = .FALSE.
@@ -369,6 +369,7 @@ CONTAINS
        ! TR_ERR_INVALID returned, handle stays usable.
        CALL species_profile_violations(nviol, vnames, vcodes, vmsgs)
        CALL source_and_equation_violations(nviol, vnames, vcodes, vmsgs)
+       CALL shape_and_multiplier_violations(nviol, vnames, vcodes, vmsgs)
        CALL edge_model_violations(nviol, vnames, vcodes, vmsgs)
        CALL rhoa_violations(nviol, vnames, vcodes, vmsgs)
        CALL radiation_violations(nviol, vnames, vcodes, vmsgs)
@@ -579,6 +580,9 @@ CONTAINS
   !
   !   OUT_OF_RANGE / INCONSISTENT_PAIR: the equation switches and the
   !                 particle sources (see source_and_equation_violations).
+  !   OUT_OF_RANGE: a start current whose shape is 0 at every mesh
+  !                 point, and AD0, CDP or CNP below 0 (see
+  !                 shape_and_multiplier_violations).
   !   OUT_OF_RANGE: the edge model's switch and its weight (see
   !                 edge_model_violations).
   !   OUT_OF_RANGE / INCONSISTENT_PAIR: RHOA outside (0, 1], or below 1
@@ -593,9 +597,11 @@ CONTAINS
   !                 PN(1) or PNS(1) away from the ions' charge density
   !                 (see quasi_neutrality, task-web-client #200).
   !   INCONSISTENT_PAIR, reported only as well: PROFJ1 or PROFJ2 away
-  !                 from the default with a MODELG other than 2, and
-  !                 NRMAX above eq:NRMAX with MODELG 9 (see
-  !                 reported_only_settings, task-web-client #297, #299).
+  !                 from the default with a MODELG other than 2, NRMAX
+  !                 above eq:NRMAX with MODELG 9, AV0 where no pinch is
+  !                 built from it, and a particle source with MDLEQN 0
+  !                 (see reported_only_settings, task-web-client #297,
+  !                 #299, #212).
   !
   ! Future category (a follow-up PR): MISSING_REQUIRED.
   !
@@ -669,6 +675,7 @@ CONTAINS
     ! ---- The equation switches and the particle source (see
     !      source_and_equation_violations), also refused by tr_run.
     CALL source_and_equation_violations(nviol, vnames, vcodes, vmsgs)
+    CALL shape_and_multiplier_violations(nviol, vnames, vcodes, vmsgs)
     CALL edge_model_violations(nviol, vnames, vcodes, vmsgs)
     CALL rhoa_violations(nviol, vnames, vcodes, vmsgs)
     CALL radiation_violations(nviol, vnames, vcodes, vmsgs)
@@ -995,6 +1002,12 @@ CONTAINS
   !     without a species).
   !   - MDLEQE 1 or 2 with MDLEQN 0: TR_EQS_SELECT refuses it inside
   !     tr_prep (#142); here it is refused before the run, as #143 asks.
+  !   - MDLEQE 1 (the electrons' density solved too) with NCLASS: its
+  !     particle terms between species put the electrons' density away
+  !     from the ions' at the edge, and the run ended with a negative
+  !     temperature or gave wrong densities (task-web-client #208).
+  !     Those terms carry the factor CNP (tr/trcoef_adhoc.f90): with
+  !     CNP 0 the two densities agree to 1e-11, and it runs.
   !   - MDLEQE 2 (the bulk-ion density from quasi-neutrality) unless
   !     NSMAX is 2, species 2 is hydrogen or deuterium of charge 1, there
   !     is no impurity density (MDLIMP 0, or MDLIMP 1..4 with PNC and PNFE
@@ -1028,7 +1041,7 @@ CONTAINS
   ! Stops adding when the arrays are full: tr_run still refuses.
   SUBROUTINE source_and_equation_violations(nviol, vnames, vcodes, vmsgs)
     USE tr_state, ONLY : TR_DIAG_INCONSISTENT_PAIR
-    USE trcomm, ONLY : MDLEQB, MDLEQN, MDLEQE, MDLPSC, NPSCMAX, &
+    USE trcomm, ONLY : MDLEQB, MDLEQN, MDLEQE, MDNCLS, CNP, MDLPSC, NPSCMAX, &
                        NPSCM, PSCR0, PSCRW, NSPSC, PA, PZ, MDLIMP, PNC, PNFE
     INTEGER,                          INTENT(INOUT) :: nviol
     CHARACTER(LEN=TR_DIAG_PARAM_LEN), INTENT(INOUT) :: vnames(:)
@@ -1047,6 +1060,9 @@ CONTAINS
     ELSE IF (MDLEQE /= 0 .AND. MDLEQN == 0) THEN
        CALL add("MDLEQE", 0, TR_DIAG_INCONSISTENT_PAIR, &
             "MDLEQE 1 or 2 needs MDLEQN 1 (the densities evolved)")
+    ELSE IF (MDLEQE == 1 .AND. MDNCLS /= 0 .AND. CNP /= 0.D0) THEN
+       CALL add("MDLEQE", 0, TR_DIAG_INCONSISTENT_PAIR, &
+            "with NCLASS (MDNCLS) n_e leaves the ions' charge density at the edge; use MDLEQE 0 or 2")
     ELSE IF (MDLEQE == 2) THEN
        hydrogenic = PA(2) == 1.D0 .OR. ABS(PA(2) - 2.D0) < 0.5D0
        ! MDLIMP 1..4 scale ANC and ANFE by PNC and PNFE; any other non-zero mode
@@ -1091,6 +1107,61 @@ CONTAINS
     END SUBROUTINE add
 
   END SUBROUTINE source_and_equation_violations
+
+  ! ----- The start current's shape, and the multipliers of the particle diffusivities -----
+  ! Appends to the findings in vnames(1:nviol):
+  !   - A shape (1 - rho**|PROFJ1|)**|PROFJ2| that is 0 at every mesh point (task-web-client #210). Under MODELG 2
+  !     without a UFILE (MDLUF 1 to 3) tr_prof_current builds the start current from it and divides by its integral
+  !     (tr/trprof.f90): q and the temperatures were NaN after one step. Measured at a4dbad37: PROFJ1 0, and PROFJ2
+  !     7e6 and more at NRMAX 50, where the shape is not yet 0 but its inverse overflows. The shape falls with rho,
+  !     so its value at the first mesh point decides. With PROFJ1 > 0 the shape is the start current, NCLASS or not;
+  !     with PROFJ1 <= 0 the current is built again from the resistivity, and the shape reaches that through q,
+  !     which MDLETA 1 to 4 read: with another MDLETA nothing is asked of it, and from the first step on PROFJ1 0 gives
+  !     PROFJ1 -2's run (the start state's Q0, all that tr_run(0) shows, is NaN: it is the first q's).
+  !   - AD0, CDP or CNP below 0 (task-web-client #212): multipliers of the turbulent and the neoclassical particle
+  !     diffusivity (tr/trcoef_adhoc.f90). Measured: AD0 -0.1 and CDP -1 with the densities evolved end in a
+  !     negative temperature in the first step, CNP -1 runs (PLATO with a gas puff: 3 times CNP 1's
+  !     central T_e after 100 steps, 1.2 times when steady). With MDLAD 0 and without
+  !     NCLASS there is no particle diffusivity to multiply, and nothing is asked of them. AV0, the pinch, takes
+  !     either sign; an AD0 too large for DT is not known before the run.
+  ! tr_run refuses them, tr_validate reports them.
+  SUBROUTINE shape_and_multiplier_violations(nviol, vnames, vcodes, vmsgs)
+    USE trcomm, ONLY : PROFJ1, PROFJ2, MDLETA, MDNCLS, MDLAD, AD0, CDP, CNP
+    INTEGER,                          INTENT(INOUT) :: nviol
+    CHARACTER(LEN=TR_DIAG_PARAM_LEN), INTENT(INOUT) :: vnames(:)
+    INTEGER(C_INT),                   INTENT(INOUT) :: vcodes(:)
+    CHARACTER(LEN=TR_DIAG_MSG_LEN),   INTENT(INOUT) :: vmsgs(:)
+    REAL(rkind), PARAMETER :: SHAPE_MIN = 1.D-290     ! above it the normalisation stays finite
+    REAL(rkind) :: base
+
+    IF (MODELG == 2 .AND. (MDLUF < 1 .OR. MDLUF > 3) .AND. NRMAX >= 1 .AND. &
+        (PROFJ1 > 0.D0 .OR. (MDLETA >= 1 .AND. MDLETA <= 4))) THEN
+       base = 1.D0 - (0.5D0/NRMAX)**ABS(PROFJ1)       ! RM(1) = DR/2, DR = 1/NRMAX
+       IF (base <= SHAPE_MIN) THEN
+          CALL add("PROFJ1", "the shape of the start current is 0 at every mesh point; PROFJ1 -2 is the 1/eta profile")
+       ELSE IF (base**ABS(PROFJ2) <= SHAPE_MIN) THEN
+          CALL add("PROFJ2", "the shape of the start current is 0 at every mesh point, or too small to be normalised")
+       END IF
+    END IF
+
+    IF (MDLAD /= 0 .OR. MDNCLS /= 0) THEN
+       IF (AD0 < 0.D0) CALL add("AD0", "AD0 below 0: a negative turbulent particle diffusivity")
+       IF (CDP < 0.D0) CALL add("CDP", "CDP below 0: a negative weight of the turbulent particle diffusivity")
+       IF (CNP < 0.D0) CALL add("CNP", "CNP below 0: a negative weight of the neoclassical particle diffusivity")
+    END IF
+
+  CONTAINS
+
+    SUBROUTINE add(name_in, msg_in)
+      CHARACTER(LEN=*), INTENT(IN) :: name_in, msg_in
+      IF (nviol >= MIN(SIZE(vnames), SIZE(vcodes), SIZE(vmsgs))) RETURN
+      nviol = nviol + 1
+      vnames(nviol) = name_in
+      vcodes(nviol) = TR_DIAG_OUT_OF_RANGE
+      vmsgs(nviol)  = msg_in
+    END SUBROUTINE add
+
+  END SUBROUTINE shape_and_multiplier_violations
 
   ! ----- The edge model ------------------------------------------------
   ! With MDEDGE 1 the turbulent weights CDH and CDP are replaced by CSPRS
@@ -1997,7 +2068,7 @@ CONTAINS
   END SUBROUTINE radiation_violations
 
   !-------------------------------------------------------------------
-  ! Settings a run takes without using them as their names say (task-web-client #297, #299). tr_api_validate reports
+  ! Settings a run takes without using them as their names say (task-web-client #297, #299, #212). tr_api_validate reports
   ! them; tr_run does not refuse them: neither stops a run by itself, and stored runs hold them.
   !  - PROFJ1, PROFJ2 away from their defaults (-2 and 1, tr/trinit.f90) with a MODELG other than 2: the start current
   !    is built from them by tr_prof_current, which tr_prep calls for MODELG 2 only (tr/trprep.f90). Under MODELG 9
@@ -2011,10 +2082,13 @@ CONTAINS
   !    moves the central electron temperature by 2.6 %, of which 0.3 % is left with eq:NRMAX 100 (eq:NRVMAX 400
   !    for 200 changes nothing), and NRMAX 184 with a sawtooth model (MDLST 5) ends the run in EQ's axis search
   !    at 191 s.
+  !  - AV0 other than 0 where no pinch is built from it: MDLAD 1, 2 and 4 build one, MDLAD 3 sets it to 0, and with
+  !    NCLASS the MDLAD models are skipped (tr/trcoef_adhoc.f90).
+  !  - A particle source (MDLPSC 1 with a PSCTOT other than 0) with MDLEQN 0: no density equation takes it.
   ! Same contract as mesh_violation: appends (name, code, message) to the lists.
   !-------------------------------------------------------------------
   SUBROUTINE reported_only_settings(nviol, vnames, vcodes, vmsgs)
-    USE trcomm, ONLY : PROFJ1, PROFJ2
+    USE trcomm, ONLY : PROFJ1, PROFJ2, AV0, MDLAD, MDNCLS, MDLEQN, MDLPSC, NPSCMAX, NPSCM, PSCTOT
     USE tr_state, ONLY : TR_DIAG_INCONSISTENT_PAIR
     INTEGER,                          INTENT(INOUT) :: nviol
     CHARACTER(LEN=TR_DIAG_PARAM_LEN), INTENT(INOUT) :: vnames(:)
@@ -2036,6 +2110,18 @@ CONTAINS
             " with MODELG 9: EQ returns its metric on at most eq:NRMAX points; raise eq:NRMAX"
        IF (ios /= 0) m = "NRMAX above eq:NRMAX with MODELG 9: EQ returns its metric on at most eq:NRMAX points"
        CALL add("NRMAX", m)
+    END IF
+
+    IF (AV0 /= 0.0_rkind) THEN
+       IF (MDNCLS /= 0) THEN
+          CALL add("AV0", "not read with NCLASS (MDNCLS): the pinch is NCLASS's, and MDLAD's models are skipped")
+       ELSE IF (.NOT. (MDLAD == 1 .OR. MDLAD == 2 .OR. MDLAD == 4)) THEN
+          CALL add("AV0", "not read with this MDLAD: only MDLAD 1, 2 and 4 build a pinch from AV0")
+       END IF
+    END IF
+    IF (MDLPSC == 1 .AND. MDLEQN == 0) THEN
+       IF (ANY(PSCTOT(1:MAX(0, MIN(NPSCMAX, NPSCM))) /= 0.0_rkind)) &
+            CALL add("MDLPSC", "the particle source does nothing with MDLEQN 0 (the densities fixed)")
     END IF
 
   CONTAINS

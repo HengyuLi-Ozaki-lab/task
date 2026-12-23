@@ -92,7 +92,8 @@ with Eq() as eq:
 
 `eq_validate` は **10 個のグリッド寸法** (`NSGMAX`, `NTGMAX`, `NUGMAX`,
 `NRGMAX`, `NZGMAX`, `NPSMAX`, `NRMAX`, `NTHMAX`, `NSUMAX`, `NRVMAX`) を
-コンパイル時の上限と比べ, 読み込み (`run(mode=1)`) が読むファイルがあることを
+コンパイル時の上限と比べ (`NPSMAX = 1` のように EQ に小さすぎる値は, それより前に `set_param` が拒否します.
+下限は {doc}`parameters` にあります), 読み込み (`run(mode=1)`) が読むファイルがあることを
 チェックします: `MODELG` 3, 5, 8, 9, 25 では `KNAMEQ` が空でなくファイルを指す
 こと (2 つのファイルを読む 8 では `KNAMEQ2` も). 名前は読み込みと同じく, `validate()` の時点の作業
 ディレクトリから探します. `run(mode=1)` が読み込みを拒否する `MODELG` 15 は
