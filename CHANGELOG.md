@@ -562,6 +562,13 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
     hold the same branch with the curvature divided by the inverse aspect
     ratio, and the copies of the function in `tr/f77/`, `trm/`, `trx/`,
     `trn/`, `tx/`, `txnew/`, `fp/`, `fpx/`, `ti/` and the `fp.*` archives.
+  - *Reference data.* The equivalence baseline of that ramp,
+    `test_run/baselines/tr_iter01_m9`, is regenerated on the CI compiler
+    (`regen-baselines.yml`, `docs/baseline-policy.md`): 311 of its 567
+    numbers move, by at most 3.4e-3 relative (q on axis). The other
+    baselines that run TR do not move: `tot_demo2014_short` and
+    `tot_ht6m_short` in the same Linux run, and the states of `tr_iter01`,
+    `tr_tst2` and `tr_m0904` in runs on macOS with and without the cap.
 - **EQ: the Grad-Shafranov band matrix is factored once, not in every Picard
   iteration** (`eq/eqcalc.f90`, `lib/libbnd.f90`). `EQLOOP` assembled the band
   matrix `Q` (`EQBAND`) and eliminated it (`BANDRD`) in every iteration,
