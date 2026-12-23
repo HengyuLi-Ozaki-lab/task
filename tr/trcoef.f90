@@ -26,6 +26,12 @@
       IMPLICIT NONE
       REAL(rkind):: S, ALPHA, RKCV, TRCOFS
       REAL(rkind):: FS1,FS2, SA
+!     The curvature branch FS2 = |RKCV|**1.5/S**2 has no bound where the
+!     shear S passes through 0. With RKCV = -(r/R)(1-1/q**2) it is the
+!     branch of q < 1 for ALPHA >= 0 and of q > 1 for ALPHA < 0. FS2 is
+!     taken up to FS2CAP times the s-alpha branch FS1 and no further, and
+!     S = 0 divides nothing.
+      REAL(rkind),PARAMETER:: FS2CAP=100.D0
 
       IF(ALPHA.GE.0.D0) THEN
          SA=S-ALPHA
@@ -36,7 +42,11 @@
             FS1=1.D0/SQRT(2.D0*(1.D0-2.D0*SA)*(1.D0-2.D0*SA+3.D0*SA*SA))
          ENDIF
          IF(RKCV.GT.0.D0) THEN
-            FS2=SQRT(RKCV)**3/(S*S)
+            IF(S*S*FS2CAP*FS1.GT.SQRT(RKCV)**3) THEN
+               FS2=SQRT(RKCV)**3/(S*S)
+            ELSE
+               FS2=FS2CAP*FS1
+            ENDIF
          ELSE
             FS2=0.D0
          ENDIF
@@ -49,7 +59,11 @@
             FS1=1.D0/SQRT(2.D0*(1.D0-2.D0*SA)*(1.D0-2.D0*SA+3.D0*SA*SA))
          ENDIF
          IF(RKCV.LT.0.D0) THEN
-            FS2=SQRT(-RKCV)**3/(S*S)
+            IF(S*S*FS2CAP*FS1.GT.SQRT(-RKCV)**3) THEN
+               FS2=SQRT(-RKCV)**3/(S*S)
+            ELSE
+               FS2=FS2CAP*FS1
+            ENDIF
          ELSE
             FS2=0.D0
          ENDIF

@@ -75,6 +75,18 @@ Parameters:
 | 39 | CDBM $F_2(s, \alpha, \kappa_q, a/R)$ |
 | 40 | CDBM $F_3(s, \alpha, \kappa_q, a/R)/(1+W_{S1}^2)$ |
 
+$F(s, \alpha, \kappa_q)$ (`TRCOFS` in `tr/trcoef.f90`; `MDLKAI` 31 to 34, and 41 to 44) is the larger of two
+branches: the s-α branch, and the curvature branch $|\kappa_q|^{1.5}/s^2$, which acts where $\kappa_q$ has the
+sign of $\alpha$: where $q < 1$ for $\alpha \ge 0$, and where $q > 1$ for $\alpha < 0$ (the pressure rising
+outward, as at the start of a current ramp). The curvature branch is taken up to 100 times the s-α branch and no
+further (task-web-client #305). Without the cap it had no bound where the shear passes through 0, as it does where
+a sawtooth crash has left $q$ flat below 1, and at the mesh point next to the axis: single mesh points reached an
+$F$ of 1e5 and a heat diffusivity of thousands of m²/s, and a zero shear divided by zero. Where the curvature
+branch is below the cap, $F$ is what it was; a run that reaches the cap changes, with or without sawteeth (by
+less than 1 % in the cases measured without). At a shear of exactly 0, $F$ is 100 times the s-α branch for any
+$\kappa_q$ of the sign of $\alpha$, however small, and the s-α branch alone for $\kappa_q = 0$. `TRCOFSX` and
+`TRCOFT` (`MDLKAI` 39, 49 and 50) hold the same branch without the cap.
+
 ## 60–64: advanced models
 
 Recently popular first-principles-based transport models.
@@ -90,7 +102,8 @@ Recently popular first-principles-based transport models.
 ## 130–134: CDBM other branch
 
 A CDBM code path implemented independently of the 30s branch. It
-goes through different routines such as `tr/trcdbm.f90`.
+goes through different routines such as `tr/trcdbm.f90`, which holds its own copy of
+$F(s, \alpha, \kappa_q)$, with the same cap on the curvature branch as above.
 
 | Value | Model |
 |---|---|

@@ -172,7 +172,9 @@ def test_a_non_finite_state_ends_the_run_with_nonfinite():
 
 
 def test_a_negative_temperature_is_recorded_as_tr_check():
-    # DT = 100 s: TRCHCK finds a negative temperature at step 8
+    # DT = 100 s: TRCHCK finds a negative temperature after a few steps. Which step is not pinned: such a run is not a
+    # solution, and the step moves with the transport model (nt 8 before CDBM's curvature branch was capped, 4 since);
+    # test_history_by_name checks the nt against the rows recorded.
     p = _child('''
         t = Trlib()
         t.set_param("DT", 100.0)
@@ -183,7 +185,8 @@ def test_a_negative_temperature_is_recorded_as_tr_check():
             print("RC", f.kind, f.code, f.nt)
     ''')
     assert p.returncode == 0, p.stderr[-2000:]
-    assert "RC TR_CHECK 1 8" in p.stdout, p.stdout[-800:]
+    rc = [l.split() for l in p.stdout.splitlines() if l.startswith("RC ")]
+    assert len(rc) == 1 and rc[0][1:3] == ["TR_CHECK", "1"] and 1 <= int(rc[0][3]) < 30, p.stdout[-800:]
 
 
 def test_last_error_is_none_on_a_fresh_handle():

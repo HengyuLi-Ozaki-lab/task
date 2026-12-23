@@ -468,20 +468,24 @@ def test_the_last_row_stays_behind_the_state_once_the_buffer_is_full():
         assert t.history("T")["T"][-1] < t.get_scalar("T") - 1.0e-3
 
 
-@pytest.mark.parametrize("ngtstp,times", [(1, [0.0, 100.0, 200.0, 300.0, 400.0, 500.0, 600.0, 700.0, 800.0]),
-                                          (2, [0.0, 200.0, 400.0, 600.0, 800.0]),
-                                          (3, [0.0, 300.0, 600.0])])
-def test_a_failed_step_is_not_a_row_of_the_history(ngtstp, times):
-    # DT = 100 s: TRCHCK finds a negative temperature in the step from 800 s (test_loop_failures). tr_exec records the
+@pytest.mark.parametrize("ngtstp", [1, 2, 3])
+def test_a_failed_step_is_not_a_row_of_the_history(ngtstp):
+    # DT = 100 s: TRCHCK finds a negative temperature after a few steps (test_loop_failures). tr_exec records the
     # failed iterate for tr2's graphics (TRATOT at the failure, at the time of the step before, outside the NGTSTP
-    # cadence: before, a row T = 800 with TE0 3.7e6 followed the step's own row). In library mode it is not a row:
-    # the history holds recorded steps only, and tr_last_error says where the run failed.
+    # cadence: before, a row with the last good step's time and TE0 3.7e6 followed the step's own row). In library
+    # mode it is not a row: the history holds recorded steps only, and tr_last_error says where the run failed.
+    # The step that fails is not pinned: a run with such a step is not a solution, and the step at which it turns
+    # negative moves with the transport model (the step from 800 s, nt 8, before CDBM's curvature branch was capped;
+    # the step from 400 s, nt 4, since). The rows follow from the nt the failure names.
     with Trlib() as t:
         t.set_param("DT", 100.0)
         t.set_param("NGTSTP", ngtstp)
         with pytest.raises(TrlibRunError) as err:
             t.run(30)
-        assert (err.value.failure.kind, err.value.failure.nt) == ("TR_CHECK", 8)
+        assert err.value.failure.kind == "TR_CHECK"
+        nt = err.value.failure.nt
+        assert 3 <= nt < 30  # some steps were recorded on every cadence, and the run did fail
+        times = [100.0 * k for k in range(0, nt + 1, ngtstp)]
         assert t.history_length() == len(times)
         assert list(t.history("T")["T"]) == pytest.approx(times, abs=1e-3)
 
