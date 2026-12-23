@@ -1,6 +1,7 @@
 /* equ_path.c -- what a path names, for the file checks of libequapi.so
  * (equ_api.f90: host_file_refusal). Not part of the C interface
- * (equ_api.h): the symbol is hidden in the shared library.
+ * (equ_api.h): on macOS and Linux the symbol is hidden in the shared
+ * library.
  *
  * 0  the name does not exist (ENOENT)
  * 1  a regular file

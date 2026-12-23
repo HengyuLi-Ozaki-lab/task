@@ -53,6 +53,8 @@ id 24351353; the author applies a changed record with
   tags (`actions/checkout@v4`, `actions/setup-python@v5`): pinning them here would conflict on every sync. A
   change of the workflow's job names changes `.github/rulesets/kyoshimi-develop.json` in the same pull request
   (`python/repo_tests/test_rulesets.py` fails otherwise), and the author updates the live ruleset before merging it.
+  `equ-windows.yml` is not required: it builds and tests `libequapi` on Windows when a pull request changes `equ/`,
+  `python/equlib/` or that file.
 - **The pre-push gate** (`CLAUDE.md`) applies to every push **by an AI session**: local pytest with the CI
   flags, a code review, a Codex review, then the marker of every pushed ref tip. `scripts/install-hooks.sh`
   installs the hook, once per clone and again when `.githooks/` changes; it sets `core.hooksPath`, which replaces

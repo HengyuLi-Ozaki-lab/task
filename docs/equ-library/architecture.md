@@ -83,13 +83,15 @@ is EQ's.
   file and `equ_write_geqdsk` refuse a name under `/dev` or `/proc` as written and,
   through any name, a file that exists and is not a regular file (a pipe, FIFO,
   terminal, device, directory) or is the process's standard input, output or
-  error (`equ_path.c`: `stat(2)`, then the open file compared with fds 0 to 2);
+  error (`equ_path.c`: `stat(2)`, then the open file compared with fds 0 to 2;
+  on Windows, where every inode is 0, by volume and file index);
   the name is checked as `OPEN` takes it (leading blanks are part of it).
   `equ_write_geqdsk` refuses an existing file the process may not write, creates
   a new file itself (`STATUS='NEW'`), checks that the file ends with the
   writer's last record (gfortran does not report a write cut by a file size
-  limit), and when the write fails removes the file it created (one that was
-  there is left as the failed write left it).
+  limit; it ends the record with LF, on Windows with CR LF), and when the write
+  fails removes the file it created (one that was there is left as the failed
+  write left it).
 - **Unit 6.** The solver prints its progress; the MCP server moves fd 1 to stderr.
 
 ## Each run starts from the inputs as set
@@ -120,7 +122,8 @@ profiles on the flux surfaces (pressure in Pa) and the boundary.
 |---|---|---|
 | C | `equ/tests/c_abi/` | QUEST through dlopen; 36 refusal cases |
 | Comparison | `python/equlib/tests/test_program_parity.py` | the library's G-EQDSK equals `equ_nogr`'s on QUEST and ITER#1, every number within 1e-10, through `read_parm` and through `set_params` |
-| Python | `python/equlib/tests/` | each validation check (each seen to fail when removed), the registry against the namelist, errors, the second run, G-EQDSK, psi |
+| Python | `python/equlib/tests/` | each validation check (each seen to fail when removed), the registry against the namelist, errors, the second run, G-EQDSK, psi; no executable stack asked for (`test_loadable.py`) |
+| Windows | `python/equlib/tests/test_no_fork.py`, `.github/workflows/equ-windows.yml` | the file checks and QUEST on a DLL built with MinGW-w64 (UCRT64), on pull requests that change EQU or `equlib` |
 | MCP | `python/mcp-servers/equ_mcp/tests/` | registry, schema, handlers, fd isolation, QUEST over stdio |
 
 Committed reference results under `test_run/baselines/` are a later step: they
@@ -129,6 +132,13 @@ need an `equ_*` case in `regen-baselines.yml`.
 ## Known limitations
 
 - One instance per process (Fortran module state).
+- On Windows the process needs descriptors 0 to 2 open, and no thread reading a
+  pipe on them, when the library is loaded and when it is called. The gfortran
+  runtime calls `fstat` on them at its start, and asks for the file of every
+  connected unit, 0, 5 and 6 included, at each `INQUIRE` and `OPEN` of a file
+  that exists: the UCRT ends a process that asks for a descriptor which is not
+  open, and such a question to a pipe waits while a thread is reading it. The
+  MCP server arranges it (`_fd_isolation.install`, called in `equ_mcp`'s `main`).
 - Not in this version: the menu's `C` (the mock TR step) and EQU–TR coupling; EQU
   in TOT and in `libtotapi_mono.so` (`pl/noequlib.f` defines a module named as
   `equ/equunit.f90`'s, and tot links it); coil data as arrays; `EQUSAVE`.

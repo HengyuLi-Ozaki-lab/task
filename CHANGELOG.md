@@ -748,6 +748,19 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- **EQU library: `libequapi.so` loads on Linux systems with glibc 2.41 or later.** `equ_validate` and `equ_run` passed an
+  internal procedure to `check_inputs`, for which gfortran puts a trampoline on the stack and marks the library as
+  needing an executable one. From 2.41 on glibc refuses to load such a library into a process whose stack is not
+  executable, which is the usual case. `check_inputs` records the diagnostics itself, and what is reported does not
+  change. `test_loadable.py` checks the built library.
+- **EQU library: the file checks are written for Windows too.** `stat` gives every file the inode 0 there, so that files
+  could not be told apart: `equ/equ_path.c` compares the volume and the file index there, and on macOS and Linux it is
+  the code it was. gfortran ends a record with CR LF on Windows, and `equ_write_geqdsk` would have taken every file it
+  wrote for a cut one: its check of the last record accepts CR LF after it as well as LF, on every system, and its answer
+  for every other file is what it was. What a process must provide on Windows is in `docs/equ-library/architecture.md`. A
+  new CI job, `equ-windows`, builds the library with MinGW-w64 on pull requests that change `equ/` or `python/equlib/`
+  and runs the tests that need neither fork nor symbolic links (`test_no_fork.py`); it is not a required check.
+
 - **TR: a sawtooth crash's log line holds its time and its model in full**
   (MS10-DP-ISSP/task-web-client#301). `TRSAWT` (`tr/trcalc.f90`) wrote
   `# SAWTOOTH OSCILLATION -TYPE n AT t SEC` with `I1` and `F7.3`: from
