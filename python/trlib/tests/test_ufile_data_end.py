@@ -94,11 +94,18 @@ def test_a_count_of_zero_at_the_end_of_the_data_is_not_refused(call):
     assert out["result"] == "ok"
 
 
+ZERO = ("NFAST", "PBEAM", "CURNBI", "BPOL", "QNBIE", "QNBII", "QICRHE", "QICRHI", "QECH", "QECHE", "QECHI", "QRAD", "QOHM",
+        "SNBIE", "SNBII", "SWALL", "VROT")
+
+
 def _write_data(root: Path, times):
     """Profiles and a geometry on 21 radii, and the device's scalars, where TR's defaults look for them from ``root/a/b/c``.
 
     TR reads the unformatted copy (``.bin``) of a file when there is one: a record of the sizes, the radii, the times
     and the values, each between two four-byte lengths.
+
+    Every profile that the preparation reads with UFREAD2_TIME (lib/ufile.f90) is there, those the tests do not need as
+    zeros: for one that is not, that routine leaves the number of radii unset, and its callers index with it.
     """
     def record(kind, *values):
         body = struct.pack(f"={len(values)}{kind}", *values)
@@ -111,6 +118,9 @@ def _write_data(root: Path, times):
                 GRHO1=[1 / 1.2] * 21, GRHO2=[1 / 1.44] * 21, VOLUME=[127.9 * x * x for x in rho],
                 SURF=[177.7 * x for x in rho], Q=[1.2 + 2 * x * x for x in rho],
                 CURTOT=[2.0e6 * (1 - x * x) + 1.0e3 for x in rho])
+    # Deuterium and carbon that give ZEFFR 2: n_D = 0.8 n_e and n_C = n_e / 30.
+    data.update(NM1=[0.8 * n for n in data["NE"]], NIMP=[n / 30 for n in data["NE"]])
+    data.update((name, [0.0] * 21) for name in ZERO)
     scalars = {"RGEO": 3.0, "AMIN": 1.2, "IP": 3.0e6, "BT": 3.0, "KAPPA": 1.5}
     where = root / "profiledb" / "profile_data" / "jt60u" / "21695" / "in"
     where.mkdir(parents=True)

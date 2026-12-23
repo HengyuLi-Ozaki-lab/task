@@ -187,11 +187,12 @@ def test_a_continue_that_fails_before_a_new_row_shows_the_failed_step_s_results(
 @needs_lib
 @pytest.mark.forked
 def test_a_continue_whose_equilibrium_fails_before_a_row_shows_that_step_s_results():
-    # PLATO's sizes under MODELG 9, re-solved every five steps; the outputs every 100 steps leave no row.
+    # PLATO's sizes under MODELG 9, re-solved every five steps; the outputs every 100 steps leave no row. RB at RA: the
+    # number of points inside the plasma is then the same in every solve, which a bpsd without k-yoshimi/bpsd#7 needs.
     case = dict(RR=0.7, RA=0.18, RKAP=1.9, RDLT=0.4, BB=0.3, RIPS=0.04, RIPE=0.04, NSMAX=2, MDLKAI=31, CK0=12.0, CK1=12.0,
                 MDLNB=0, DT=1.0e-4, MODELG=9, NTEQIT=5, NTSTEP=100, NGTSTP=100, NGRSTP=100)
     case.update({"PA[2]": 1.0, "PZ[2]": 1.0, "PN[1]": 0.1, "PN[2]": 0.1, "PNS[1]": 0.01, "PNS[2]": 0.01, "PT[1]": 0.13,
-                 "PT[2]": 0.035, "PTS[1]": 0.01, "PTS[2]": 0.01, "eq:RB": 0.216})
+                 "PT[2]": 0.035, "PTS[1]": 0.01, "PTS[2]": 0.01, "eq:RB": 0.18})
     try:
         srv.handle_init()
         for name, value in case.items():

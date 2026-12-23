@@ -47,11 +47,12 @@ def outcome(call, *args):
         f = exc.failure
         return "%s nt=%d | %s" % (f.kind, f.nt, f.detail)
 
-# A small tokamak (PLATO's sizes) with the equilibrium solved under MODELG 9 and re-solved every five steps.
+# A small tokamak (PLATO's sizes) with the equilibrium solved under MODELG 9 and re-solved every five steps. RB at RA: the
+# number of points inside the plasma is then the same in every solve, which a bpsd without k-yoshimi/bpsd#7 (CI's) needs.
 PLATO = dict(RR=0.7, RA=0.18, RKAP=1.9, RDLT=0.4, BB=0.3, RIPS=0.04, RIPE=0.04, NSMAX=2, MDLKAI=31, CK0=12.0, CK1=12.0,
              MDLNB=0, DT=1.0e-4, MODELG=9, NTEQIT=5)
 ARRAYS = {"PA[2]": 1.0, "PZ[2]": 1.0, "PN[1]": 0.1, "PN[2]": 0.1, "PNS[1]": 0.01, "PNS[2]": 0.01, "PT[1]": 0.13,
-          "PT[2]": 0.035, "PTS[1]": 0.01, "PTS[2]": 0.01, "eq:RB": 0.216}
+          "PT[2]": 0.035, "PTS[1]": 0.01, "PTS[2]": 0.01, "eq:RB": 0.18}
 
 def plato(t, **extra):
     for k, v in {**PLATO, **ARRAYS, **extra}.items():
