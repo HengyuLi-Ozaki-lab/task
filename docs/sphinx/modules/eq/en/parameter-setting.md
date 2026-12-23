@@ -94,7 +94,8 @@ The diagnostic codes are the same five shared with `tr`:
 
 `eq_validate` checks **ten grid dimensions** (`NSGMAX`, `NTGMAX`,
 `NUGMAX`, `NRGMAX`, `NZGMAX`, `NPSMAX`, `NRMAX`, `NTHMAX`, `NSUMAX`,
-`NRVMAX`) against the compile-time maxima, and that the file a load
+`NRVMAX`) against the compile-time maxima (a size too small for EQ, such as `NPSMAX = 1`,
+is refused earlier, by `set_param`; {doc}`parameters` has the floors), and that the file a load
 (`run(mode=1)`) reads is there: `KNAMEQ`, not blank and naming a file, for
 `MODELG` 3, 5, 8, 9 and 25 (and `KNAMEQ2` for 8, which reads two files). A name is looked up as
 the load opens it, relative to the working directory at the time of

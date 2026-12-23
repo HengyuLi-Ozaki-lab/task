@@ -107,7 +107,7 @@ def test_what_was_refused_before_still_is(name):
 @pytest.mark.parametrize("name", ["RR[9]", "RR[0]", "NRMAX[1]"])
 def test_a_whole_number_subscript_on_a_scalar_is_still_taken(name):
     """Left as it is: the registry takes NAME[i] for a scalar NAME (see the module's text)."""
-    assert not _refused(name, 3.0)
+    assert not _refused(name, 5.0)     # 3 is below NRMAX's floor (test_mesh_floors.py)
 
 # ----------------------------------------------------------------- values
 
