@@ -64,10 +64,17 @@ def _times(crashes) -> list[str]:
 
 
 def test_a_crash_after_1000_s_has_its_time():
-    # four steps of 300 s: the last crash is at 1200 s, which F7.3 could not hold
-    crashes = _crashes({"MDLST": 1, "DT": 300.0}, 4)
-    assert [model for model, _ in crashes] == ["1"] * 4, crashes
-    assert _times(crashes) == ["300.000", "600.000", "900.000", "1200.000"], crashes
+    # one step of 1200 s: the crash is at 1200 s, which F7.3 could not hold. (Not four steps of 300 s, as this test
+    # had it: a run with such steps is not a solution, and whether its fourth step ends in a negative temperature
+    # depends on the transport model. It did not before CDBM's curvature branch was capped, and it does since.)
+    crashes = _crashes({"MDLST": 1, "DT": 1200.0}, 1)
+    assert crashes == [("1", "1200.000")], crashes
+
+
+def test_crashes_in_steps_of_300_s_have_their_times():
+    crashes = _crashes({"MDLST": 1, "DT": 300.0}, 3)
+    assert [model for model, _ in crashes] == ["1"] * 3, crashes
+    assert _times(crashes) == ["300.000", "600.000", "900.000"], crashes
 
 
 def test_a_time_of_six_digits_is_printed_in_full():

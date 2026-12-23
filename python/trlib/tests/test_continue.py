@@ -243,7 +243,7 @@ def test_continue_and_param_class_before_tr_init():
 
 
 def test_continue_refuses_after_a_failed_run_until_a_preparation():
-    # DT = 100 s: TR_CHECK at nt 8 (test_loop_failures.py). A run with nothing set goes on as before and
+    # DT = 100 s: TR_CHECK after a few steps (test_loop_failures.py). A run with nothing set goes on as before and
     # prepares nothing; a run after a set prepares again, and then continue works. (Not DT = 1e6: after its
     # NONFINITE state a preparation in the same lifecycle fails NONFINITE again at nt 1, with or without tr_continue.)
     p = _child('''
