@@ -239,7 +239,7 @@ SCALAR_SCHEMA: Dict[str, Dict[str, str]] = {
     "PRFST":  {"unit": "MW",  "description": "RF power, all species"},
     "PEXST":  {"unit": "MW",  "description": "external power from experimental data, all species"},
     "PRLT":   {"unit": "MW",  "description": "radiation loss (line)"},
-    "POUT":   {"unit": "MW",  "description": "total output power: conduction, charge exchange, ionisation, radiation"},
+    "POUT":   {"unit": "MW",  "description": "total output power: conduction, charge exchange, ionisation, radiation; PLST + PCXT + PIET + PRBT + PRCT + PRLT"},
     "AJOHT":  {"unit": "MA",  "description": "ohmic current, AJT - AJNBT - AJRFT - AJBST; a part of AJT: the integral of its parallel current density, so the four parts add up to AJT, not to AJTTOR"},
     "AJNBT":  {"unit": "MA",  "description": "neutral-beam driven current; a part of AJT: the integral of its parallel current density, so the four parts add up to AJT, not to AJTTOR"},
     "AJBST":  {"unit": "MA",  "description": "bootstrap current; a part of AJT: the integral of its parallel current density, so the four parts add up to AJT, not to AJTTOR. TR's own plot of the bootstrap fraction Ibs/Ip divides it by AJTTOR (tr/trgrat.f90)"},
@@ -249,6 +249,12 @@ SCALAR_SCHEMA: Dict[str, Dict[str, str]] = {
     "H98Y2":  {"unit": "",    "description": "H factor: TAUE2 / TAUE98"},
     "TAUE98": {"unit": "s",   "description": "IPB98(y,2) confinement time scaling"},
     "AJTTOR": {"unit": "MA",  "description": "plasma current: the toroidal current density integrated over the cross-section, the current inside the edge surface by Ampere's law (TR's own plots call it IP), as TRAJOH last computed the density (it does not with MDLEQB 0, MDLJQ other than 1 and MDLUF 1 or 2). With the current set and the poloidal-field equation solved (MDLCD 0, MDLUF 0, MDLEQB 1) it is the RIP the step was solved with, unless a sawtooth crash mixed out to the edge: RIP takes the step's increment after the solve, so during a ramp RIP is ahead of it by DIPDT DT. Under RHOA < 1 the solve puts RIP inside the face NRAMAX/NRMAX while the faces outside keep the start profile: AJTTOR and AJT stay at the start profile's current, RIPS at the preparation, continuations included, and equal RIP only while RIP is still the current at the preparation"},
+    "PRBT":   {"unit": "MW",  "description": "bremsstrahlung loss, a part of POUT: of the electrons on the ion species 2, 3 and 4, taken with the charges 1, 1 and 2 (D, T, He) whatever PZ is (TRLOSS, tr/tradat.f90); the impurities' radiation is PRLT"},
+    "PRCT":   {"unit": "MW",  "description": "cyclotron radiation loss (CYTRAN), a part of POUT: 0 unless MDLPR is 1 or 2"},
+    "PRSUMT": {"unit": "MW",  "description": "radiation loss the electron energy equation takes: PRLT + PRBT with MDLPR 0, PRLT + PRBT + PRCT with MDLPR 1 or 2; with experimental data (MDLUF 1, 2, 3) the data's loss (read in the code, not run). Not a part of POUT, which counts PRLT, PRBT and PRCT themselves. Under RHOA < 1 it and those three integrate the whole mesh, the points outside RHOA with their start profile included, so it is not what the solved equation takes: more with MDLPR 0, and more or less with MDLPR 1 or 2, where the cyclotron term is negative on the outermost points"},
+    "PLST":   {"unit": "MW",  "description": "power conducted and convected through the edge, a part of POUT: the heat flux of the four species (PLT) through the last mesh point, the last solved one under RHOA < 1"},
+    "PCXT":   {"unit": "MW",  "description": "charge-exchange loss, a part of POUT: proportional to the neutral density, which is 0 unless the neutral equations are solved (MDLEQ0 1, not a parameter of this server), so 0 here"},
+    "PIET":   {"unit": "MW",  "description": "ionisation loss, a part of POUT: proportional to the neutral density, which is 0 unless the neutral equations are solved (MDLEQ0 1, not a parameter of this server), so 0 here"},
 }
 
 
@@ -274,7 +280,7 @@ HISTORY_SCHEMA: Dict[str, Dict[str, str]] = {
     "PRFE": {"unit": "MW", "description": "RF power into species 1 (electrons)"},
     "PRFD": {"unit": "MW", "description": "RF power into species 2 (first bulk ion)"},
     "PNFT": {"unit": "MW", "description": "power of the charged fusion products: alpha for D-T (MDLNF 1 to 4), alpha and proton for D-He3 (MDLNF 5, 6), alpha for MODEL_PNF 1 (heats no thermal species); 0 under MODEL_PNF 2, 3, 4, 12 and 14, which publish no reaction"},
-    "POUT": {"unit": "MW", "description": "total output power"},
+    "POUT": {"unit": "MW", "description": "total output power: PLST + PCXT + PIET + PRBT + PRCT + PRLT"},
     "VLOOP": {"unit": "V", "description": "one-turn voltage at the edge: on the last mesh point, the last solved one under RHOA < 1"},
     "ALI": {"unit": "", "description": "internal inductance"},
     "RQ1": {"unit": "m", "description": "distance of the q = 1 surface from the axis; in TRGLOB's first-cell branch (tr/trrslt_globals.f90:394) a normalised radius, not metres (for the TASK developers)"},
@@ -303,6 +309,12 @@ HISTORY_SCHEMA: Dict[str, Dict[str, str]] = {
     "BETAN": {"unit": "% m T / MA", "description": "normalised toroidal beta, 100 BETAA / (RIP / (RA BB)); computed from the row's columns"},
     "PRFST": {"unit": "MW", "description": "RF power into the four species, sum of the four PRFT columns; computed from the row's columns"},
     "AJTTOR": {"unit": "MA", "description": "plasma current: the toroidal current density integrated over the cross-section (TR's own plots call it IP); with the current set (MDLCD 0, MDLUF 0, MDLEQB 1) the RIP the row's step was solved with, unless a sawtooth crash mixed out to the edge; under RHOA < 1 the start profile's current, RIPS at the preparation (RIP flows inside the face NRAMAX/NRMAX)"},
+    "PRBT": {"unit": "MW", "description": "bremsstrahlung loss, a part of POUT"},
+    "PRCT": {"unit": "MW", "description": "cyclotron radiation loss, a part of POUT: 0 unless MDLPR is 1 or 2"},
+    "PRSUMT": {"unit": "MW", "description": "radiation loss the electron energy equation takes: PRLT + PRBT with MDLPR 0, PRLT + PRBT + PRCT with MDLPR 1 or 2; with experimental data (MDLUF 1, 2, 3) the data's loss (read in the code, not run). Under RHOA < 1 it integrates the whole mesh, the points outside RHOA included"},
+    "PLST": {"unit": "MW", "description": "power conducted and convected through the edge, a part of POUT: sum of the four PLT columns; computed from the row's columns. The row at t = 0 is the start profile's flux and can be far from the rows after it (below 0 under RHOA < 1), as POUT's is: read a power balance from later rows"},
+    "PCXT": {"unit": "MW", "description": "charge-exchange loss, a part of POUT: 0 unless the neutral equations are solved (MDLEQ0 1, not a parameter of this server)"},
+    "PIET": {"unit": "MW", "description": "ionisation loss, a part of POUT: 0 unless the neutral equations are solved (MDLEQ0 1, not a parameter of this server)"},
 }
 
 
@@ -316,7 +328,7 @@ STATE_SCHEMA: Dict[str, Any] = {
         "scalars": {
             "type": "object",
             "description": (
-                "the library's named global results (32), each as of the last step TR computed them on; "
+                "the library's named global results (38), each as of the last step TR computed them on; "
                 "units are in each entry. A run of 0 steps evaluates no step: what the preparation sets (T 0, "
                 "RIP = RIPS, the equilibrium's boundary current under MODELG 3, 5 and 8, or VMEC's under MODELG 7; Q0 under MODELG 2, 3, 5, 7, 8 and 9) is new, what only a step computes (the powers, WPT) is "
                 "still the run before's: until a run or continue_run of one step or more since the handle was opened or a parameter "
@@ -980,7 +992,7 @@ def build_server() -> Any:
         """Return the current simulation state.
 
         Returns a dict with ``NT``, ``NRMAX``, ``NSMAX``, ``scalars``
-        (the 32 named global results, units in `describe_state_schema`),
+        (the 38 named global results, units in `describe_state_schema`),
         and ``profile`` (radial profile array).
         Schema also available via `describe_state_schema`.
         """

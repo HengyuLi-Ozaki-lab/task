@@ -47,21 +47,22 @@ COLUMNS = {
     "WPT": 33,
     "AJT": 34, "AJOHT": 35, "AJNBT": 36, "AJRFT": 37, "AJBST": 38,
     "PINT": 39, "POHT": 40, "PNBT": 41, "PRFE": 42, "PRFD": 43, "PNFT": 46,
-    "POUT": 57,
+    "POUT": 57, "PCXT": 58, "PIET": 59, "PRSUMT": 60,
     "VLOOP": 74, "ALI": 75, "RQ1": 76, "Q0": 77,
     "WPDOT": 78, "TAUE1": 79, "TAUE2": 80,
     "BETAP0": 82, "BETA0": 84, "BETAA": 85,
     "ZEFF0": 86, "QF": 87, "RIP": 88,
     "PEXE": 89, "PEXI": 90,
     "PECE": 91, "PECI": 92, "PLHE": 93, "PLHI": 94, "PICE": 95, "PICI": 96,
-    "AJTTOR": 101, "TAUE98": 102, "H98Y2": 103, "NLAV": 104, "PRLT": 110,
+    "AJTTOR": 101, "TAUE98": 102, "H98Y2": 103, "NLAV": 104, "PRBT": 108, "PRCT": 109, "PRLT": 110,
 }
-DERIVED = ("BETAN", "PRFST")          # no column of their own: computed from columns of the same row
+DERIVED = ("BETAN", "PRFST", "PLST")  # no column of their own: computed from columns of the same row
 
 # The names of the history that are also names of the scalar table: the last row must equal the scalar.
 SHARED = ("T", "WPT", "AJT", "AJOHT", "AJNBT", "AJRFT", "AJBST", "PINT", "POHT", "PNBT", "PNFT", "POUT",
           "VLOOP", "ALI", "RQ1", "Q0", "WPDOT", "TAUE1", "TAUE2", "BETAP0", "BETA0", "BETAA", "ZEFF0", "QF",
-          "RIP", "TAUE98", "H98Y2", "PRLT", "BETAN", "PRFST", "AJTTOR")
+          "RIP", "TAUE98", "H98Y2", "PRLT", "BETAN", "PRFST", "AJTTOR",
+          "PRBT", "PRCT", "PRSUMT", "PLST", "PCXT", "PIET")
 
 
 def _iter01_hot(t):
@@ -135,7 +136,7 @@ def test_a_call_of_zero_steps_records_nothing():
         assert t.history_length() == before
 
 
-@pytest.mark.parametrize("name", sorted(set(SHARED) - {"BETAN", "PRFST"}))
+@pytest.mark.parametrize("name", sorted(set(SHARED) - set(DERIVED)))
 def test_the_last_row_equals_the_final_scalar(name):
     with Trlib() as t, _Iter01():
         _iter01_hot(t)
@@ -143,7 +144,7 @@ def test_the_last_row_equals_the_final_scalar(name):
         assert t.history(name)[name][-1] == pytest.approx(t.get_scalar(name), rel=1e-6, abs=0.0)
 
 
-@pytest.mark.parametrize("name", ["BETAN", "PRFST"])
+@pytest.mark.parametrize("name", DERIVED)
 def test_the_last_row_of_a_derived_name_equals_the_final_scalar(name):
     with Trlib() as t, _Iter01():
         _iter01_hot(t)
@@ -156,8 +157,35 @@ def test_the_heating_powers_are_not_zero_in_the_case_these_tests_use():
     with Trlib() as t, _Iter01():
         _iter01_hot(t)
         t.run(20)
-        for n in ("PNFT", "PNBT", "POHT", "PINT", "PRFST", "PRLT", "WPT", "TAUE1", "VLOOP", "QF", "AJNBT"):
+        for n in ("PNFT", "PNBT", "POHT", "PINT", "PRFST", "PRLT", "WPT", "TAUE1", "VLOOP", "QF", "AJNBT",
+                  "PRBT", "PRSUMT", "PLST"):
             assert t.history(n)[n][-1] != 0.0, n
+
+
+def test_the_cyclotron_column_is_not_zero_with_the_cyclotron_model():
+    # PRCT is 0 in the case above (MDLPR 0: TR_CYTRAN does not run), so its last row there compares two zeros.
+    with Trlib() as t, _Iter01():
+        _iter01_hot(t)
+        t.set_param("MDLPR", 1)
+        t.run(20)
+        h = t.history(["PRCT", "PRSUMT"])
+        assert h["PRCT"][-1] > 0.0
+        assert h["PRCT"][-1] == pytest.approx(t.get_scalar("PRCT"), rel=1e-6, abs=0.0)
+        assert h["PRSUMT"][-1] == pytest.approx(t.get_scalar("PRSUMT"), rel=1e-6, abs=0.0)
+
+
+@pytest.mark.parametrize("mdlpr", [0, 1])
+def test_every_row_of_pout_is_the_sum_of_its_six_columns(mdlpr):
+    # TRGLOB: POUT = PLST + PCXT + PIET + PRBT + PRCT + PRLT (tr/trrslt_globals.f90), on every recorded step; the
+    # columns are single precision.
+    with Trlib() as t, _Iter01():
+        _iter01_hot(t)
+        t.set_param("MDLPR", mdlpr)
+        t.run(20)
+        h = t.history(["POUT", "PLST", "PCXT", "PIET", "PRBT", "PRCT", "PRLT"])
+        parts = h["PLST"] + h["PCXT"] + h["PIET"] + h["PRBT"] + h["PRCT"] + h["PRLT"]
+        assert len(parts) == 11 and np.all(h["POUT"] != 0.0)
+        assert parts == pytest.approx(h["POUT"], rel=1e-5, abs=0.0)
 
 
 def test_the_last_row_of_the_central_and_average_values_matches_the_state():
@@ -239,7 +267,7 @@ def test_c_name_enumeration_matches_the_count():
         assert lib.tr_history_name(0, buf, 32) == _ffi.TR_ERR_INVALID
         assert lib.tr_history_name(n + 1, buf, 32) == _ffi.TR_ERR_INVALID
         tiny = ctypes.create_string_buffer(2)
-        assert lib.tr_history_name(n, tiny, 2) == _ffi.TR_ERR_INVALID    # "AJTTOR" does not fit
+        assert lib.tr_history_name(n, tiny, 2) == _ffi.TR_ERR_INVALID    # "PIET" does not fit
 
 
 def test_the_history_after_a_re_preparation_starts_again():
@@ -303,6 +331,7 @@ EXPRESSION = {
     "PECE": "PRFVT(1,1)", "PECI": "PRFVT(2,1)", "PLHE": "PRFVT(1,2)", "PLHI": "PRFVT(2,2)",
     "PICE": "PRFVT(1,3)", "PICI": "PRFVT(2,3)", "TAUE98": "TAUE98", "H98Y2": "H98Y2", "NLAV": "ANLAV(1)",
     "PRLT": "PRLT", "AJTTOR": "AJTTOR",
+    "PCXT": "PCXT", "PIET": "PIET", "PRSUMT": "PRSUMT", "PRBT": "PRBT", "PRCT": "PRCT",
 }
 
 
@@ -351,9 +380,11 @@ def test_derived_names_are_computed_from_the_columns_the_source_gives():
         last = t.history_length() - 1
         for c in range(1, 111):
             _write_gvt(lib, last, c, c + 0.5)
-        h = t.history(["PRFST", "BETAN"])
+        h = t.history(["PRFST", "BETAN", "PLST"])
         prf = sum(cols[f"PRFT({k})"] + 0.5 for k in (1, 2, 3, 4))       # species 3 and 4 included
         assert h["PRFST"][-1] == pytest.approx(prf, rel=1e-6)
+        pls = sum(cols[f"PLT({k})"] + 0.5 for k in (1, 2, 3, 4))        # TRGLOB's PLST = SUM(PLT(1:NSM)), NSM = 4
+        assert h["PLST"][-1] == pytest.approx(pls, rel=1e-6)
         v = lambda e: cols[e] + 0.5                                      # noqa: E731
         betan = 100.0 * v("BETAA") / (v("RIP") / (v("RA") * v("BB")))
         assert h["BETAN"][-1] == pytest.approx(betan, rel=1e-6)

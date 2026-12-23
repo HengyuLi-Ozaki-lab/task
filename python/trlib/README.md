@@ -150,9 +150,10 @@ time=12 s; <detail>]`.
 
 ## Outputs by name: scalars and the time history
 
-`Trlib.scalar_names()` lists the 32 global results TR computes (`T`, `WPT`, `AJT`, `Q0`, `BETA0`, `BETAP0`, `BETAA`,
+`Trlib.scalar_names()` lists the 38 global results TR computes (`T`, `WPT`, `AJT`, `Q0`, `BETA0`, `BETAP0`, `BETAA`,
 `BETAN`, `TAUE1`, `TAUE2`, `ZEFF0`, `ALI`, `RQ1`, `AJRFT`, `PNFT`, `QF`, `PINT`, `POHT`, `PNBT`, `PRFST`, `PEXST`, `PRLT`,
-`POUT`, `AJOHT`, `AJNBT`, `AJBST`, `RIP`, `VLOOP`, `WPDOT`, `H98Y2`, `TAUE98`, `AJTTOR`); `Trlib.get_scalar(name)` returns one as
+`POUT`, `AJOHT`, `AJNBT`, `AJBST`, `RIP`, `VLOOP`, `WPDOT`, `H98Y2`, `TAUE98`, `AJTTOR`, `PRBT`, `PRCT`, `PRSUMT`, `PLST`,
+`PCXT`, `PIET`); `Trlib.get_scalar(name)` returns one as
 `TRGLOB` last computed it, in the units of `tr/trrslt_globals.f90` (powers in MW, currents in MA, energy in MJ; `PINT`
 includes `PNFT`, the power of the charged fusion products: the alpha power for D-T, `MDLNF` 1 to 4, with `P_fus = 5 PNFT`;
 alpha and proton together for D-He3, `MDLNF` 5 and 6, where `QF`, TRGLOB's D-T gain `5 PNFT / input`, is five times the
@@ -164,14 +165,25 @@ the ramp from `RIPS` to `RIPE` (`pl_vmec` gives it in A, not MA: read in `pl/plv
 repository has no VMEC file), the experimental data's under `MDLUF` 1 and 3, the current set otherwise; `AJTTOR` is the plasma current, the integral of the toroidal current density, while `AJT` and
 its parts `AJOHT`, `AJNBT`, `AJRFT`, `AJBST` integrate the parallel current density `<j.B>/B0`: the two agree when
 `TTRHO` is `RR BB` on every surface (`MODELG` 2 with `MDLUF` 0, among others), and otherwise differ in size and sign as
-the profiles give; on the ITER-size cases of task-web-client #269 `AJT` was 2 to 12 % above the plasma current). They are current
-after a `run` or `continue_run` of one step or more; between `Trlib()` and the first `run` they are the previous lifecycle's, and `run(0)`
+the profiles give; on the ITER-size cases of task-web-client #269 `AJT` was 2 to 12 % above the plasma current;
+`POUT = PLST + PCXT + PIET + PRBT + PRCT + PRLT`, in MW: `PLST` the power conducted and convected through the edge (the
+last solved mesh point under `RHOA` < 1), `PCXT` and `PIET` the charge-exchange and ionisation losses, which are 0 in a
+library run because the neutral density is 0 unless the neutral equations are solved (`MDLEQ0` 1, not a library
+parameter), `PRBT` the bremsstrahlung, `PRCT` the cyclotron radiation, 0 unless `MDLPR` is 1 or 2, and `PRLT` the line
+radiation of the impurities; `PRSUMT` is the radiation loss the electron energy equation takes, without experimental
+data (`MDLUF` 0) `PRLT + PRBT` with `MDLPR` 0 and `PRLT + PRBT + PRCT` with `MDLPR` 1 or 2, and under `RHOA` < 1 it and
+the three radiation parts integrate the whole mesh, the points outside `RHOA` included, task-web-client #303). They are current
+after a `run` or `continue_run` of one step or more; between `Trlib()` and the first `run` they are the previous lifecycle's
+(but `PLST`, a sum over an array each lifecycle and each change of `NSMAX` allocates again, is 0 there, so `POUT` is not
+the sum of its parts until a step has run), and `run(0)`
 evaluates no step: what the preparation sets (`T` 0; `RIP`, which is `RIPS`, the equilibrium's boundary current under `MODELG` 3, 5 and 8, or VMEC's under `MODELG` 7; `Q0` under `MODELG` 2, 3, 5, 7, 8 and 9) is new, what only
 a step computes (the powers, `WPT`) is still the run before's. An unknown or inexact name raises `TrlibParamError`. `get_state().scalars` holds all
-32; `to_dict()` keeps the 14 of the C struct. `tr_mcp`'s `describe_state_schema` gives each name its unit and meaning.
+38; `to_dict()` keeps the 14 of the C struct. `tr_mcp`'s `describe_state_schema` gives each name its unit and meaning.
 
 TR records a time history every `NGTSTP` steps (default 2): `Trlib.history(names=None)` returns `{name: numpy.ndarray}`
-for 48 columns (`Trlib.history_names()`; `T` is the time), `history_length()` the rows and `history_full()` whether the
+for 54 columns (`Trlib.history_names()`; `T` is the time; `POUT` and its six parts and `PRSUMT` are among them; the
+row at t = 0 of `POUT` and `PLST` is the start profile's edge flux and can be far from the rows after it),
+`history_length()` the rows and `history_full()` whether the
 buffer is used up. The values are **single precision** (about 7 digits). The last row agrees with `get_scalar` to rel 1e-6
 only when the last step of the call was recorded, that is a multiple of `NGTSTP` reached before the buffer was full: with the defaults `run(1)` leaves
 `history("T")["T"][-1]` at 0 while `get_scalar("T")` is `DT` (no row was recorded), and recording stops at capacity

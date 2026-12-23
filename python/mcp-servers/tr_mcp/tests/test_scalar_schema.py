@@ -47,6 +47,29 @@ def test_the_schema_describes_no_scalar_the_library_lacks():
     assert set(props) == set(_library_names("scalar"))
 
 
+LOSSES = ("PRBT", "PRCT", "PRSUMT", "PLST", "PCXT", "PIET")       # task-web-client #303
+
+
+@pytest.mark.parametrize("name", LOSSES)
+def test_a_loss_total_is_in_the_state_schema_in_megawatts(name):
+    props = srv.handle_describe_state_schema()["properties"]["scalars"]["properties"]
+    assert name in props
+    assert props[name]["unit"] == "MW" and props[name]["description"]
+
+
+def test_get_state_returns_the_parts_of_pout():
+    # trrslt_globals.f90: POUT = PLST + PCXT + PIET + PRBT + PRCT + PRLT.
+    srv.handle_init()
+    try:
+        srv.handle_run(6)
+        s = srv.handle_get_state()["scalars"]
+        assert s["PLST"] > 0.0 and s["PRBT"] > 0.0
+        assert s["POUT"] == pytest.approx(s["PLST"] + s["PCXT"] + s["PIET"] + s["PRBT"] + s["PRCT"] + s["PRLT"],
+                                          rel=1e-12)
+    finally:
+        srv.handle_finalize()
+
+
 def test_get_state_returns_all_the_scalars():
     names = set(_library_names("scalar"))        # a second live handle is refused: ask before the server opens one
     srv.handle_init()
@@ -123,7 +146,7 @@ def test_a_failure_after_the_preparation_keeps_the_results():
         with pytest.raises(Exception):
             srv.handle_run(30)
         scalars = srv.handle_get_state()["scalars"]
-        assert "WPT" in scalars and "PNBT" in scalars and len(scalars) == 32
+        assert "WPT" in scalars and "PNBT" in scalars and len(scalars) == 38
     finally:
         srv.STATE.close()
 
