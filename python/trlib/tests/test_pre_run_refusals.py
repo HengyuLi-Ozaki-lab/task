@@ -47,7 +47,9 @@ PLATO = {"RR": 0.7, "RA": 0.18, "RKAP": 1.9, "RDLT": 0.4, "BB": 0.3, "RIPS": 0.0
          "MDLNB": 0, "DT": 1.0e-4}
 PUFF = {"MDLEQN": 1, "MDLPSC": 1, "NPSCMAX": 1, "PSCTOT[1]": 50.0, "PSCR0[1]": 0.126, "PSCRW[1]": 0.054,
         "NSPSC[1]": 2}
-M9 = {"MODELG": 9, "eq:RB": 0.216}
+# RB at RA: every EQ solve then has the same number of points inside the plasma. With a wall further out the preparation's
+# first solve has 41 and its second 42, and a bpsd without k-yoshimi/bpsd#7 (CI's) writes past its spline.
+M9 = {"MODELG": 9, "eq:RB": 0.18}
 
 
 def _open(extra: dict) -> Trlib:
