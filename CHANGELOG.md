@@ -98,6 +98,45 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- **TR: CDBM's form factor F(s, alpha) caps its curvature branch
+  (task-web-client #305).** `TRCOFS` (`tr/trcoef.f90`: `MDLKAI` 31 to 34 and
+  41 to 44, and the profile graph of F) and its copy `trcofs` in
+  `tr/trcdbm.f90` (`tr_cdbm`: `MDLKAI` 130 to 135 and 230 to 235) return the
+  larger of the s-alpha branch and the curvature branch `|curvature|**1.5 /
+  s**2`. The second had no bound where the magnetic shear `s` passes through
+  0, and divided by zero at `s = 0`. The curvature branch is now taken up to
+  100 times the s-alpha branch and no further. Where it was below that, F is
+  the expression it was, so a run changes only if some mesh point had the
+  curvature branch above 100 times the other: with q 0.95 at r/R 0.1 and
+  alpha 0.5 that is `|s|` below 6.1e-3.
+  - *Where it is reached.* For `alpha >= 0` the curvature branch is that of
+    q < 1: the flat q a sawtooth crash leaves, and the mesh point next to
+    the axis when q there is below 1 and its shear passes through 0. For
+    `alpha < 0` (the pressure rising outward) it is that of q > 1: between
+    3.5 and 22 s of a 200 s ITER ramp under `MODELG` 9 it was above the cap
+    at one of the 14 innermost points, with q between 2.5 and 12.
+  - *With sawtooth crashes* (2000 s runs of an ITER-size case): single mesh
+    points had F up to 4.6e5 and an electron heat diffusivity up to
+    8800 m^2/s beside neighbours at 0.3 to 0.5 m^2/s. The cap leaves the
+    highest electron heat diffusivity of the last 120 s at 5 to 11 m^2/s,
+    and the sawtooth period and the mean fusion gain within 1.2 % and 0.2 %
+    of the uncapped runs, on 46 and on 92 mesh points and at half the time
+    step.
+  - *Without sawteeth* a run changes too, by less than 1 %. The same case at
+    2000 s: fusion gain +0.10 % and central electron temperature +0.74 % on
+    46 mesh points (+0.10 % and +0.73 % at half the time step), +0.05 % and
+    +0.06 % on 92. The 200 s ITER ramp above: q on axis 0.5826 for 0.5845,
+    electron temperature at the innermost mesh point 11.70 for 11.68 keV.
+    TR's default case and the baseline cases `tr_iter01`, `tr_tst2` and
+    `tr_m0904` do not change, to the bit.
+  - *Not this:* a floor under `s` (0.003 to 0.1) lengthened the sawtooth
+    period by 6 to 41 %, and a floor of 0.01, which `trlib/trcdbm.f90` (a
+    copy of the module that this library does not build) has, moved the
+    ramp's q on axis to 0.5495.
+  - *Not changed:* `TRCOFSX` and `TRCOFT` (`MDLKAI` 39, 49 and 50), which
+    hold the same branch with the curvature divided by the inverse aspect
+    ratio, and the copies of the function in `tr/f77/`, `trm/`, `trx/`,
+    `trn/`, `tx/`, `txnew/`, `fp/`, `fpx/`, `ti/` and the `fp.*` archives.
 - **tr / fp / ti libraries, `Tot` and `tot_mcp`: a parameter set after a
   run re-preps the module, whoever set it (#253).** `tr_set_param` /
   `fp_set_param` / `ti_set_param` used to clear the module's private
