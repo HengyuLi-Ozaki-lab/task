@@ -167,10 +167,10 @@ the row after the cut and nothing in the state. `tot_continue` calls it; TOT's `
 
 ## Outputs by name (`tr_api.f90`)
 
-The scalars of `tr_state_t` are 14 of the 38 global results `TRGLOB` computes; `tr_scalar_count`, `tr_scalar_name` and
-`tr_get_scalar(name, &value)` give all 38 by name (`PNFT`, `QF`, `PINT`, `POHT`, `PNBT`, `PRFST`, `PEXST`, `PRLT`, `POUT`,
+The scalars of `tr_state_t` are 14 of the 40 global results `TRGLOB` computes; `tr_scalar_count`, `tr_scalar_name` and
+`tr_get_scalar(name, &value)` give all 40 by name (`PNFT`, `QF`, `PINT`, `POHT`, `PNBT`, `PRFST`, `PEXST`, `PRLT`, `POUT`,
 `AJOHT`, `AJNBT`, `AJBST`, `RIP`, `VLOOP`, `WPDOT`, `H98Y2`, `TAUE98`, `AJTTOR`, `PRBT`, `PRCT`, `PRSUMT`, `PLST`, `PCXT`,
-`PIET` in addition), in the units of `trrslt_globals.f90`.
+`PIET`, `WBULKT`, `WTAILT` in addition), in the units of `trrslt_globals.f90`.
 `AJTTOR` is the plasma current (the toroidal current density integrated); `AJT` and its parts integrate the parallel
 current density and are not the plasma current under an equilibrium (task-web-client #269).
 `PLST`, `PCXT`, `PIET`, `PRBT`, `PRCT` and `PRLT` are the six parts `POUT` adds up, in MW, and `PRSUMT` is the
@@ -179,7 +179,7 @@ of `TRGLOB`, the sum of `PLT` over the four species, which `tr_get_scalar` forms
 `tot_get_scalar("tr:NAME")` delegates to it.
 
 `tr_history_*` export the time history `GT(NGT)`, `GVT(NGT, 1:110)` that `TRATOT` writes every `NGTSTP` steps (`tr_eval`):
-54 columns by name (the six loss totals among them: `PLST` is the sum of the four `PLT` columns, the others have a column
+56 columns by name (the six loss totals among them: `PLST` is the sum of the four `PLT` columns, the others have a column
 each), in **single precision** (`GUCLIP`), `NTM` = 10001 rows. TR stops recording silently when they are full
 (`tr_history_full` reports it): a long run sets `NGTSTP`. `tr_prep` sets `NGT` to 0, so a preparation starts the history
 again. In library mode `tr_eval` does not record the step a `tr_run` or `tr_continue` call starts on when the previous call ended on it,

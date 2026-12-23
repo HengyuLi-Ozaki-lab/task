@@ -40,6 +40,7 @@ EXPECTED = (
     "AJOHT", "AJNBT", "AJBST", "RIP", "VLOOP", "WPDOT", "H98Y2", "TAUE98",
     "AJTTOR",
     "PRBT", "PRCT", "PRSUMT", "PLST", "PCXT", "PIET",
+    "WBULKT", "WTAILT",
 )
 LOSSES = ("PRBT", "PRCT", "PRSUMT", "PLST", "PCXT", "PIET")
 
@@ -48,7 +49,7 @@ def test_every_enumerated_scalar_is_finite_after_steps():
     with Trlib() as t:
         t.run(20)                       # defaults; group N gives the globals of the last step
         names = t.scalar_names()
-        assert len(names) == 38 and len(set(names)) == 38
+        assert len(names) == 40 and len(set(names)) == 40
         for n in names:
             assert math.isfinite(t.get_scalar(n)), n
 
@@ -368,7 +369,7 @@ def test_state_carries_the_scalars_and_to_dict_is_unchanged():
         assert set(s.scalars) == set(t.scalar_names())
         for n in t.scalar_names():                             # each by its own name, not one value for all
             assert s.scalars[n] == t.get_scalar(n), n
-        assert len({s.scalars[n] for n in s.scalars}) > 20     # 38 quantities, most of them different
+        assert len({s.scalars[n] for n in s.scalars}) > 20     # 40 quantities, most of them different
         d = s.to_dict()
         assert "PNFT" not in d["scalars"]                      # baselines compare to_dict at 1e-10
         assert tuple(d["scalars"]) == SCALAR_FIELDS            # the same 14, in the same order
@@ -384,14 +385,15 @@ def test_get_scalar_before_tr_init_is_not_init():
 
 def test_scalar_count_name_and_a_short_buffer_in_c():
     lib = _ffi.load_library()
-    assert lib.tr_scalar_count() == 38
+    assert lib.tr_scalar_count() == 40
     buf = ctypes.create_string_buffer(32)
     assert lib.tr_scalar_name(1, buf, 32) == 0 and buf.value == b"T"
     assert lib.tr_scalar_name(31, buf, 32) == 0 and buf.value == b"TAUE98"
     assert lib.tr_scalar_name(32, buf, 32) == 0 and buf.value == b"AJTTOR"
     assert lib.tr_scalar_name(38, buf, 32) == 0 and buf.value == b"PIET"
+    assert lib.tr_scalar_name(40, buf, 32) == 0 and buf.value == b"WTAILT"
     assert lib.tr_scalar_name(0, buf, 32) == _ffi.TR_ERR_INVALID
-    assert lib.tr_scalar_name(39, buf, 32) == _ffi.TR_ERR_INVALID
+    assert lib.tr_scalar_name(41, buf, 32) == _ffi.TR_ERR_INVALID
     small = ctypes.create_string_buffer(6)               # "TAUE98" needs 7 with its NUL
     assert lib.tr_scalar_name(31, small, 6) == _ffi.TR_ERR_INVALID
     exact = ctypes.create_string_buffer(7)

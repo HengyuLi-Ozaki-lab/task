@@ -150,11 +150,14 @@ time=12 s; <detail>]`.
 
 ## Outputs by name: scalars and the time history
 
-`Trlib.scalar_names()` lists the 38 global results TR computes (`T`, `WPT`, `AJT`, `Q0`, `BETA0`, `BETAP0`, `BETAA`,
+`Trlib.scalar_names()` lists the 40 global results TR computes (`T`, `WPT`, `AJT`, `Q0`, `BETA0`, `BETAP0`, `BETAA`,
 `BETAN`, `TAUE1`, `TAUE2`, `ZEFF0`, `ALI`, `RQ1`, `AJRFT`, `PNFT`, `QF`, `PINT`, `POHT`, `PNBT`, `PRFST`, `PEXST`, `PRLT`,
 `POUT`, `AJOHT`, `AJNBT`, `AJBST`, `RIP`, `VLOOP`, `WPDOT`, `H98Y2`, `TAUE98`, `AJTTOR`, `PRBT`, `PRCT`, `PRSUMT`, `PLST`,
-`PCXT`, `PIET`); `Trlib.get_scalar(name)` returns one as
-`TRGLOB` last computed it, in the units of `tr/trrslt_globals.f90` (powers in MW, currents in MA, energy in MJ; `PINT`
+`PCXT`, `PIET`, `WBULKT`, `WTAILT`); `Trlib.get_scalar(name)` returns one as
+`TRGLOB` last computed it, in the units of `tr/trrslt_globals.f90` (powers in MW, currents in MA, energy in MJ; `WPT` is the
+thermal energy `WBULKT` plus the fast particles' `WTAILT`, and `TAUE1`, `TAUE2`, `H98Y2` and the pressure in the betas are
+built on the sum, where IPB98(y,2) is a scaling of the thermal confinement time: `H98Y2 * WBULKT / WPT` is the factor to
+compare with 1, 0.99 against 1.14 in a burning ITER case, task-web-client #362; `PINT`
 includes `PNFT`, the power of the charged fusion products: the alpha power for D-T, `MDLNF` 1 to 4, with `P_fus = 5 PNFT`;
 alpha and proton together for D-He3, `MDLNF` 5 and 6, where `QF`, TRGLOB's D-T gain `5 PNFT / input`, is five times the
 gain; with `MODEL_PNF`, the alpha power of `MODEL_PNF` 1 only, which fills the fast-ion energy and heats no thermal
@@ -178,10 +181,10 @@ after a `run` or `continue_run` of one step or more; between `Trlib()` and the f
 the sum of its parts until a step has run), and `run(0)`
 evaluates no step: what the preparation sets (`T` 0; `RIP`, which is `RIPS`, the equilibrium's boundary current under `MODELG` 3, 5 and 8, or VMEC's under `MODELG` 7; `Q0` under `MODELG` 2, 3, 5, 7, 8 and 9) is new, what only
 a step computes (the powers, `WPT`) is still the run before's. An unknown or inexact name raises `TrlibParamError`. `get_state().scalars` holds all
-38; `to_dict()` keeps the 14 of the C struct. `tr_mcp`'s `describe_state_schema` gives each name its unit and meaning.
+40; `to_dict()` keeps the 14 of the C struct. `tr_mcp`'s `describe_state_schema` gives each name its unit and meaning.
 
 TR records a time history every `NGTSTP` steps (default 2): `Trlib.history(names=None)` returns `{name: numpy.ndarray}`
-for 54 columns (`Trlib.history_names()`; `T` is the time; `POUT` and its six parts and `PRSUMT` are among them; the
+for 56 columns (`Trlib.history_names()`; `T` is the time; `POUT` and its six parts and `PRSUMT` are among them; the
 row at t = 0 of `POUT` and `PLST` is the start profile's edge flux and can be far from the rows after it),
 `history_length()` the rows and `history_full()` whether the
 buffer is used up. The values are **single precision** (about 7 digits). The last row agrees with `get_scalar` to rel 1e-6

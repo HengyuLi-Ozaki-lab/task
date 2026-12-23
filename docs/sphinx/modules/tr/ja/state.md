@@ -14,16 +14,16 @@ state.nsmax           # 実働の粒子種数 (<= TR_MAX_NSMAX=8)
 
 ## スカラー量 (14 個, `state.scalars` 辞書)
 
-プラズマ全体を代表する時空間積分量. 以下 14 個が常に取得できます. `Trlib.get_state().scalars` には名前つきの 38 個の全体量
+プラズマ全体を代表する時空間積分量. 以下 14 個が常に取得できます. `Trlib.get_state().scalars` には名前つきの 40 個の全体量
 (`Trlib.scalar_names()`: 他に `PNFT`, `QF`, `PINT`, `POHT`, `PNBT`, `PRFST`, `PEXST`, `PRLT`, `POUT`, `AJOHT`, `AJNBT`, `AJBST`,
-`RIP`, `VLOOP`, `WPDOT`, `H98Y2`, `TAUE98`, `AJTTOR`, および下の表の損失パワー `PRBT`, `PRCT`, `PRSUMT`, `PLST`, `PCXT`, `PIET`)
+`RIP`, `VLOOP`, `WPDOT`, `H98Y2`, `TAUE98`, `AJTTOR`, `WPT` の内訳 `WBULKT` と `WTAILT`, および下の表の損失パワー `PRBT`, `PRCT`, `PRSUMT`, `PLST`, `PCXT`, `PIET`)
 が入り, `to_dict()` はこの 14 個のままです. 時間履歴は `Trlib.history()` で読みます
 (単精度, 最大 10001 行).
 
 | キー | 単位 | 意味 |
 |---|---|---|
 | `T`       | s  | シミュレーション時刻 |
-| `WPT`     | MJ | 全蓄積プラズマエネルギー (`WBULKT + WTAILT`) |
+| `WPT`     | MJ | 全蓄積プラズマエネルギー: 熱エネルギー `WBULKT` と高速粒子の `WTAILT` の和 (どちらも名前で読めます). `TAUE1`, `TAUE2`, `H98Y2` とベータの圧力はこの和で計算されます. IPB98(y,2) は熱エネルギーの閉じ込め時間の比例則なので, 1 と比べるのは `H98Y2 * WBULKT / WPT` です: 燃焼する ITER の計算では 1.14 に対して 0.99 (task-web-client #362) |
 | `AJT`     | MA | 平行電流密度 `AJ` (`<j.B>/B0`) を断面で積分したもの. `AJOHT`, `AJNBT`, `AJRFT`, `AJBST` はその内訳. プラズマ電流と一致するのは `TTRHO` が全ての面で `RR BB` のとき (`MODELG` 2 かつ `MDLUF` 0 など) で, それ以外では差が出ます. 差の大きさと符号は分布で決まります (task-web-client #269 の ITER 規模の計算では 2〜12 % 大きい). プラズマ電流は名前で読む `AJTTOR` です |
 | `Q0`      | — | 磁気軸上の安全係数 |
 | `BETA0`   | — | 軸上トロイダル $\beta$ |

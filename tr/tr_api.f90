@@ -133,7 +133,7 @@ MODULE tr_api
   INTEGER,     SAVE :: g_kept_puts = 0, g_kept_ints(4) = 0
   REAL(rkind), SAVE :: g_kept_rb = 0.0_rkind
   ! The sizes of the scalar table and of the history table (the constructors below must match them).
-  INTEGER, PARAMETER :: N_SCALARS = 38, N_HISTORY = 54
+  INTEGER, PARAMETER :: N_SCALARS = 40, N_HISTORY = 56
 
   ! #246: layout query, callable before tr_init.
   PUBLIC :: tr_api_state_abi_version, tr_api_state_size
@@ -1716,14 +1716,15 @@ CONTAINS
          'PNFT', 'QF', 'PINT', 'POHT', 'PNBT', 'PRFST', 'PEXST', 'PRLT', 'POUT', &
          'AJOHT', 'AJNBT', 'AJBST', 'RIP', 'VLOOP', 'WPDOT', 'H98Y2', 'TAUE98', &
          'AJTTOR', &
-         'PRBT', 'PRCT', 'PRSUMT', 'PLST', 'PCXT', 'PIET' ]
+         'PRBT', 'PRCT', 'PRSUMT', 'PLST', 'PCXT', 'PIET', &
+         'WBULKT', 'WTAILT' ]
   END FUNCTION scalar_table
 
   ! The value of the scalar NAME (exact, upper case); FOUND is .FALSE. for a name not in the table.
   SUBROUTINE scalar_value(name, v, found)
     USE trcomm, ONLY: AJOHT, AJNBT, AJBST, PNFT, QF, PINT, POHT, PNBT, PRFST, PEXST, &
          PRLT, POUT, RIP, VLOOP, WPDOT, H98Y2, TAUE98, AJTTOR, &
-         PRBT, PRCT, PRSUMT, PCXT, PIET, PLT
+         PRBT, PRCT, PRSUMT, PCXT, PIET, PLT, WBULKT, WTAILT
     CHARACTER(LEN=*), INTENT(IN)  :: name
     REAL(rkind),      INTENT(OUT) :: v
     LOGICAL,          INTENT(OUT) :: found
@@ -1770,6 +1771,8 @@ CONTAINS
        IF (ALLOCATED(PLT)) v = SUM(PLT(1:NSM))
     CASE ('PCXT');   v = PCXT
     CASE ('PIET');   v = PIET
+    CASE ('WBULKT'); v = WBULKT
+    CASE ('WTAILT'); v = WTAILT
     CASE DEFAULT
        v = 0.0_rkind
        found = .FALSE.
@@ -1906,13 +1909,15 @@ CONTAINS
          'RIP', 'PEXE', 'PEXI', 'PECE', 'PECI', 'PLHE', 'PLHI', 'PICE', &
          'PICI', 'TAUE98', 'H98Y2', 'NLAV', 'PRLT', &
          'BETAN', 'PRFST', 'AJTTOR', &
-         'PRBT', 'PRCT', 'PRSUMT', 'PLST', 'PCXT', 'PIET' ]
+         'PRBT', 'PRCT', 'PRSUMT', 'PLST', 'PCXT', 'PIET', &
+         'WBULKT', 'WTAILT' ]
     cols = [ INTEGER :: &
          0, 1, 5, 9, 10, 13, 14, 33, 34, 35, 36, 37, 38, 39, 40, 41, &
          42, 43, 46, 57, 74, 75, 76, 77, 78, 79, 80, 82, 84, 85, 86, 87, &
          88, 89, 90, 91, 92, 93, 94, 95, 96, 102, 103, 104, 110, &
          -1, -2, 101, &
-         108, 109, 60, -3, 58, 59 ]
+         108, 109, 60, -3, 58, 59, &
+         31, 32 ]
   END SUBROUTINE history_table
 
   ! Rows recorded since the last tr_prep: 0 when TR is not prepared, and when the rows are those of a configuration
