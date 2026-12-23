@@ -139,6 +139,14 @@ def test_a_second_source_adds_to_the_first():
     assert two > one
 
 
+@pytest.mark.parametrize("centre", [1.0e5, 1.0e8, 1.0e10])
+def test_a_source_far_from_the_mesh_fuels_the_nearest_point(centre):
+    """PSCRW 0.018 m. On an arm64 -O3 build the fused multiply-add made the normalisation of such a source 0 and the
+    run NONFINITE (task-web-client #241); at -O0, as CI builds, this passed before."""
+    far = {**PUFF, "PSCR0[1]": centre}
+    assert _run(far)[2] > _run({**PUFF, "MDLPSC": 0})[2]
+
+
 @pytest.mark.parametrize("name, value", [("PSCR0[1]", 0.3 * A), ("PSCRW[1]", 0.3 * A)])
 def test_where_the_source_sits_changes_the_run(name, value):
     assert _run({**PUFF, name: value})[2] != _run(PUFF)[2]
