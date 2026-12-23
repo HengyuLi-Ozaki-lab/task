@@ -10,6 +10,14 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- **TR: the thermal and the fast part of the stored energy by name, `WBULKT` and `WTAILT`** (task-web-client #362): two
+  more named scalars (40 in all: `tr_get_scalar`, `Trlib.get_scalar`, `TrState.scalars` after `get_state`,
+  `tot_get_scalar("tr:WBULKT")`, `tr_mcp`'s `get_state`) and two more history columns (56 in all; `GVT` 31 and 32).
+  `WPT = WBULKT + WTAILT`: `WBULKT` is the thermal energy of the four species and `WTAILT` the energy of the fast
+  particles. `TAUE1`, `TAUE2` and `H98Y2` are built on the sum and the pressure in the betas includes the fast
+  particles', which the descriptions now say. IPB98(y,2) is a scaling of the thermal confinement time, so
+  `H98Y2 WBULKT / WPT` is the factor to compare with 1: 0.99 against 1.14 in a burning ITER case. No value changes.
+
 - **TR library: `validate()` reports two settings a run takes without using them as their names say**
   (MS10-DP-ISSP/task-web-client#297, #299), each as `INCONSISTENT_PAIR`; `tr_run` does not refuse them: neither
   stops a run by itself. `PROFJ1` or `PROFJ2` away from its default (-2 and 1) with a `MODELG` other than 2:
@@ -747,6 +755,27 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   changed).
 
 ### Fixed
+
+- **TOT: an `eq:` name reaches the EQ that TR solves with on the split build** (task-web-client #223). `libtotapi.so`
+  set it in `libeqapi.so`'s EQ only, and `libtrapi.so` solves with an EQ of its own, so a `tr:MODELG` 9 run took EQ's
+  defaults. It goes to both now; a run with `eq:NSGMAX` and `eq:NTGMAX` 64 equals the one through `trlib`, and the mono
+  image, which has one EQ, is as it was. **A `tot` run on the split build that set `eq:` names under `tr:MODELG` 9
+  changes**: it takes them. Seen on macOS. With it the split build has the mono image's limit too: a new case of the same
+  process with another EQ mesh is not guarded, and needs a bpsd with k-yoshimi/bpsd#7.
+- **TR notices a write to EQ beside it after its preparation** (mono image, `tr:MODELG` 9; task-web-client #226). The
+  next periodic re-solve took it in the middle of the run. TR compares the 16 values that solve takes from EQ's own
+  variables with those it left, so a write counts whoever made it (`eqlib`, the init of any module, which puts EQ's inputs
+  back to their defaults, `fp:RB` and `wrx:RB`, which are EQ's `RB` there) and a value set back is no write; a file that EQ
+  loaded beside TR counts too. `tr_run` prepares again after it and `tr_continue` refuses. `tr_run` refuses too, and
+  `validate()` reports it, when it changed EQ's `NRMAX`, or its `NSUMAX` or `RB` in a way that can move the number of mesh
+  points inside the plasma, until the value is set back (a bpsd without k-yoshimi/bpsd#7 keeps its first mesh). What
+  else moves that number, TR's `RA` or, with `RB` beyond `RA`, anything that moves the solved axis, is not refused, as before.
+- **TR: a gas-puff source far from the mesh is finite on a build with fused multiply-add** (`tr/trpsc.f90`,
+  task-web-client #241). On arm64 at `-O3` a centre at 1e10 m gave an infinite source and a `NONFINITE` run. Builds at
+  `-O0` and on x86-64 are as they were.
+- **CI runs the comparison of `tr_continue` with `tr2`'s `C`** (task-web-client #225): the job that builds the modules
+  pytest does not cover builds the headless `tr2` and runs `test_continue_vs_tr2.py`, and a skip fails it. The test is
+  skipped for a `tr2` linked with graphics, whose decks need answers this one does not give.
 
 - **TR and TOT say what a failed or refused run leaves behind** (task-web-client #218, #219, #224, #231):
   - *A start state that is not finite fails at step 0.* The state is checked for non-finite values after the time loop's
