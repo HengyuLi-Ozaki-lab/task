@@ -33,16 +33,20 @@ from __future__ import annotations
 
 import ctypes
 import weakref
-from typing import Any, Iterable, Mapping, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Iterable, Mapping, Optional, Tuple, Union
 
 from . import _ffi
 from .errors import (
+    TotlibCalculationFailedError,
     TotlibError,
     TotlibInvalidParamError,
     TotlibNotInitializedError,
     raise_for_rc,
 )
 from .state import TotState
+
+if TYPE_CHECKING:
+    from trlib.errors import TrFailure
 
 
 # Type alias for the items accepted by ``set_params``.
@@ -310,12 +314,15 @@ class Tot:
         ``ntmax=0`` prepares (when a parameter was set) and takes no step, but the loop's exit still sets RIPS = RIPE:
         a pending current ramp is lost and RIP stays where it was (the ``tr_run(0)`` note in ``tr/tr_api.h``).
         ``continue_run(0)`` only checks.
+
+        Raises :class:`TotlibInvalidParamError` when TR refuses the inputs or the count (no step was taken; the message says
+        why) and :class:`TotlibCalculationFailedError` when the preparation or the loop fails; ``failure`` on either
+        is TR's record, as ``Trlib.run``'s.
         """
         if self._closed:
             raise TotlibError("run on closed Tot")
         count = self._step_count("tot_run", ntmax)
-        rc = self._lib.tot_run(count)
-        raise_for_rc(f"tot_run({ntmax})", rc)
+        self._raise_for_run(f"tot_run({ntmax})", self._lib.tot_run(count))
 
     def continue_run(self, nsteps: int) -> None:
         """Advance the prepared case ``nsteps`` more steps without preparing again (``tot_continue``).
@@ -330,8 +337,9 @@ class Tot:
         ``param_class`` here: ``Trlib.param_class`` answers for the same names (``eq:`` names are 0).
 
         Raises :class:`TotlibInvalidParamError` when TR refuses (no preparation yet, a failed run, a structural set
-        since the preparation -- the message carries TR's record, which names the last one -- a bad value) or for a
-        negative count, :class:`TotlibCalculationFailedError` when the loop fails.
+        since the preparation -- the message says why and names the last one -- a bad value) or for a
+        negative count, :class:`TotlibCalculationFailedError` when the loop fails; ``failure`` on either is TR's
+        record (``None`` for a count refused before the call).
         """
         if self._closed:
             raise TotlibError("continue_run on closed Tot")
@@ -342,10 +350,7 @@ class Tot:
                 "libtotapi.so does not export tot_continue; rebuild the shared library."
             ) from exc
         count = self._step_count("tot_continue", nsteps)
-        rc = fn(count)
-        if rc == 1:
-            raise TotlibInvalidParamError(f"tot_continue({nsteps}): rc=1{self._tr_record_text()}")
-        raise_for_rc(f"tot_continue({nsteps})", rc)
+        self._raise_for_run(f"tot_continue({nsteps})", fn(count))
 
     @staticmethod
     def _step_count(func: str, n: Any) -> int:
@@ -358,19 +363,38 @@ class Tot:
             )
         return count
 
-    def _tr_record_text(self) -> str:
-        """TR's last failure record as ``": <text>"`` ('' when it cannot be read): tot has no record of its own, and
-        ``tr_last_error`` is the one of the TR this ``Tot`` drives (the same image in mono; ``libtotapi.so`` links
-        ``libtrapi.so``, the library ``trlib`` loads)."""
+    def _raise_for_run(self, call: str, rc: int) -> None:
+        """The exception of a ``tot_run`` or ``tot_continue`` that did not return 0, with TR's record as ``failure``."""
+        failure = self._failure_or_none() if rc in (_ffi.TOT_ERR_INVALID, _ffi.TOT_ERR_CALC_FAILED) else None
+        if rc == _ffi.TOT_ERR_INVALID:
+            why = f" refused: {failure.reason}" if failure is not None and failure.kind == "REFUSED" else f": rc={rc}"
+            raise TotlibInvalidParamError(f"{call}{why}", failure=failure)
+        if rc == _ffi.TOT_ERR_CALC_FAILED:
+            raise TotlibCalculationFailedError(f"{call}: rc={rc}", failure=failure)
+        raise_for_rc(call, rc)
+
+    def _failure_or_none(self) -> Optional["TrFailure"]:
         try:
-            from trlib import _ffi as tr_ffi
-            lib = getattr(self._lib, "tr_last_error", None) or tr_ffi.load_library().tr_last_error
-            e = tr_ffi.TrDiagEntry()
-            lib(ctypes.byref(e))
-            msg = e.msg.decode("ascii", errors="replace").rstrip("\x00")
-            return f": {msg}" if msg else ""
-        except Exception:
-            return ""
+            return self.last_error()
+        except TotlibError:  # a library built before tot_last_error
+            return None
+
+    def last_error(self) -> "TrFailure":
+        """The first failure of the last :meth:`run` or :meth:`continue_run` as a :class:`trlib.TrFailure`, or
+        ``kind == "NONE"`` (``tot_last_error``). ``tot`` runs TR alone, so the record is TR's: ``Trlib.last_error``
+        through ``tot``. Cleared at the start of every ``run`` and ``continue_run`` that reaches the library."""
+        if self._closed:
+            raise TotlibError("last_error on closed Tot")
+        try:
+            fn = self._lib.tot_last_error
+        except AttributeError as exc:
+            raise TotlibError(
+                "libtotapi.so does not export tot_last_error; rebuild the shared library."
+            ) from exc
+        from trlib.errors import TrFailure
+        e = _ffi.TotDiagEntry()
+        fn(ctypes.byref(e))
+        return TrFailure.from_entry(e.param, e.code, e.msg, _ffi.TOT_DIAG_MSG_LEN)
 
     def get_state(self) -> TotState:
         """Copy the current TOT state into a :class:`TotState`.

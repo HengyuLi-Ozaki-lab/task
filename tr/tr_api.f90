@@ -37,7 +37,7 @@ MODULE tr_api
   USE TRCOM0,   ONLY: NSM
   USE trcomm,   ONLY: rkind, &
        NRMAX, NSMAX, NT, T, NTMAX, MODELG, KNAMEQ, &
-       MDLUF, PN, PNS, PT, PTS, &
+       MDLUF, PN, PNS, PT, PTS, RIPS, RIPE, &
        WPT, AJT, Q0, BETA0, BETAP0, BETAA, BETAN, &
        TAUE1, TAUE2, ZEFF0, ALI, RQ1, RN, RT, AJ, QP, &
        AJRFT, &
@@ -102,6 +102,15 @@ MODULE tr_api
   ! tr_prep that fails early returns before it resets T (tr/trprep.f90:79, T at :145), so until one succeeds T is the
   ! previous lifecycle's: a failure or refusal record made before then carries time 0 (record_time).
   LOGICAL, SAVE :: g_time_started = .FALSE.
+  ! The sizes of the case the profile arrays hold, for tr_get_state: NRMAX and NSMAX as the preparation left them (under
+  ! MDLUF /= 0 it can take a third species, tr/trprep.f90 TR_EQS_SELECT); 0 after a preparation that failed, which
+  ! leaves no case; -1 before this lifecycle's first one.
+  INTEGER, SAVE :: g_case_nrmax = -1, g_case_nsmax = -1
+  ! Whether the history holds the rows of a configuration that is no longer the current one: a tr_run after a structural
+  ! set came to prepare again and its own checks refused. tr_continue refuses then too, so nothing can add to those rows
+  ! (history_rows gives 0, task-web-client #218). g_prepared stays: tr_api_eq_set_refused_in_case reads it, because the
+  ! arrays bpsd sized for the case are still there.
+  LOGICAL, SAVE :: g_rows_stale = .FALSE.
   ! NRMAX of this process's first tr_prep attempt; 0 = none yet. Kept across
   ! tr_finalize and tr_init, as bpsd's splines are (see mesh_violation).
   INTEGER, SAVE :: g_first_nrmax = 0
@@ -168,6 +177,8 @@ CONTAINS
     g_prepared    = .FALSE.
     g_failed      = .FALSE.
     g_time_started = .FALSE.
+    g_case_nrmax  = -1
+    g_case_nsmax  = -1
     ! Library mode: tr_loop, tr_set_metric and tr_exec record their failures and
     ! tr_loop tests the periodic equilibrium solve. Only this entry sets it.
     tr_library_mode = .TRUE.
@@ -325,7 +336,7 @@ CONTAINS
   FUNCTION tr_api_run(ntmax_in) RESULT(ierr) BIND(C, NAME="tr_run")
     INTEGER(C_INT), VALUE, INTENT(IN) :: ntmax_in
     INTEGER(C_INT) :: ierr
-    INTEGER :: ntmax_save, calc_ierr, prep_ierr
+    INTEGER :: prep_ierr
     INTEGER :: nviol, i
     CHARACTER(LEN=TR_DIAG_PARAM_LEN) :: vnames(SPC_MAX_VIOL)
     INTEGER(C_INT)                   :: vcodes(SPC_MAX_VIOL)
@@ -340,6 +351,10 @@ CONTAINS
     END IF
     ! tr_run's own refusals record their reason as REFUSED (code 0), as tr_continue's do: a caller that reads
     ! no log (tr_mcp, task-web's jobs) gets it from tr_last_error (task-web-client#216).
+    ! A structural set since the preparation: the rows are the configuration before's from here on, whether this call is
+    ! refused or not. After control sets only, the case is the same one, and tr_continue goes on with it once a refused
+    ! value is set right: its rows stay.
+    IF (g_prepared .AND. g_prep_structural /= tr_param_structural_generation()) g_rows_stale = .TRUE.
     IF (ntmax_in < 0) THEN
        CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), 'the step count is negative')
        ierr = TR_ERR_INVALID
@@ -396,6 +411,12 @@ CONTAINS
        ! Not prepared until tr_prep succeeds: a preparation that fails before it starts the history again
        ! (NGT = 0) leaves the rows of the run before, which are not this run's (history_rows gives 0).
        g_prepared = .FALSE.
+       ! After a failure the arrays hold what is not finite, and the preparation does not set them all: EZOH, which the
+       ! transport models read before TRCALC computes it, kept its NaN and the next run failed too, whatever was set
+       ! right (task-web-client #218). New ones start from zero, as a new handle's do.
+       IF (g_failed) CALL DEALLOCATE_TRCOMM
+       g_case_nrmax = 0
+       g_case_nsmax = 0
        CALL tr_prep(prep_ierr)
        IF (prep_ierr /= 0) THEN
           CALL tr_failure_record(TRF_PREP_FAILED, prep_ierr, NT, record_time(), 'tr_prep failed')
@@ -404,8 +425,11 @@ CONTAINS
           RETURN
        END IF
        g_prepared = .TRUE.
+       g_case_nrmax = NRMAX
+       g_case_nsmax = NSMAX
        g_time_started = .TRUE.
        g_failed   = .FALSE.
+       g_rows_stale = .FALSE.
        g_prep_generation = tr_param_generation()
        g_prep_structural = tr_param_structural_generation()
     END IF
@@ -423,21 +447,50 @@ CONTAINS
        ierr = TR_ERR_INVALID
        RETURN
     END IF
+    ! The experimental data's last step is known once tr_prep has read them, so this too is checked after it: a first
+    ! run that asks for too many steps leaves a prepared case at step 0, which a smaller count runs.
+    IF (count_past_the_data(INT(ntmax_in), why)) THEN
+       WRITE(6, '(A)') 'XX tr_run: '//TRIM(why)
+       CALL tr_failure_record(TRF_REFUSED, 0, NT, record_time(), TRIM(why))
+       ierr = TR_ERR_INVALID
+       RETURN
+    END IF
+    CALL advance(INT(ntmax_in), ierr)
+  END FUNCTION tr_api_run
+
+  ! advance : tr_loop over nsteps steps, for tr_run and tr_continue. NTMAX, RIPS and RIPE are inputs, which the loop
+  ! changes: NTMAX is put back always. The loop's exit sets RIPS = RIPE, the start of the next call's ramp; after a
+  ! failure both are put back, or the run with the wrong input set right would have no ramp left and would return a
+  ! constant current's results without a word (task-web-client #218). A tr_run with nothing set after a failure goes on
+  ! from the failed state, whose current is part of the way along that ramp: it holds the current TR last gave bpsd, which
+  ! tr_loop starts from (the failed step's, or the step's before it when the step failed in its last check), with RIPS =
+  ! RIPE for this call, as the loop's exit left them; the ramp stays for the run that prepares again. tr2 keeps the exit.
+  SUBROUTINE advance(nsteps, ierr)
+    INTEGER,        INTENT(IN)  :: nsteps
+    INTEGER(C_INT), INTENT(OUT) :: ierr
+    INTEGER     :: ntmax_save, calc_ierr
+    REAL(rkind) :: rips_save, ripe_save
+
     ntmax_save = NTMAX
-    NTMAX      = NT + ntmax_in
+    rips_save  = RIPS
+    ripe_save  = RIPE
+    IF (g_failed) RIPS = RIPE
+    NTMAX      = NT + nsteps
     CALL tr_loop(calc_ierr)
     NTMAX      = ntmax_save
     CALL whole_mesh_after_loop()
+    ierr = TR_OK
     IF (calc_ierr /= 0) THEN
        ! A failure that tr_loop's callees did not record is kept as OTHER.
        CALL tr_failure_record(TRF_OTHER, calc_ierr, NT, T, 'tr_loop returned a non-zero status')
        g_failed = .TRUE.
-       ierr = TR_ERR_CALC_FAILED
-       RETURN
+       ierr     = TR_ERR_CALC_FAILED
     END IF
-
-    ierr = TR_OK
-  END FUNCTION tr_api_run
+    IF (g_failed) THEN               ! this call or an earlier one, with no preparation since
+       RIPS = rips_save
+       RIPE = ripe_save
+    END IF
+  END SUBROUTINE advance
 
   !-------------------------------------------------------------------
   ! tr_get_state : populate the C-visible state struct.
@@ -448,7 +501,7 @@ CONTAINS
   FUNCTION tr_api_get_state(state) RESULT(ierr) BIND(C, NAME="tr_get_state")
     TYPE(tr_state_c), INTENT(OUT) :: state
     INTEGER(C_INT) :: ierr
-    INTEGER :: nr, ns
+    INTEGER :: nr, ns, nrmax_case, nsmax_case
 
     ! Always zero the struct so callers never see uninitialized memory.
     state%nt     = 0
@@ -478,7 +531,17 @@ CONTAINS
        RETURN
     END IF
 
-    IF (NRMAX > TR_MAX_NRMAX .OR. NSMAX > TR_MAX_NSMAX) THEN
+    ! The sizes of the case the arrays hold. NRMAX and NSMAX are already the next one's after a set (until a tr_run
+    ! prepares it, and for good when it is refused): the loop below then read past the arrays, or gave part of them.
+    ! Before the first preparation there is no case: the sizes are the settings, and the profiles are 0. After one that
+    ! failed there is none either: 0 mesh points and 0 species, as there are no history rows.
+    nrmax_case = g_case_nrmax
+    nsmax_case = g_case_nsmax
+    IF (g_case_nrmax < 0) THEN
+       nrmax_case = NRMAX
+       nsmax_case = NSMAX
+    END IF
+    IF (nrmax_case > TR_MAX_NRMAX .OR. nsmax_case > TR_MAX_NSMAX) THEN
        ! Refusing rather than silently truncating: the static layout
        ! cannot hold the requested grid, the caller needs to rebuild
        ! libtrapi with a larger TR_MAX_* constant.
@@ -488,8 +551,8 @@ CONTAINS
 
     ! Scalars (match trregress.f90 dump set).
     state%nt     = NT
-    state%nrmax  = NRMAX
-    state%nsmax  = NSMAX
+    state%nrmax  = nrmax_case
+    state%nsmax  = nsmax_case
     state%T      = T
     state%WPT    = WPT
     state%AJT    = AJT
@@ -511,8 +574,8 @@ CONTAINS
     ! vs C row-major layout (see §4.2 of the design doc).
     IF (ALLOCATED(RN) .AND. ALLOCATED(RT) .AND. &
         ALLOCATED(AJ) .AND. ALLOCATED(QP)) THEN
-       DO nr = 1, NRMAX
-          DO ns = 1, NSMAX
+       DO nr = 1, MIN(nrmax_case, SIZE(RN, 1))
+          DO ns = 1, MIN(nsmax_case, SIZE(RN, 2))
              state%RN(ns, nr) = RN(nr, ns)
              state%RT(ns, nr) = RT(nr, ns)
           END DO
@@ -550,6 +613,7 @@ CONTAINS
     g_initialized = .FALSE.
     g_prepared    = .FALSE.
     g_failed      = .FALSE.
+    g_rows_stale  = .FALSE.
     ierr = TR_OK
   END FUNCTION tr_api_finalize
 
@@ -1684,11 +1748,12 @@ CONTAINS
          108, 109, 60, -3, 58, 59 ]
   END SUBROUTINE history_table
 
-  ! Rows recorded since the last tr_prep: 0 when TR is not prepared.
+  ! Rows recorded since the last tr_prep: 0 when TR is not prepared, and when the rows are those of a configuration
+  ! that has since been changed and refused (g_rows_stale).
   FUNCTION history_rows() RESULT(n)
     USE trcomm, ONLY: NGT, NTM
     INTEGER :: n
-    IF (.NOT. g_prepared) THEN
+    IF (.NOT. g_prepared .OR. g_rows_stale) THEN
        n = 0
     ELSE
        n = MAX(0, MIN(NGT, NTM))
@@ -1833,7 +1898,7 @@ CONTAINS
   FUNCTION tr_api_continue(nsteps) RESULT(ierr) BIND(C, NAME="tr_continue")
     INTEGER(C_INT), VALUE, INTENT(IN) :: nsteps
     INTEGER(C_INT) :: ierr
-    INTEGER :: ntmax_save, calc_ierr, nviol, i
+    INTEGER :: nviol, i
     CHARACTER(LEN=160) :: step_text
     CHARACTER(LEN=TR_DIAG_PARAM_LEN) :: vnames(SPC_MAX_VIOL)
     INTEGER(C_INT)                   :: vcodes(SPC_MAX_VIOL)
@@ -1881,6 +1946,10 @@ CONTAINS
        CALL refuse(TRIM(vnames(1))//': '//TRIM(vmsgs(1)))
        RETURN
     END IF
+    IF (count_past_the_data(INT(nsteps), step_text)) THEN
+       CALL refuse(TRIM(step_text))
+       RETURN
+    END IF
     ! No step: tr_loop would leave at once and set RIPS = RIPE at its exit (tr/trloop.f90), so a RIPE set before
     ! this call would be lost (the next call starts from RIP = device%ip with DIPDT 0). The control sets stay pending.
     IF (nsteps == 0) THEN
@@ -1889,18 +1958,7 @@ CONTAINS
     END IF
 
     g_prep_generation = tr_param_generation()     ! the control sets are taken in: tr_run does not prepare for them
-    ntmax_save = NTMAX
-    NTMAX      = NT + nsteps
-    CALL tr_loop(calc_ierr)
-    NTMAX      = ntmax_save
-    CALL whole_mesh_after_loop()
-    IF (calc_ierr /= 0) THEN
-       CALL tr_failure_record(TRF_OTHER, calc_ierr, NT, T, 'tr_loop returned a non-zero status')
-       g_failed = .TRUE.
-       ierr = TR_ERR_CALC_FAILED
-       RETURN
-    END IF
-    ierr = TR_OK
+    CALL advance(INT(nsteps), ierr)
 
   CONTAINS
 
@@ -1951,6 +2009,27 @@ CONTAINS
        tm = 0.0_rkind
     END IF
   END FUNCTION record_time
+
+  ! count_past_the_data : true, with the reason, when n more steps go past the last step of the experimental data. Under
+  ! MDLUF 1 and 3 every step reads the data at its time (TR_UFREAD) up to step NTAMAX, their length in whole 10 ms over
+  ! DT (tr/trufsub.f90: 0.57 s at DT 0.01 allow 56 steps); tr_loop cuts NTMAX to it, so a
+  ! call that crossed the end took fewer steps than asked for and returned success, and one that started there could take
+  ! a step beyond it (task-web-client #224). n = 0 takes no step and is never refused.
+  FUNCTION count_past_the_data(n, why) RESULT(past)
+    USE trcomm, ONLY : MDLUF
+    USE trcom1, ONLY : NTAMAX
+    INTEGER,          INTENT(IN)  :: n
+    CHARACTER(LEN=*), INTENT(OUT) :: why
+    LOGICAL :: past
+    INTEGER :: left
+    why  = ' '
+    past = .FALSE.
+    IF (.NOT. (MDLUF == 1 .OR. MDLUF == 3) .OR. n == 0) RETURN
+    left = MAX(NTAMAX - NT, 0)
+    past = n > left
+    IF (past) WRITE(why, '(A,I0,A,I0,A,I0,A)') 'the step count ', n, ' after step ', NT, &
+         ' goes past the experimental data: ', left, ' more steps'
+  END FUNCTION count_past_the_data
 
   ! whole_mesh_after_loop : with RHOA < 1 the transport is solved on the mesh points NR <= NRAMAX = INT(RHOA*NRMAX)
   ! (tr/trprep.f90). The solver narrows NRMAX to NRAMAX for that and leaves it narrow when tr_loop returns (TRCALC,

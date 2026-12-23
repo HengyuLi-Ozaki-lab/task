@@ -748,6 +748,33 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- **TR and TOT say what a failed or refused run leaves behind** (task-web-client #218, #219, #224, #231):
+  - *A start state that is not finite fails at step 0.* The state is checked for non-finite values after the time loop's
+    prologue and after `MODELG` 9's periodic re-solve, as after each step. `RIPS` 0 and `MODELG` 0, 1, 4 and 25 on TR's
+    default case end in `NONFINITE` at step 0 without a history row, and a last step whose re-solve gives a NaN no
+    longer returns success.
+  - *After a `NONFINITE` failure, or a periodic re-solve that failed (`EQ_FAILED`), every scalar is the failed step's*,
+    also when that step was no output step (they were the last output step's).
+  - *A run with the input set right after a failure runs.* The preparation left `EZOH`, which the transport models read,
+    at the NaN of the failed run, so every later run on the handle failed too. A `run` that prepares again after a failure
+    starts from new arrays, as a new handle does. The loop's exit also set `RIPS` to `RIPE` after a failure, so
+    the corrected run had no current ramp left and returned a constant current's results; `RIPS` and `RIPE` now stay
+    (a run with nothing set after the failure still goes on from there, at the current it had by then).
+  - *A `run` refused after a structural set leaves no history rows*: they were the rows of the configuration before.
+  - *`get_state` gives the mesh and the species of the case it holds.* After an `NRMAX` or `NSMAX` that no `run` has
+    prepared, or one that `run` refused, it read past the arrays, which ended the process on an array bound, or gave part of them.
+    Before the first `run` it gives the settings and zero profiles, as it did; after a preparation that failed, no mesh
+    points and no species.
+  - *A step count past the experimental data is refused.* Under `MDLUF` 1 and 3 `tr_loop` cut a count that passes the
+    last step the data allow (their length in whole 10 ms over `DT`) without a word, and a call that started on it took
+    one more step, on data extrapolated in time.
+  - *`tot_last_error`* gives TR's record of the last `tot_run` or `tot_continue`, and `totlib`'s exceptions carry it as
+    `failure`, as `trlib`'s do (`Tot.last_error()`). **`tot_run` returns 1 (`TOT_ERR_INVALID`) when TR refuses the
+    inputs, as `tot_continue` does; it returned 3.** In Python the refusal is `TotlibInvalidParamError`.
+  - *The MCP servers give valid JSON.* `tr_mcp` and `tot_mcp` return `null` for a NaN or an infinity in a state or a
+    history and name it in `nonfinite`; `tot_mcp` and `totlib`'s pipeline hand out TR's scalars only when a step of this
+    case computed them, as `tr_mcp` did. The rules are in one module, `trlib.reporting`.
+
 - **EQ and TR refuse inputs that ended in NaN, in a negative temperature or in an aborted process** (task-web-client
   #208, #210, #212, #230). A run they let through is the run it was. `tr_run` refuses the TR ones with a `REFUSED`
   record and `validate()` reports them:

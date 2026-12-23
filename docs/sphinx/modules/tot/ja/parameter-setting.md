@@ -65,8 +65,9 @@ tot.set_param_str("tr:KNAMEQ", "eqdata.ITER01")  # tr も同じファイル参�
 
 ```{important}
 `tot` は現時点で `validate()` API を実装していません. パラメータ違反は
-`set_param` 時の即時エラー (`TotlibInvalidParamError`), 計算失敗は
-`run()` 時の `TotlibCalculationFailedError` で検出します.
+`set_param` 時の即時エラー (`TotlibInvalidParamError`) で検出します. `run()` は TR の検査が受け付けない入力を
+`TotlibInvalidParamError` で拒否し (ステップは進みません), 計算失敗を `TotlibCalculationFailedError` で報告します.
+どちらも TR の記録を `failure` に持ちます.
 ```
 
 ## 設定パターンの典型例

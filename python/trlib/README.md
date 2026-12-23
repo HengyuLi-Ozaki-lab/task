@@ -121,10 +121,10 @@ detail)`, and `TrlibRunError.failure` carries it when `run` or `continue_run` ra
 | kind | meaning |
 |---|---|
 | `EQ_FAILED` | the load of the equilibrium file of `MODELG` 3, 5 or 8 failed (`detail` is `eq_load:` and EQ's reason, which for a file `EQ_READ` could not read names it), or an equilibrium solve of `MODELG = 9` failed: the initial q-scaling (`tr_set_metric`) or the periodic re-solve (`NTEQIT`); `code` is the failing step's: EQ's (102 an axis search that ended at a point that is not finite, 103 one that ended outside its window, 110/111/112 below), bpsd's, or -1 and -2 for the q-scaling itself (a scale factor zero or not finite, no agreement) |
-| `NONFINITE` | Q0, the stored energy or a central temperature is not finite (`code` -3) |
+| `NONFINITE` | Q0, the stored energy or a central temperature is not finite (`code` -3): after a step, in the state a call starts from (nt 0 for a new preparation, and then no row), or after `MODELG` 9's re-solve, whose step is already a row (`detail` says so) |
 | `TR_CHECK` | `TRCHCK`: a negative temperature |
 | `PREP_FAILED`, `OTHER` | the preparation failed (for `MODELG = 7`, a VMEC file `pl_vmec` could not open: `detail` names `KNAMEQ`); any other non-zero status of the loop |
-| `REFUSED` | `tr_continue` refused to run (`code` 0, nothing run): no prepared case, the last run failed (until a `run` prepares again), a structural parameter set since the preparation (`detail` names the last one), a negative count (the C function only: `continue_run` refuses a count outside 0 to 2**31 - 1 before the call, with `failure` `None`), or a value `tr_run`'s own checks refuse; `continue_run` raises `TrlibParamError` with it as `.failure` and its `detail` in the message, with the same cut note as `run`'s. Also `tr_run` refused to run (`code` 0, nothing run): a value its checks refuse (`detail` is the first finding, `<name>: <why>`, or `<name> (and <n> more on unit 6): <why>`; each is a line on unit 6), `NSMAX` above the solver's `NSM`, a negative count (the C function only: `run` refuses a count outside 0 to 2**31 - 1 before the call) or one that would take the step counter past its largest value (2**31 - 1 after a step does); `run` raises `TrlibParamError` with it as `.failure` and its `detail` in the message, which ends "(may be cut; the full text is on unit 6)" when `.failure.cut` says the record reached the end of the C buffer (127 characters; one of exactly that length is whole and looks the same) |
+| `REFUSED` | `tr_continue` refused to run (`code` 0, nothing run): no prepared case, the last run failed (until a `run` prepares again), a structural parameter set since the preparation (`detail` names the last one), a negative count (the C function only: `continue_run` refuses a count outside 0 to 2**31 - 1 before the call, with `failure` `None`), or a value `tr_run`'s own checks refuse; `continue_run` raises `TrlibParamError` with it as `.failure` and its `detail` in the message, with the same cut note as `run`'s. Also `tr_run` refused to run (`code` 0, no step taken): a value its checks refuse (`detail` is the first finding, `<name>: <why>`, or `<name> (and <n> more on unit 6): <why>`; each is a line on unit 6), `NSMAX` above the solver's `NSM`, a negative count (the C function only: `run` refuses a count outside 0 to 2**31 - 1 before the call), one that would take the step counter past its largest value (2**31 - 1 after a step does), or, under `MDLUF` 1 or 3, one that goes past the last step the experimental data allow, the length of the data in whole 10 ms over `DT` (`continue_run` refuses it too; `detail` says how many more steps there are; `run` finds it after its preparation, so the case is then prepared, at step 0 with no rows, and a smaller count runs it; #224); `run` raises `TrlibParamError` with it as `.failure` and its `detail` in the message, which ends "(may be cut; the full text is on unit 6)" when `.failure.cut` says the record reached the end of the C buffer (127 characters; one of exactly that length is whole and looks the same) |
 
 EQ's own codes 102 and 103 (`EQAXIS`), 110 (a flux-surface extremum at the edge of the contour array), 111 and 112
 (`EQMAGS` could not trace the surface in the loop, or the edge surface) come with a reason in EQ's `EQ_ERRMSG`
@@ -138,7 +138,7 @@ time=12 s; <detail>]`.
 ### Changes of behaviour
 
 - Library mode only: `MODELG` 0, 4 or 25, and `RIPS = 0`, used to return RC 0 with about ten non-finite scalars; they now fail with
-  `NONFINITE` at nt 1. A client that tested for non-finite scalars after a successful `run` (task-web's `non_finite`
+  `NONFINITE` at nt 0 (at nt 1 before task-web-client #218: the start state was not checked). A client that tested for non-finite scalars after a successful `run` (task-web's `non_finite`
   flag) now gets the error instead.
 - Library mode only: a failing periodic re-solve (`NTEQIT`) ends the run with `EQ_FAILED`; the loop used to go on, and a
   checked build used to stop the process at an array bound.
@@ -200,8 +200,11 @@ steps / `NGTSTP` stays below 10001 for a long run. `BETAN` and `PRFST` are compu
 Under `MODELG` 9 a step that ends with an EQ re-solve (a multiple of `NTEQIT`) is recorded before the re-solve, which then
 recomputes `Q0` on the new metric: that row's `Q0` differs from `get_scalar("Q0")` (6.6e-5 relative in the test case), the
 other names agree. A run that fails on a negative temperature (`TR_CHECK`) or with a state that is not finite
-(`NONFINITE`) ends the history on the last recorded step; the failed step is not a row. A preparation that fails leaves no
-rows (`history_length()` is 0).
+(`NONFINITE`) ends the history on the last recorded step; the failed step is not a row, and neither is a start state that
+is not finite. A preparation that fails leaves no rows (`history_length()` is 0), and neither does a `run` that is refused
+after a structural parameter was set: the rows of the configuration before do not stand for it. After `NONFINITE` the
+scalars and the profiles are the failed step's. A `run` that prepares again after a failure starts from new arrays, as a
+new handle does.
 `tot` has the same through `Tot.get_scalar("tr:NAME")` and `Tot.history(["tr:NAME", ...])`.
 
 ## Continuing a run: `continue_run`, parameter classes, what it equals
@@ -218,7 +221,11 @@ the next `NTEQIT` re-solve or preparation) without either `run` or `continue_run
 grid change there overruns bpsd too).
 
 - **`continue_run(0)`** makes these checks and does nothing else: the control sets stay pending for the next call. `run(0)`
-  does not: it takes no step but the loop's exit sets `RIPS = RIPE`, so a ramp set before it is lost.
+  does not: it takes no step but the loop's exit sets `RIPS = RIPE`, so a ramp set before it is lost. A call that fails
+  in the time loop leaves `RIPS` and `RIPE` as they were before it, so the corrected `run` makes the same ramp (a `run`
+  with nothing set after the failure does not prepare, and holds the current of the failed step or the one before). Under
+  `MODELG` 3, 5 and 8 the preparation takes the whole device (`RR`, `RA`, `BB`, `RKAP`, `RDLT`, `RIPS`, `RIPE`) from the
+  equilibrium file, and it stays after the call, failed or not: set it again for a run under another `MODELG`.
 - **`NT` phase.** `nt`, `T` and the history go on across calls; `tr2`'s `C` starts `NT` at 0 again. The steps chosen by `NT`
   (the `NTEQIT` re-solve, the globals every `NTSTEP`, `NGTSTP`, `NGRSTP` steps) are counted from the preparation, so
   `continue_run` equals `tr2`'s `C` at the same cut when the steps before it are a multiple of those. With NCLASS
@@ -272,7 +279,9 @@ and what it does not (one call, bit for bit; `tr2`'s `C` with NCLASS).
 
 Snapshot current TRCOMM scalars and `[0:nrmax][0:nsmax]` profile
 arrays into a `TrState` dataclass. Trailing padding (up to
-`TR_MAX_NRMAX=500` / `TR_MAX_NSMAX=8`) is ignored.
+`TR_MAX_NRMAX=500` / `TR_MAX_NSMAX=8`) is ignored. The mesh and the species are those of the case the last preparation
+made, whatever was set since: before the first `run` the settings with zero profiles, after a preparation that failed
+0 and 0 with empty profiles. Under `MDLUF` other than 0 the data can bring a third species.
 
 ### `Trlib.get_scalar(name) -> float`, `Trlib.scalar_names()`, `Trlib.history(names=None)`
 

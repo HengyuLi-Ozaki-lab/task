@@ -86,6 +86,12 @@ what differentiates it from the other modules' servers.
 | `run_and_get_state` | One-shot run | `params`, `ntmax` |
 | `run_pipeline` | Run modules in sequence, coupled through scalars (`totlib.TotPipeline`); a string value in `params` goes to the module's own string setter, so `fp:KNAMEQ` works here | `steps`, `params` |
 
+`get_state` returns every scalar only after a `run` or `continue_run` of one step or more. After `init`, after a set of a
+`tr:` or `eq:` name and after a `run` of 0 steps it returns `T` alone (nothing before the first successful preparation),
+because the library still holds the values of the calculation before. A number that is not finite is `null`, and `nonfinite`
+names it. A `run` that fails or is refused puts TR's record in the error string, as in `tr_mcp`:
+`[failure: kind=EQ_FAILED code=102 nt=600 time=12 s; <detail>]`. `run_pipeline` follows the same rules for `tr`.
+
 `continue_run` takes the control parameters set since the last `run` or `continue_run` (`tr:RIPE`, `tr:PNBTOT`, `tr:PICTOT`,
 `tr:PECTOT`, `tr:PLHTOT`, `tr:NTEQIT`, `tr:TPRST`) at its first step, and `NT`, `T` and the history go on. Every other `tr:` name
 is structural: set after a preparation it makes `continue_run` refuse (the message carries TR's record and names it) and the

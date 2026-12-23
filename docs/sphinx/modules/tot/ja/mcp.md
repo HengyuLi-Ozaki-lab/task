@@ -84,6 +84,11 @@ claude mcp add task-tot \
 | `run_and_get_state` | 一括実行 | `params`, `ntmax` |
 | `run_pipeline` | 複数モジュールをスカラー結合で順に実行 (`totlib.TotPipeline`). `params` の文字列値は各モジュール自身の文字列設定に渡るので `fp:KNAMEQ` もここで設定できる | `steps`, `params` |
 
+`get_state` がすべてのスカラーを返すのは, 1 ステップ以上の `run` / `continue_run` の後だけです. `init` の後, `tr:` / `eq:` の名前を
+設定した後, 0 ステップの `run` の後は `T` だけ (最初の準備が成功する前は空) を返します: ライブラリに前の計算の値が残っているため
+です. 非有限の値は `null` になり, その名前が `nonfinite` に入ります. 失敗または拒否された `run` は, `tr_mcp` と同じく TR の記録を
+エラー文字列に入れます: `[failure: kind=EQ_FAILED code=102 nt=600 time=12 s; <詳細>]`. `run_pipeline` の `tr` も同じ規則です.
+
 `continue_run` は前回の `run` / `continue_run` 以降に設定した制御パラメータ (`tr:RIPE`, `tr:PNBTOT`, `tr:PICTOT`, `tr:PECTOT`,
 `tr:PLHTOT`, `tr:NTEQIT`, `tr:TPRST`) を最初のステップから反映し, `NT`・`T`・履歴は続きます. ほかの `tr:` 名は構造パラメータで,
 準備後に設定すると `continue_run` が拒否され (メッセージに TR の記録と名前が入る), 次の `run` が再準備します. `eq:` 名は TR が

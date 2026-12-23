@@ -99,7 +99,11 @@ int tr_init(void);
 /* tr_run: prepare when a parameter was set since the last preparation (any successful set, control ones too:
    NT, T and the history start again), then advance ntmax steps. After a failed run a tr_run with nothing set goes
    on from the failed state without preparing, as before tr_continue existed; tr_continue refuses until a
-   preparation.
+   preparation. A call that fails in the time loop leaves RIPS and RIPE as they were before the loop (one that
+   succeeds sets RIPS = RIPE), so the run that prepares after it makes the same ramp; a tr_run with nothing set holds
+   the current of the failed step or of the step before it. Under MODELG 3, 5 and 8 the preparation takes
+   the whole device (RR, RA, BB, RKAP, RDLT, RIPS, RIPE) from the equilibrium file, and it stays after the call,
+   failed or not: set it again for a run under another MODELG.
    tr_run(0) prepares (when a parameter was set) and takes no step, but the loop's exit still sets RIPS = RIPE: a
    current ramp pending at that point is lost, and RIP stays where the preparation or the last step left it
    (RIPS 1, RIPE 2: tr_run(0) then tr_run(10) ends at 1.0 MA, not 2.0; tr2's R with NTMAX = 0 runs the same path).
@@ -136,6 +140,8 @@ int tr_run(int ntmax);
  * floors are eq_set_param's, eq/eq_api.h) returns TR_ERR_INVALID too. */
 int tr_set_param(const char* name, double value);
 int tr_set_param_str(const char* name, const char* value);
+/* The mesh, the species and the profiles of the case the last preparation made, whatever was set since. Before the first
+   one: NRMAX and NSMAX as set and zero profiles. After a preparation that failed: nrmax 0 and nsmax 0. */
 int tr_get_state(tr_state_t* state);
 int tr_finalize(void);
 
@@ -174,7 +180,10 @@ int tr_validate(tr_diag_entry_t* diag, int diag_cap, int* ndiag_out);
    (tr_run or tr_continue refused to run, code 0: see tr_continue; for tr_run's
    own checks the text is the first finding, "<name>: <why>", or
    "<name> (and <n> more on unit 6): <why>" when there are several; also NSMAX
-   above NSM, a negative count, and a count past the step counter);
+   above NSM, a negative count, a count past the step counter, and under MDLUF 1
+   or 3 one past the last step the experimental data allow: their length in
+   whole 10 ms over DT. tr_run knows it only once it has prepared the case,
+   which then stands at step 0 without rows; a smaller count runs it);
    code: the Fortran status; msg: "nt=<step> t=<time> s: <what failed>", cut at
    127 characters; for EQ_FAILED the text ends with EQ's own reason (EQ_ERRMSG)
    when EQ set one.
@@ -242,7 +251,11 @@ int tr_get_scalar(const char* name, double* value);
      TR_ERR_NOT_INIT before tr_init; TR_ERR_INVALID for an unknown name or n < 0.
    A run that fails on a negative temperature (TR_CHECK in tr_last_error) or with a state that is not finite
    (NONFINITE) ends its history on the last recorded step: the failed step is not a row (tr2 records a TR_CHECK
-   one). A preparation that fails leaves no rows: tr_history_length is 0 until one succeeds. After a TR_CHECK
+   one), and neither is a start state that is not finite (a NONFINITE at nt 0). A preparation that fails leaves no
+   rows: tr_history_length is 0 until one succeeds. A structural parameter set after a run, or an eq: name, leaves
+   the rows until the next tr_run: when that call refuses or fails to prepare, tr_history_length is 0, the rows being
+   of the configuration before. After a NONFINITE failure the
+   scalars and the profiles are the failed step's. After a TR_CHECK
    failure the scalars are the failed iterate's (tr_exec computes TRGLOB there; Q0, which tr_loop computes after a step,
    is the last completed step's), so they differ from the last row. Under MODELG 9 a step that ends with an EQ re-solve (a
    multiple of NTEQIT) is recorded before the re-solve, which then recomputes Q0: that row's Q0 differs from
@@ -276,7 +289,9 @@ int tr_history_get(const char* name, double* buf, int n, int* got);
         which changes the inputs of the EQ that TR re-solves under MODELG 9 (taken at the next NTEQIT re-solve or
         preparation), is not, as tr_run does not prepare again for it;
       - nsteps < 0;
-      - a value tr_run's own checks refuse (with MODELG 9, a negative RIPE).
+      - a value tr_run's own checks refuse (with MODELG 9, a negative RIPE);
+      - with experimental data (MDLUF 1 and 3) a count that goes past the last step they allow, as tr_run: the loop
+        reads the data at each step's time.
      TR_ERR_NOT_INIT before tr_init. TR_ERR_CALC_FAILED when the loop fails, with its record, as tr_run.
      tr_continue(0) makes these checks and does nothing else: no loop (its exit would set RIPS = RIPE, and a RIPE
      set before the call would be lost), and the control sets stay pending for the next call.

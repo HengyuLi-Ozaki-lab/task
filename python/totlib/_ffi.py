@@ -118,6 +118,22 @@ class TotStateC(ctypes.Structure):
 
 
 # ---------------------------------------------------------------------
+# ctypes mirror of tot_diag_entry_t (tot_last_error); the layout is
+# tr_diag_entry_t's.
+# ---------------------------------------------------------------------
+TOT_DIAG_PARAM_LEN = 64
+TOT_DIAG_MSG_LEN = 128
+
+
+class TotDiagEntry(ctypes.Structure):
+    _fields_ = [
+        ("param", ctypes.c_char * TOT_DIAG_PARAM_LEN),
+        ("code",  ctypes.c_int),
+        ("msg",   ctypes.c_char * TOT_DIAG_MSG_LEN),
+    ]
+
+
+# ---------------------------------------------------------------------
 # Library loader.
 # ---------------------------------------------------------------------
 def _repo_root() -> Path:
@@ -174,6 +190,13 @@ def _apply_prototypes(lib: ctypes.CDLL) -> ctypes.CDLL:
         lib.tot_continue.restype = ctypes.c_int
         lib.tot_continue.argtypes = [ctypes.c_int]
     except AttributeError:  # pragma: no cover - only on builds before tot_continue
+        pass
+
+    # The failure record of the last tot_run or tot_continue (task-web-client #231); best-effort as above.
+    try:
+        lib.tot_last_error.restype = ctypes.c_int
+        lib.tot_last_error.argtypes = [ctypes.POINTER(TotDiagEntry)]
+    except AttributeError:  # pragma: no cover - only on builds before tot_last_error
         pass
 
     lib.tot_set_param.restype = ctypes.c_int

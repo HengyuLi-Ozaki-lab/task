@@ -16,7 +16,6 @@ Usage::
 from __future__ import annotations
 
 import ctypes
-import re
 import weakref
 from dataclasses import dataclass
 from enum import IntEnum
@@ -101,12 +100,6 @@ class TrDiagEntryPy:
 #: ``c_int`` argument with no range check (it keeps the low 32 bits), so
 #: ``run`` checks the range itself.
 _C_INT_MAX = 2**31 - 1
-
-
-def _cut_note(failure: TrFailure) -> str:
-    """The end of a refusal's message when the record filled the C buffer: tr_run and tr_continue wrote the finding
-    in full on unit 6 (a record of exactly the buffer's length was not cut, and cannot be told apart)."""
-    return " ... (may be cut; the full text is on unit 6)" if failure.cut else ""
 
 
 class Trlib:
@@ -257,7 +250,8 @@ class Trlib:
         a count outside 0 to 2**31 - 1: ``tr_run`` takes a C ``int``, and a
         larger count would arrive modulo 2**32 (``2**32 + 20`` ran twenty
         steps). When ``tr_run`` refuses (a value its checks refuse, ``NSMAX``
-        above the solver's ``NSM``, a count past the step counter), the
+        above the solver's ``NSM``, a count past the step counter or, under
+        ``MDLUF`` 1 or 3, past the last step the data allow), the
         :class:`TrlibParamError` carries the ``REFUSED`` record as ``failure``
         and its detail in the message (task-web-client#216). :class:`TrlibRunError`
         with ``failure`` when the preparation or the loop fails.
@@ -278,7 +272,7 @@ class Trlib:
             # tr_run's own checks record their first finding as REFUSED (task-web-client#216).
             failure = self._failure_or_none()
             if failure is not None and failure.kind == "REFUSED":
-                raise TrlibParamError(f"tr_run({ntmax}) refused: {failure.detail}{_cut_note(failure)}", failure=failure)
+                raise TrlibParamError(f"tr_run({ntmax}) refused: {failure.reason}", failure=failure)
         raise_for_ierr(f"tr_run({ntmax})", ierr)
 
     def continue_run(self, nsteps: int) -> None:
@@ -293,8 +287,8 @@ class Trlib:
 
         Raises :class:`TrlibParamError` with ``failure`` (kind ``REFUSED``) when the library refuses: no prepared
         case, the last run failed (until a :meth:`run` prepares again: after any set), a structural parameter set
-        since the preparation (``failure.detail`` names the last one; :meth:`run` prepares again), or a value
-        :meth:`run`'s checks refuse; and, before the call, for a count outside 0 to 2**31 - 1 (``failure`` None).
+        since the preparation (``failure.detail`` names the last one; :meth:`run` prepares again), a value
+        :meth:`run`'s checks refuse, or a count past the experimental data; and, before the call, for a count outside 0 to 2**31 - 1 (``failure`` None).
         :class:`TrlibRunError` with ``failure`` when the loop fails, as :meth:`run`.
         """
         if self._closed:
@@ -310,7 +304,7 @@ class Trlib:
             raise TrlibRunError(f"tr_continue({nsteps}): ierr={ierr}", failure=self._failure_or_none())
         if ierr == _ffi.TR_ERR_INVALID:
             failure = self._failure_or_none()
-            why = f": {failure.detail}{_cut_note(failure)}" if failure is not None else ""
+            why = f": {failure.reason}" if failure is not None else ""
             raise TrlibParamError(f"tr_continue({nsteps}) refused{why}", failure=failure)
         raise_for_ierr(f"tr_continue({nsteps})", ierr)
 
@@ -344,14 +338,7 @@ class Trlib:
             ) from exc
         e = _ffi.TrDiagEntry()
         fn(ctypes.byref(e))
-        kind = e.param.decode("ascii", errors="replace").rstrip("\x00")
-        msg = e.msg.decode("ascii", errors="replace").rstrip("\x00")
-        nt, time, detail = 0, 0.0, msg
-        m = re.match(r"nt=(-?\d+) t=\s*(\S+) s: (.*)$", msg)
-        if m:
-            nt, time, detail = int(m.group(1)), float(m.group(2)), m.group(3)
-        cut = len(msg) >= _ffi.TR_DIAG_MSG_LEN - 1
-        return TrFailure(kind=kind, code=int(e.code), nt=nt, time=time, detail=detail, cut=cut)
+        return TrFailure.from_entry(e.param, e.code, e.msg, _ffi.TR_DIAG_MSG_LEN)
 
     def get_state(self) -> TrState:
         """Copy the current simulation state into a :class:`TrState`."""
@@ -460,8 +447,9 @@ class Trlib:
         recomputes ``Q0``: that row's ``Q0`` is the one of before it. A run that fails on a negative temperature
         (``TrlibRunError``, kind ``TR_CHECK``) or with a state that is not finite (``NONFINITE``) ends the history on
         the last recorded step; the failed step is not a row (after ``TR_CHECK`` :meth:`get_scalar` gives the failed
-        iterate's globals, which ``tr_exec`` computes there). A failed preparation leaves no rows. An unknown name
-        raises :class:`TrlibParamError`.
+        iterate's globals, which ``tr_exec`` computes there), and neither is a start state that is not finite. A
+        failed preparation leaves no rows, and neither does a :meth:`run` refused after a structural parameter was
+        set. An unknown name raises :class:`TrlibParamError`.
         """
         if self._closed:
             raise TrlibError("history on closed Trlib")

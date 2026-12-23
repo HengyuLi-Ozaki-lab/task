@@ -73,8 +73,9 @@ MODULE tot_api
                     tr_api_finalize, tr_api_get_scalar, &
                     tr_api_history_length, tr_api_history_full, tr_api_history_count, &
                     tr_api_history_name, tr_api_history_get, &
-                    tr_api_continue, tr_api_eq_set_refused_in_case
-  USE tr_state, ONLY: tr_state_c
+                    tr_api_continue, tr_api_eq_set_refused_in_case, tr_api_last_error
+  USE tr_state, ONLY: tr_state_c, tr_diag_entry_c
+  USE trfailure, ONLY: tr_failure_clear
   USE ti_api, ONLY: ti_api_init,     ti_api_run,     ti_api_finalize
   USE fp_api, ONLY: fp_api_init,     fp_api_run,     fp_api_finalize
   ! tot links wrx/libwr.a (not wr/libwr.a), so the only wrcomm copy in
@@ -221,23 +222,39 @@ CONTAINS
     INTEGER(C_INT) :: ierr
     INTEGER(C_INT) :: rc
 
+    CALL tr_failure_clear()           ! the record belongs to one call, one before tot_init too
     IF (.NOT. g_initialized) THEN
        ierr = TOT_ERR_NOT_INIT
        RETURN
     END IF
-    IF (ntmax_in < 0) THEN
-       ierr = TOT_ERR_INVALID
-       RETURN
-    END IF
-
-    rc = tr_api_run(ntmax_in)
-    IF (rc /= 0) THEN
-       ierr = TOT_ERR_RUN_FAILED
-       RETURN
-    END IF
-
-    ierr = TOT_ERR_OK
+    rc = tr_api_run(ntmax_in)         ! a negative count is refused there, with a record
+    ierr = code_of_tr(rc)
   END FUNCTION tot_api_run
+
+  ! code_of_tr : tot's code for the return code of tr_run or tr_continue. A refusal (TR_ERR_INVALID: no step was taken) and a
+  ! failed run (TR_ERR_CALC_FAILED) stay apart; tot_last_error gives the record of either.
+  FUNCTION code_of_tr(rc) RESULT(ierr)
+    INTEGER(C_INT), INTENT(IN) :: rc
+    INTEGER(C_INT) :: ierr
+    IF (rc == 0) THEN
+       ierr = TOT_ERR_OK
+    ELSE IF (rc == 1) THEN
+       ierr = TOT_ERR_INVALID
+    ELSE
+       ierr = TOT_ERR_RUN_FAILED
+    END IF
+  END FUNCTION code_of_tr
+
+  !-------------------------------------------------------------------
+  ! tot_last_error : the first failure of the last tot_run or tot_continue
+  ! (task-web-client #231). tot runs TR alone, so the record is TR's:
+  ! tr_last_error's (tr/tr_api.f90), kind, code, step, time and reason.
+  !-------------------------------------------------------------------
+  FUNCTION tot_api_last_error(e) RESULT(ierr) BIND(C, NAME="tot_last_error")
+    TYPE(tr_diag_entry_c), INTENT(OUT) :: e
+    INTEGER(C_INT) :: ierr
+    ierr = tr_api_last_error(e)
+  END FUNCTION tot_api_last_error
 
   !-------------------------------------------------------------------
   ! tot_get_state : populate the C-visible state struct.
@@ -670,18 +687,13 @@ CONTAINS
     INTEGER(C_INT) :: ierr
     INTEGER(C_INT) :: rc
 
+    CALL tr_failure_clear()           ! as tot_run
     IF (.NOT. g_initialized) THEN      ! as tot_run: tot_init has made TR present whenever it succeeded
        ierr = TOT_ERR_NOT_INIT
        RETURN
     END IF
     rc = tr_api_continue(nsteps)      ! a negative count is refused there, with a record
-    IF (rc == 0) THEN
-       ierr = TOT_ERR_OK
-    ELSE IF (rc == 1) THEN          ! TR_ERR_INVALID: a refusal, nothing ran
-       ierr = TOT_ERR_INVALID
-    ELSE
-       ierr = TOT_ERR_RUN_FAILED
-    END IF
+    ierr = code_of_tr(rc)
   END FUNCTION tot_api_continue
 
 END MODULE tot_api

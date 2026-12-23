@@ -168,9 +168,9 @@ def test_continue_after_a_control_set_shows_the_results_it_evaluated():
 
 @needs_lib
 @pytest.mark.forked
-def test_a_continue_that_fails_before_a_new_row_keeps_the_results_hidden():
+def test_a_continue_that_fails_before_a_new_row_shows_the_failed_step_s_results():
     # NGTSTP 5: run(3) records step 0 only, and its last step's globals are of PECTOT 0. PECTOT 1e7 then makes the
-    # first continued step not finite (nt 4), before any output step: no global result of the new setting exists.
+    # first continued step not finite (nt 4), before any output step: TR computes that step's globals as it fails.
     try:
         srv.handle_init()
         srv.handle_set_param("NGTSTP", 5.0)
@@ -178,16 +178,42 @@ def test_a_continue_that_fails_before_a_new_row_keeps_the_results_hidden():
         srv.handle_set_param("PECTOT", 1.0e7)
         msg = _message(lambda: srv.handle_continue_run(5))
         assert "kind=NONFINITE" in msg and "nt=4" in msg, msg
-        assert set(srv.handle_get_state()["scalars"]) == {"T"}
+        state = srv.handle_get_state()
+        assert state["scalars"]["WPT"] is None and "scalars.WPT" in state["nonfinite"]
     finally:
         srv.STATE.close()
 
 
-# A continue keeps the rows from before it: a row it added, or a TR_CHECK failure (its exits compute the globals of
-# the failed iterate without a row), shows that its steps computed the globals.
-@pytest.mark.parametrize("kind, rows, shown", [("NONFINITE", (3, 4), True), ("NONFINITE", (3, 3), False),
-                                               ("NONFINITE", (0, 0), False), ("TR_CHECK", (3, 3), True),
-                                               ("EQ_FAILED", (3, 3), False)])
+@needs_lib
+@pytest.mark.forked
+def test_a_continue_whose_equilibrium_fails_before_a_row_shows_that_step_s_results():
+    # PLATO's sizes under MODELG 9, re-solved every five steps; the outputs every 100 steps leave no row. RB at RA: the
+    # number of points inside the plasma is then the same in every solve, which a bpsd without k-yoshimi/bpsd#7 needs.
+    case = dict(RR=0.7, RA=0.18, RKAP=1.9, RDLT=0.4, BB=0.3, RIPS=0.04, RIPE=0.04, NSMAX=2, MDLKAI=31, CK0=12.0, CK1=12.0,
+                MDLNB=0, DT=1.0e-4, MODELG=9, NTEQIT=5, NTSTEP=100, NGTSTP=100, NGRSTP=100)
+    case.update({"PA[2]": 1.0, "PZ[2]": 1.0, "PN[1]": 0.1, "PN[2]": 0.1, "PNS[1]": 0.01, "PNS[2]": 0.01, "PT[1]": 0.13,
+                 "PT[2]": 0.035, "PTS[1]": 0.01, "PTS[2]": 0.01, "eq:RB": 0.18})
+    try:
+        srv.handle_init()
+        for name, value in case.items():
+            srv.handle_set_param(name, float(value))
+        srv.handle_run(4)
+        before = srv.handle_get_state()["scalars"]["WPT"]
+        srv.handle_set_param("PECTOT", 1.0e3)
+        msg = _message(lambda: srv.handle_continue_run(3))
+        assert "kind=EQ_FAILED" in msg and "nt=5" in msg, msg
+        after = srv.handle_get_state()["scalars"]
+        assert after["WPT"] > 100 * before and after["T"] == pytest.approx(5.0e-4)
+    finally:
+        srv.STATE.close()
+
+
+# A continue keeps the rows from before it: a row it added, or an EQ_FAILED, TR_CHECK or NONFINITE failure (TR computes
+# the globals of the failed step without a row), shows that its steps computed the globals.
+@pytest.mark.parametrize("kind, rows, shown", [("NONFINITE", (3, 4), True), ("NONFINITE", (3, 3), True),
+                                               ("NONFINITE", (0, 0), True), ("TR_CHECK", (3, 3), True),
+                                               ("EQ_FAILED", (3, 4), True), ("EQ_FAILED", (3, 3), True),
+                                               ("OTHER", (3, 4), True), ("OTHER", (3, 3), False)])
 def test_a_continue_that_fails_in_its_steps_keeps_the_results_it_evaluated(kind, rows, shown):
     f = TrFailure(kind, -3, 12, 1.2, "the failure")
     tr = mock.Mock()
