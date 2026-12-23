@@ -795,6 +795,8 @@ jobs:
         # test_eq_mdleqw.py is listed for its MONO_LIB_PATH-gated test (that
         # eq:MDLEQW reaches the EQ instance TR solves with on the mono
         # image); its other tests also run in the main pytest step.
+        # test_eq_inputs_reach_tr.py: a write through EQ's own API that TR
+        # must notice (task-web-client #226), on the mono image only.
         env:
           MONO_LIB_PATH: ${{ github.workspace }}/tot/libtotapi_mono.so
           TOTLIB_PATH: ${{ github.workspace }}/tot/libtotapi.so
@@ -805,6 +807,7 @@ jobs:
           python -m pytest python/totlib/tests/test_mono_routing.py \
                  python/totlib/tests/test_set_after_run.py \
                  python/totlib/tests/test_eq_mdleqw.py \
+                 python/totlib/tests/test_eq_inputs_reach_tr.py \
                  --forked --timeout=120 --timeout-method=signal -v
 
       - name: Mono pipeline coupling (Phase 2c PR-B)
@@ -847,10 +850,15 @@ jobs:
     # with local PTs, pl_view moving plparm->plview, raw DGETRF/DGETRS with no
     # LAPACK shim) reach human review instead of being caught by the pipeline.
     #
-    # Scope: BUILD ONLY, and library targets rather than the standalone
-    # binaries — the binaries pull in graphics (gsaf) and MPI link paths that
-    # this headless runner deliberately does not provide. Compiling every
-    # source in these directories is what catches the defect class above.
+    # Scope: BUILD ONLY for these modules, and library targets rather than the
+    # standalone binaries — the binaries pull in graphics (gsaf) and MPI link
+    # paths that this headless runner deliberately does not provide. Compiling
+    # every source in these directories is what catches the defect class above.
+    #
+    # One program is built and run here, in the last two steps: tr2, which
+    # links without graphics (tr_static_stubs.f90), for the comparison of
+    # tr_continue with its C (task-web-client #225). It is in this job because
+    # the non-PIC libraries tr2 links are built here and nowhere else.
     #
     # NOT included, because they do not build on `develop` either (verified
     # byte-identical there, so they are pre-existing rather than merge
@@ -925,3 +933,39 @@ jobs:
             echo "::endgroup::"
           done
           exit "$fail"
+
+      - name: Set up Python (for the tr2 comparison below)
+        if: ${{ !cancelled() }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Build the headless tr2 and libtrapi.so
+        id: tr2
+        # Not held back by a module above that failed to compile.
+        if: ${{ !cancelled() }}
+        run: |
+          set -e
+          make -C tr tr2
+          make -C tr bpsd_pic
+          make -C tr libtrapi.so
+
+      - name: tr_continue against tr2's C, one control parameter at a time (1e-10)
+        if: ${{ !cancelled() && steps.tr2.conclusion == 'success' }}
+        # The pytest jobs skip this file, having no tr2. A skip here is an
+        # error: CLAUDE.md, "a SKIPped test is not verification".
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONPATH: python
+        run: |
+          set -eo pipefail
+          # pytest below 9.2: see the pytest job (#277).
+          python -m pip install --upgrade pip
+          pip install 'pytest<9.2' pytest-forked pytest-timeout numpy
+          python -m pytest python/trlib/tests/test_continue_vs_tr2.py -v -rs \
+            --forked --timeout=120 --timeout-method=signal | tee tr2_comparison.log
+          if grep -q 'SKIPPED' tr2_comparison.log; then
+            echo "::error title=tr2 comparison skipped::the file must run in this job"
+            exit 1
+          fi
