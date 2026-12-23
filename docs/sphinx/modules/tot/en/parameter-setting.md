@@ -67,8 +67,10 @@ which is eq's: where the two share one copy of `pl`, as in the mono image,
 ```{important}
 `tot` does not currently implement a `validate()` API. Parameter
 violations are reported immediately by `set_param` (as
-`TotlibInvalidParamError`); calculation failures are reported at
-`run()` time as `TotlibCalculationFailedError`.
+`TotlibInvalidParamError`). `run()` refuses inputs that TR's own checks
+do not accept (`TotlibInvalidParamError`, no step taken) and reports a
+calculation failure as `TotlibCalculationFailedError`; both carry TR's
+record as `failure`.
 ```
 
 ## Typical configuration patterns

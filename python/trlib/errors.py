@@ -10,6 +10,7 @@ Mirrors the ``enum tr_error`` codes declared in ``tr/tr_api.h``:
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Optional
 
@@ -65,6 +66,23 @@ class TrFailure:
     time: float
     detail: str
     cut: bool = False
+
+    @classmethod
+    def from_entry(cls, param: bytes, code: int, msg: bytes, size: int) -> "TrFailure":
+        """The record in the C struct ``tr_last_error`` (and ``tot_last_error``) fills; ``size`` is ``msg``'s buffer."""
+        kind = param.decode("ascii", errors="replace").rstrip("\x00")
+        text = msg.decode("ascii", errors="replace").rstrip("\x00")
+        nt, time, detail = 0, 0.0, text
+        m = re.match(r"nt=(-?\d+) t=\s*(\S+) s: (.*)$", text)
+        if m:
+            nt, time, detail = int(m.group(1)), float(m.group(2)), m.group(3)
+        return cls(kind=kind, code=int(code), nt=nt, time=time, detail=detail, cut=len(text) >= size - 1)
+
+    @property
+    def reason(self) -> str:
+        """``detail`` for an exception's message, with a note when the record filled the C buffer: the library wrote the
+        finding in full on unit 6 (a record of exactly the buffer's length was not cut, and cannot be told apart)."""
+        return self.detail + (" ... (may be cut; the full text is on unit 6)" if self.cut else "")
 
 
 class TrlibRunError(TrlibError):

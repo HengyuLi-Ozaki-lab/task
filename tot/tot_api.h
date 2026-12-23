@@ -100,7 +100,28 @@ typedef struct {
 } tot_state_t;
 
 int tot_init(void);
+/*
+ * tot_run : tr_run (tr/tr_api.h) through tot. Returns 0; 1 (TOT_ERR_INVALID) when tr_run refuses the inputs or the
+ * count (no step was taken); 2 before tot_init; 3 (TOT_ERR_CALC_FAILED) when the preparation or the loop fails.
+ * tot_last_error gives the record for 1 and 3, and NONE for 0 and 2. Before task-web-client #231 a refusal returned 3.
+ */
 int tot_run(int ntmax);
+
+/*
+ * tot_last_error : the first failure of the last tot_run or tot_continue. tot runs TR alone, so the record is
+ * tr_last_error's (tr/tr_api.h), in the same layout: param the kind (NONE, EQ_FAILED, NONFINITE, TR_CHECK,
+ * PREP_FAILED, OTHER, REFUSED), code the Fortran status, msg "nt=<step> t=<time> s: <what failed>", cut at 127
+ * characters. Returns 0 always.
+ */
+#define TOT_DIAG_PARAM_LEN 64
+#define TOT_DIAG_MSG_LEN   128
+typedef struct tot_diag_entry {
+    char param[TOT_DIAG_PARAM_LEN];
+    int  code;
+    char msg[TOT_DIAG_MSG_LEN];
+} tot_diag_entry_t;
+int tot_last_error(tot_diag_entry_t* e);
+
 /*
  * tot_continue : tr_continue (tr/tr_api.h) through tot: advance the prepared case nsteps more steps without
  * preparing again. The control parameters set since the last tot_run or tot_continue ("tr:" RIPE, PNBTOT, PICTOT,
@@ -112,9 +133,8 @@ int tot_run(int ntmax);
  * eq: name after the process's first preparation attempt (and of eight names always: eq_name_refused, tr/tr_api.f90)
  * is not applied in tot. On the split build libtrapi.so carries its own EQ, which tot's eq: sets do not reach (seen on
  * macOS, whose two-level namespace binds tot's eq_param_set to libeqapi.so).
- * Returns 0; 1 (TOT_ERR_INVALID) when tr_continue refuses (nothing ran; the record, kind REFUSED, is TR's
- * tr_last_error, read through trlib in the same image) or nsteps < 0; 2 before tot_init; 3 when the loop fails
- * (the record is tr_last_error's).
+ * Returns 0; 1 (TOT_ERR_INVALID) when tr_continue refuses (no step was taken; a negative count too); 2 before tot_init; 3
+ * when the loop fails. tot_last_error gives the record for 1 and 3.
  * tot has no parameter-class query: use tr_param_class ("eq:" names are 0) through trlib.
  */
 int tot_continue(int nsteps);

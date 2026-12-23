@@ -100,7 +100,7 @@ L-6 段階では `tot.run(ntmax)` は **TR の transport 計算のみ** を ntma
 
 ```python
 from totlib import Tot
-from totlib.errors import TotlibCalculationFailedError
+from totlib.errors import TotlibCalculationFailedError, TotlibInvalidParamError
 
 
 def transport_step(tot: Tot, *, ntmax: int = 100) -> dict:
@@ -116,7 +116,7 @@ def transport_step(tot: Tot, *, ntmax: int = 100) -> dict:
             "TAUE1": state.scalars["TAUE1"],
             "Q0":    state.scalars["Q0"],
         }
-    except TotlibCalculationFailedError as e:
+    except (TotlibInvalidParamError, TotlibCalculationFailedError) as e:   # 拒否または計算失敗
         return {"error": repr(e)}
 
 
