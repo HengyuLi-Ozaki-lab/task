@@ -2,9 +2,10 @@
 
 MODULE trexec
 
-  USE trfailure, ONLY: tr_failure_record, TRF_TR_CHECK, tr_library_mode, tr_eval_nt_row, tr_eval_row_added
+  USE trfailure, ONLY: tr_failure_record, TRF_TR_CHECK, tr_library_mode, tr_eval_nt_row, tr_eval_row_added, &
+                       tr_eval_globals_done
   PRIVATE
-  PUBLIC tr_exec,tr_eval,tr_coef_decide,tr_eval_take_back_row
+  PUBLIC tr_exec,tr_eval,tr_coef_decide,tr_eval_take_back_row,tr_eval_globals_of_failed_step
 
 CONTAINS
 
@@ -456,9 +457,11 @@ CONTAINS
          WPPRE_KEEP=WPPRE
          TPRE_KEEP=TPRE
          CALL TRGLOB
+         IDGLOB=1
          WPPRE=WPPRE_KEEP
          TPRE=TPRE_KEEP
       ENDIF
+      tr_eval_globals_done=(IDGLOB.EQ.1)
       IERR=0
       RETURN
     END SUBROUTINE tr_eval
@@ -475,6 +478,16 @@ CONTAINS
          tr_eval_row_added=.FALSE.
       ENDIF
     END SUBROUTINE tr_eval_take_back_row
+
+!     Library mode: the global results of the step tr_loop ends a run on, because it is not finite or its EQ re-solve
+!     failed, when tr_eval did not compute them (no output step): the state a failed run leaves is then of one step, as
+!     after a TR_CHECK failure (tr_exec calls TRGLOB there).
+    SUBROUTINE tr_eval_globals_of_failed_step(state_changed)
+      IMPLICIT NONE
+      LOGICAL,INTENT(IN) :: state_changed      ! since tr_eval: computed again even when it had computed them
+      IF(state_changed .OR. .NOT.tr_eval_globals_done) CALL TRGLOB
+      tr_eval_globals_done=.TRUE.
+    END SUBROUTINE tr_eval_globals_of_failed_step
 
 !     ***********************************************************
 

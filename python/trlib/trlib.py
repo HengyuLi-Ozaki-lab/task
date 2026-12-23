@@ -257,7 +257,8 @@ class Trlib:
         a count outside 0 to 2**31 - 1: ``tr_run`` takes a C ``int``, and a
         larger count would arrive modulo 2**32 (``2**32 + 20`` ran twenty
         steps). When ``tr_run`` refuses (a value its checks refuse, ``NSMAX``
-        above the solver's ``NSM``, a count past the step counter), the
+        above the solver's ``NSM``, a count past the step counter or, under
+        ``MDLUF`` 1 or 3, past the last step the data allow), the
         :class:`TrlibParamError` carries the ``REFUSED`` record as ``failure``
         and its detail in the message (task-web-client#216). :class:`TrlibRunError`
         with ``failure`` when the preparation or the loop fails.

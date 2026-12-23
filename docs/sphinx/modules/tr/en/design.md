@@ -140,8 +140,8 @@ For physical meanings, see the table in {doc}`state`.
 ## Library mode and failures (`trfailure.f90`)
 
 `tr_init` sets *library mode* and clears the failure record; `tr2` never sets it. In library mode `tr_loop` tests the
-periodic `MODELG = 9` equilibrium re-solve (`NTEQIT`) and a non-finite Q0, stored energy or central temperature after
-each step, and ends the run at the first failure with the record (`EQ_FAILED`, `NONFINITE`, `TR_CHECK`, `PREP_FAILED`,
+periodic `MODELG = 9` equilibrium re-solve (`NTEQIT`) and a non-finite Q0, stored energy or central temperature in the
+state it starts from, after each step and after each re-solve, and ends the run at the first failure with the record (`EQ_FAILED`, `NONFINITE`, `TR_CHECK`, `PREP_FAILED`,
 `OTHER`); `tr_set_metric`'s q-scaling and `TRCHCK` record theirs. `tr2`'s loop calls `eq_calc` untested as before, and its output is unchanged on a single healthy `R`; the two #228 commits (`tr_set_metric`'s q-scaling, #226's own) apply to `tr2` too: a failed q-scaling now fails its `R` where it used to run on, and a second `R` under `MODELG` 9 adopts the equilibrium again.
 **Changes of behaviour:** `MODELG` 0, 4, 25 and `RIPS = 0` returned RC 0 with non-finite scalars and now fail with
 `NONFINITE`.
