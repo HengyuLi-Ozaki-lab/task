@@ -1088,19 +1088,20 @@ CONTAINS
 
   !-------------------------------------------------------------------
   ! ends_with_last_record : the G-EQDSK file p ends with the record
-  ! equ_eqdsk_write writes last (format 2024: 0, 0.D0, 0) and a newline.
+  ! equ_eqdsk_write writes last (format 2024: 0, 0.D0, 0) and a newline,
+  ! which gfortran writes as CR LF on Windows.
   ! Without a free unit it is not checked (.TRUE.).
   !-------------------------------------------------------------------
   LOGICAL FUNCTION ends_with_last_record(p)
     CHARACTER(LEN=*), INTENT(IN) :: p
     CHARACTER(LEN=26) :: last
-    CHARACTER(LEN=27) :: tail
+    CHARACTER(LEN=28) :: tail      ! the record, CR, LF
     INTEGER :: u, ios
-    INTEGER(8) :: n
+    INTEGER(8) :: n, m
     ends_with_last_record = .FALSE.
     WRITE(last, '(i5,e16.9,i5)') 0, 0.0_dp, 0
     INQUIRE(FILE=p, SIZE=n)
-    IF (n < LEN(tail)) RETURN
+    IF (n < LEN(last) + 1) RETURN
     u = free_unit()
     IF (u < 0) THEN
        ends_with_last_record = .TRUE.
@@ -1109,10 +1110,15 @@ CONTAINS
     OPEN(UNIT=u, FILE=p, STATUS='OLD', ACTION='READ', ACCESS='STREAM', &
          FORM='UNFORMATTED', IOSTAT=ios)
     IF (ios /= 0) RETURN
-    READ(u, POS=n-LEN(tail)+1, IOSTAT=ios) tail
+    ! A file of the record and LF alone has no 28th byte: not a blank, with
+    ! which the record starts.
+    tail = ACHAR(0)
+    m = MIN(n, INT(LEN(tail), 8))
+    READ(u, POS=n-m+1, IOSTAT=ios) tail(LEN(tail)-m+1:)
     CLOSE(u)
     IF (ios /= 0) RETURN
-    ends_with_last_record = tail == last//ACHAR(10)
+    ends_with_last_record = tail(2:) == last//ACHAR(10) .OR. &
+                            tail == last//ACHAR(13)//ACHAR(10)
   END FUNCTION ends_with_last_record
 
   !-------------------------------------------------------------------
