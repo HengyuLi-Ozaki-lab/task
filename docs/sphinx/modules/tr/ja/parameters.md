@@ -119,7 +119,7 @@ with Trlib() as tr:
 |---|---|---|---|---|
 | `RIPS` | double | 3.0 | MA | シミュレーション開始時のプラズマ電流 |
 | `RIPE` | double | 3.0 | MA | シミュレーション終了時のプラズマ電流 |
-| `PROFJ1` | double | −2.0 | – | `MODELG = 2` のときだけの初期電流分布: ≤ 0 なら抵抗から (j ∝ 1/η, 電場一定); > 0 なら j ∝ (1 − ρ^\|PROFJ1\|)^\|PROFJ2\| |
+| `PROFJ1` | double | −2.0 | – | `MODELG = 2` のときだけの初期電流分布: ≤ 0 なら抵抗から (j ∝ 1/η, 電場一定); > 0 なら j ∝ (1 − ρ^\|PROFJ1\|)^\|PROFJ2\|. 他の `MODELG` ではどちらも読まれず, 既定値と異なる値は `validate()` が報告する |
 | `PROFJ2` | double | 1.0 | – | その分布の指数 (`PROFJ1` > 0 のとき; 絶対値を使う) |
 
 ## 3. プラズマ組成 (Plasma composition)
@@ -213,7 +213,7 @@ $$X(\rho) = (X_0 - X_S)\,(1 - \rho^{\text{PROFN1}})^{\text{PROFN2}} + X_S$$
 | `LMAXTR` | int    | 10    | — | 内部反復の最大反復数 |
 | `NGTSTP` | int    | 2     | — | 時間発展グラフ保存間隔 |
 | `NGRSTP` | int    | 100   | — | 半径プロファイルグラフ保存間隔 |
-| `NRMAX`  | int    | 50    | — | TR の径方向メッシュ, 3 から 500 (`TR_MAX_NRMAX`). 1 プロセスに 1 つの値: bpsd がスプラインを再確保するまで (k-yoshimi/bpsd#7), `tr_run` はそのプロセスの最初の準備と異なる `NRMAX` を拒否します; EQ グリッドの変更には `eq_bpsd_put` の再確保も必要 |
+| `NRMAX`  | int    | 50    | — | TR の径方向メッシュ, 3 から 500 (`TR_MAX_NRMAX`). 1 プロセスに 1 つの値: bpsd がスプラインを再確保するまで (k-yoshimi/bpsd#7), `tr_run` はそのプロセスの最初の準備と異なる `NRMAX` を拒否します; EQ グリッドの変更には `eq_bpsd_put` の再確保も必要. `MODELG = 9` では `eq:NRMAX` (既定 50) 以下にする: EQ が計量を返す点は多くてもその数で (`eq:RB` が `RA` の外に離れるほど少ない; `eq:NSUMAX` が 0 のときは除く), `eq:NRMAX` を超える `NRMAX` は `validate()` が報告する |
 | `RHOA`   | double | 1.0   | — | 輸送を解く領域の端 (規格化半径), 0 < `RHOA` ≤ 1. 1 未満では格子点 `NR ≤ NRAMAX = INT(RHOA·NRMAX)` だけを解く (下記). (0, 1] の外の値, 内側の格子点が 3 未満, 2 以外の `MODELG` または 0 以外の `MDLUF` での `RHOA < 1`, および `NRAMAX < NINT(0.93·NRMAX)` での `MDEDGE` 1 は `tr_run` が拒否する |
 | `NTEQIT` | int    | 0     | — | `MODELG = 9` での EQ 再計算のステップ間隔 (0 = しない) |
 

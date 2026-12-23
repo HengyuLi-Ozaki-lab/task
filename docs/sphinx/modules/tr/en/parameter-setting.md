@@ -90,4 +90,8 @@ task-web-client #200; not in the UFILE modes, and not beside a finding of
 the species-profile checks, which include `RIPS` or `RIPE` below 0 with
 `MODELG = 9`), so the added species also needs `PN[1]` raised by its charge
 density `PZ[ns]·PN[ns]`, and `PNS[1]` by `PZ[ns]·PNS[ns]`, for `validate()`
-to stay clean.
+to stay clean. Reported and not refused as well (`INCONSISTENT_PAIR`):
+`PROFJ1` or `PROFJ2` away from its default with a `MODELG` other than 2,
+which does not read them (task-web-client #297), and `NRMAX` above
+`eq:NRMAX` with `MODELG = 9`, where EQ returns its metric on at most
+`eq:NRMAX` points (task-web-client #299); the diagnostics page has both.

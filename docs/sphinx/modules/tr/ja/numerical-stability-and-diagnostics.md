@@ -83,7 +83,7 @@ ms 以下の `DT` が必要になるのはまれですが, ソース駆動の
 
 ### `tr_run` `ierr=3` (`CALC_FAILED`) の診断
 
-`tr_api_run` (`tr/tr_api.f90:387,417`) は内部の `tr_prep` /
+`tr_api_run` (`tr/tr_api.f90:402,434`) は内部の `tr_prep` /
 `tr_loop` のいずれからの **非ゼロ戻り値** もすべて
 `TR_ERR_CALC_FAILED` に集約します. ラッパは故意に下流の
 失敗クラス全部を 1 つの ABI コードに潰しているため, `ierr=3`
@@ -148,13 +148,13 @@ KID 7/8 モード) には 4 個のスカラーが出ます:
 `TrDiagCode` 値のいずれかを持ちます. enum は 5 カテゴリを予約
 しており, `tr_api_validate` はそのうち 4 つを emit します.
 `MISSING_REQUIRED` は将来のカテゴリ用に予約されています
-(`tr/tr_api.f90:579`):
+(`tr/tr_api.f90:600`):
 
 - **`OUT_OF_RANGE`** — `tr_api_validate` がチェックする範囲を
   外れたパラメータ値. 例えば validate の `NSMAX` チェックは
   実行時の種数上限 `NSM = 4` (C ABI のコンパイル時上限
   `TR_MAX_NSMAX = 8` ではない) と比較するので, `NSMAX = 5` は
-  validate に到達しここで報告されます (`tr/tr_api.f90:609`).
+  validate に到達しここで報告されます (`tr/tr_api.f90:630`).
   注意: registry の宣言範囲を超える値 (例: `NSMAX > 8`) は
   validate が走る **前** に `set_param` で拒否されます
   (`tr/tr_param_registry.f90:173-175`) ので, この診断リストには
@@ -164,7 +164,7 @@ KID 7/8 モード) には 4 個のスカラーが出ます:
   周辺モデル (0, 1 以外の `MDEDGE`, `MDEDGE = 1` での負の `CSPRS`),
   (0, 1] の外の `RHOA`, {0, 1, 2} の外の `MDLPR`,
   `EXTERNAL_DRIVEN_I != 0` での `EXTERNAL_DRIVEN_RW <= 0`
-  (`tr/tr_api.f90:664-667`; 対ですが `INCONSISTENT_PAIR` ではなく
+  (`tr/tr_api.f90:685-688`; 対ですが `INCONSISTENT_PAIR` ではなく
   ここで報告) も報告されます.
 
 - **`OUT_OF_RANGE_AFTER_DEP`** — 自分の範囲は通るが他のパラメータ
@@ -182,13 +182,34 @@ KID 7/8 モード) には 4 個のスカラーが出ます:
   `PNS[1]` (準中性, {doc}`parameters` の 3 節; task-web-client #200).
   UFILE モードでは報告せず, 種ごとの分布のチェック (`MODELG = 9` での
   負の `RIPS`, `RIPE` を含む) の指摘があるときも報告しません.
+  同じく報告だけのものとして, 名前どおりには使われない設定が 2 つ
+  あります: 2 以外の `MODELG` での既定値 (−2 と 1) と異なる `PROFJ1`,
+  `PROFJ2` (この 2 つから初期電流を作るのは `MODELG = 2` だけ;
+  task-web-client #297: ITER 規模の `MODELG = 9` の計算で
+  `PROFJ1 = 2`, `PROFJ2 = 0.5` としても 2000 s の履歴は出力した全桁で
+  同じ), および `MODELG = 9` での `eq:NRMAX` を超える `NRMAX`
+  (EQ が計量を返す点は多くても `eq:NRMAX` 点 (既定 50) で, TR は bpsd の
+  スプラインで読む; task-web-client #299: 46 点を 92 点にすると
+  中心電子温度が 2.6 % 動き, `eq:NRMAX` を 100 にすると 0.3 %;
+  鋸歯状振動モデルを入れた 184 点では EQ の磁気軸探索で計算が止まる).
+  EQ が返すのは自分のメッシュのうちプラズマ内の部分 (`NRPMAX`,
+  `eq/eqcalq.f90`) で, `eq:NSUMAX` が 0 でなければ `eq:RB` が `RA` の
+  外に離れるほど `eq:NRMAX` より少なくなる (この計算では 50 点のうち
+  48 点, 100 点のうち 95 点). その点数は解いた磁気軸で決まるので,
+  この検査が見るのは `eq:NRMAX` そのものを超える `NRMAX` だけです.
+  EQ に `NRMAX` 点を返させるには, `eq:NRMAX - 1` をおよそ
+  `(NRMAX - 1)(eq:RB - RA + a)/a` にします (`a` は磁気軸からプラズマ
+  外側の端までの距離).
+  既定値を名前で設定した場合は報告しません (`MODELG = 9` での
+  `PROFJ1 = -2` は未設定と同じに読まれる).
 
 - **`FILE_MISSING`** — 実行が読むファイルの名前が空, または
   ファイルが無い: `MODELG ∈ {3, 5, 7, 8}` の `KNAMEQ` (呼び出し時の作業
   ディレクトリから探す). `MODELG = 8` では TR が設定できない `KNAMEQ2` が空.
 
-`tr_run` は `FILE_MISSING`, `EXTERNAL_DRIVEN` の対, 準中性を除いて
-同じものを拒否します. その 3 つは `validate()` だけが報告します.
+`tr_run` は `FILE_MISSING`, `EXTERNAL_DRIVEN` の対, 準中性, 名前どおりには
+使われない 2 つの設定 (`PROFJ1`/`PROFJ2`, `eq:NRMAX` を超える `NRMAX`) を
+除いて同じものを拒否します. それらは `validate()` だけが報告します.
 
 推奨ワークフローは `set_params()` の後 `run()` の前に
 `validate()` を呼ぶこと. 詳しくは {doc}`parameter-setting`

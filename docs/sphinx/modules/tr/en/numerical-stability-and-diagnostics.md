@@ -93,7 +93,7 @@ cell) rather than a sign of an underlying numerical problem.
 
 ### `tr_run` `ierr=3` (`CALC_FAILED`) diagnosis
 
-`tr_api_run` (`tr/tr_api.f90:387,417`) returns
+`tr_api_run` (`tr/tr_api.f90:402,434`) returns
 `TR_ERR_CALC_FAILED` for **any** non-zero result code from the
 underlying `tr_prep` / `tr_loop` routines. The wrapper
 deliberately collapses the full set of downstream failure
@@ -164,14 +164,14 @@ one of five `TrDiagCode` values from the enum at
 `tr/tr_api.h:76-82` (mirrored in `python/trlib/_ffi.py:74-78`).
 The enum reserves five categories; `tr_api_validate` emits four
 of them, and `MISSING_REQUIRED` is reserved for a later category
-(`tr/tr_api.f90:579`):
+(`tr/tr_api.f90:600`):
 
 - **`OUT_OF_RANGE`** — a parameter value sits outside the
   range that `tr_api_validate` checks. Validate's `NSMAX`
   check, for example, compares against the run-time species
   bound `NSM = 4` (not the compile-time C ABI bound
   `TR_MAX_NSMAX = 8`), so `NSMAX = 5` reaches `validate()`
-  and is reported here (`tr/tr_api.f90:609`). Note: values
+  and is reported here (`tr/tr_api.f90:630`). Note: values
   beyond the registry's own range — e.g. `NSMAX > 8` — are
   rejected by `set_param` *before* validate runs
   (`tr/tr_param_registry.f90:173-175`), so you will not see
@@ -182,7 +182,7 @@ of them, and `MISSING_REQUIRED` is reserved for a later category
   {doc}`parameters`), the edge model (`MDEDGE` other than 0 or 1,
   a `CSPRS` below 0 with `MDEDGE = 1`), `RHOA` outside (0, 1],
   `MDLPR` outside {0, 1, 2},
-  and `EXTERNAL_DRIVEN_RW <= 0` with `EXTERNAL_DRIVEN_I != 0` (`tr/tr_api.f90:664-667`), a pair
+  and `EXTERNAL_DRIVEN_RW <= 0` with `EXTERNAL_DRIVEN_I != 0` (`tr/tr_api.f90:685-688`), a pair
   that is reported here rather than as `INCONSISTENT_PAIR`.
 
 - **`OUT_OF_RANGE_AFTER_DEP`** — a value that passes its own
@@ -205,7 +205,29 @@ of them, and `MISSING_REQUIRED` is reserved for a later category
   larger (quasi-neutrality, section 3 of {doc}`parameters`;
   task-web-client #200), outside the UFILE modes and not beside
   a finding of the species-profile checks (which include `RIPS`
-  or `RIPE` below 0 with `MODELG = 9`).
+  or `RIPE` below 0 with `MODELG = 9`). Reported only as well, two
+  settings a run takes without using them as their names say:
+  `PROFJ1` or `PROFJ2` away from its default (−2 and 1) with a
+  `MODELG` other than 2, the only one that builds the start
+  current from them (task-web-client #297: on an ITER-size
+  `MODELG = 9` case `PROFJ1 = 2` with `PROFJ2 = 0.5` left the
+  history of a 2000 s run as it was in every printed digit); and
+  `NRMAX` above `eq:NRMAX` with `MODELG = 9`, where EQ returns
+  its metric on at most `eq:NRMAX` points (50 by default) and TR
+  reads it through bpsd's splines (task-web-client #299: with
+  92 points for 46 the central electron temperature moved by
+  2.6 %, by 0.3 % once `eq:NRMAX` was 100; with 184 points and a
+  sawtooth model the run ended in EQ's axis search). EQ returns
+  the part of its mesh inside the plasma (`NRPMAX`,
+  `eq/eqcalq.f90`), fewer points than `eq:NRMAX` the further
+  `eq:RB` is outside `RA`, unless `eq:NSUMAX` is 0 (48 of 50 on
+  that case, 95 of 100); that count needs the
+  solved axis, so the check sees only an `NRMAX` above
+  `eq:NRMAX` itself. For EQ to return `NRMAX` points,
+  `eq:NRMAX - 1` has to be about `(NRMAX - 1)(eq:RB - RA + a)/a`,
+  `a` the distance from the magnetic axis to the plasma's outer
+  edge. A default value set by name is not
+  reported (`PROFJ1 = -2` under `MODELG = 9` reads as unset).
 
 - **`FILE_MISSING`** — a file the run reads is blank or names
   no file: `KNAMEQ` with `MODELG ∈ {3, 5, 7, 8}`, looked up relative
@@ -213,8 +235,9 @@ of them, and `MISSING_REQUIRED` is reserved for a later category
   `MODELG = 8` a blank `KNAMEQ2`, which TR cannot set.
 
 `tr_run` refuses the same findings except `FILE_MISSING`, the
-`EXTERNAL_DRIVEN` pair and quasi-neutrality, which only
-`validate()` reports.
+`EXTERNAL_DRIVEN` pair, quasi-neutrality and the two settings
+not used as named (`PROFJ1`/`PROFJ2`, `NRMAX` above `eq:NRMAX`),
+which only `validate()` reports.
 
 The recommended workflow is to call `validate()` after
 `set_params()` and before `run()`, which is exactly what

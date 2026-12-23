@@ -402,6 +402,16 @@ below the electrons fail at step 0, a smaller difference runs. In the UFILE mode
 `MDLUF=1/2/3` the species that `tr_prof` still takes from the namelist
 are not checked yet (follow-up issue).
 
+Two settings a run takes without using them as their names say are reported the same way
+(`INCONSISTENT_PAIR`, not refused by `run()`): `PROFJ1` or `PROFJ2` away from its default with a
+`MODELG` other than 2, the only one that builds the start current from them (task-web-client
+#297; a default value set by name is not reported), and `NRMAX` above `eq:NRMAX` with
+`MODELG=9`, where EQ returns its metric on at most `eq:NRMAX` points (task-web-client #299;
+fewer the further `eq:RB` is outside `RA` unless `eq:NSUMAX` is 0, `NRPMAX` above: 48 of 50 on the
+case measured, which the check does not see; for EQ to return `NRMAX` points, `eq:NRMAX - 1` has
+to be about `(NRMAX - 1) (eq:RB - RA + a) / a`, `a` the distance from the magnetic axis to the
+plasma's outer edge).
+
 ## BPSD ブローカー pull 検証 (`Trlib.check_bpsd_pull`)
 
 `Trlib.check_bpsd_pull()` は L-7b-ii で追加した非破壊ヘルパで、tr 側

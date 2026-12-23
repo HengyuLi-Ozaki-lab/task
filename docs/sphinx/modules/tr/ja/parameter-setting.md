@@ -85,3 +85,7 @@ with Trlib() as tr:
 分布のチェック (`MODELG = 9` での負の `RIPS`, `RIPE` を含む) の指摘があるときは報告しない).
 このため追加種があるときは, `validate()` に指摘させないには `PN[1]` をその電荷密度
 `PZ[ns]·PN[ns]` だけ, `PNS[1]` を `PZ[ns]·PNS[ns]` だけ上げてください.
+同じく報告だけで拒否しないもの (`INCONSISTENT_PAIR`): 2 以外の `MODELG` での
+既定値でない `PROFJ1`, `PROFJ2` (読まれない, task-web-client #297) と,
+`MODELG = 9` で `eq:NRMAX` を超える `NRMAX` (EQ が計量を返す点は多くても
+`eq:NRMAX` 点, task-web-client #299). 詳しくは診断のページにあります.
