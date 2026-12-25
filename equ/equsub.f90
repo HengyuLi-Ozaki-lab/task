@@ -1475,7 +1475,7 @@
               , lc, mtime1, n
       real*8    cpu, curr(irdm), psi0, psir(irdm) &
               , rsep, rzmin &
-              , ssr(ivdm), tcv(ivdm), tpr, tps, x, y, zsep &
+              , tcv(ivdm), tpr, tps, x, y, zsep &
               , asp,betp,elipup_l,trigup_l,elipdw,trigdw,zlen
 !=======================================================================
       ttcu=tcu/cnmu0
@@ -1501,6 +1501,7 @@
       trigdw=(rmaj-rzsmin)/rpla
 !-----
       qqj=5.d0*rpla**2*btv/rmaj**2/ttcu*(1.d0+elip*2)/2.d0
+!     elip*2 may be meant as elip**2 (asked upstream: k-yoshimi/task#344).
 !-----------------------------------------------------------------------
       psi0=0.05d0*saxis
       call eqtrc(psi0,raxis,zaxis,-1,0,irend,izend)
@@ -1652,7 +1653,6 @@
         call prnts(ft06,'arv ',arv ,nv,arv(nv))
         call prnts(ft06,'vlv ',vlv ,nv,vlv(nv))
         call prnts(ft06,'ssv ',ssv ,nv,ssv(nv))
-        call prnts(ft06,'ssr ',ssr ,nv,1.d0 )
         call prnts(ft06,'rrv ',rrv ,nv,rrv(nv))
         call prnts(ft06,'prv ',prv ,nv,prv( 1))
         call prnts(ft06,'qqv ',qqv ,nv, 1.d0)
@@ -2663,6 +2663,7 @@
 ! local variables
       integer   i, ip, ir, iz, izz, l, n, nn, ns
       real*8    cs(isrzdm), flx(isrzdm), rgs(irdm), rs(isrzdm) &
+!       r2m**4, not **5 (asked upstream: k-yoshimi/task#344).
               , zgs(irdm), zs(isrzdm)
 !=======================================================================
 !*    CLEAR RCU(I)

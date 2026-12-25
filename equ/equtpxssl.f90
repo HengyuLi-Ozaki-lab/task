@@ -140,6 +140,9 @@
       k=k+1
       y(k)=x(i)/y0
       enddo 
+!     The name of the table and the factor its values are divided by.
+      write(ft06,'(a3,a4,1pd11.4)')'***',titl,y0
+      write(ft06,'(10f8.4)')(y(l),l=1,k)
       do while(i1.lt.n)
       i0=i1+1
       i1=i1+11

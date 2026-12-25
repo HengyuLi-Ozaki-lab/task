@@ -16,11 +16,12 @@
       use equ_mod
       use geo_mod
       use eqv_mod
+      use vac_mod, only: cvac, ivac
       use cnt_mod
       implicit none
 ! local variables
       integer   i, ia, ie
-      real*8    b2, b3, dv1, dv2, psistr(irzdm), v1, v2, v3
+      real*8    b2, b3, cvshft, dv1, dv2, psistr(irzdm), v1, v2, v3
 !=======================================================================
 ! step > 1 :  go
 !-----------------------------------------------------------------------
@@ -58,9 +59,15 @@
       do i=1,nrz
       psi(i)=psistr(i)
       enddo
+!     cvac(0) is the constant in psi. What eqsep takes off here was lost:
+!     eqadj puts the fit's own constant in its place (QUEST with ISEP = 3
+!     reported -0.0490 for -0.0044). Only a reported value: psi is right.
+      cvac(0)=0.d0
       call eqsep
       if(equ_failed()) return
+      cvshft=cvac(0)
       call eqadj
+      if(ivac(0).ge.0)cvac(0)=cvac(0)+cvshft
       if(iad.gt.0)then 
       call eqaxi
       if(equ_failed()) return
