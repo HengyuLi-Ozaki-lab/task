@@ -370,7 +370,7 @@
       INTEGER          ::  I, J, K
       REAL(rkind)             ::  S1, S2, S3, S4
       REAL(rkind),DIMENSION(2,3,2):: A
-      REAL(rkind),DIMENSION(2,3,2):: C, F, O
+      REAL(rkind),DIMENSION(3,2,2):: C, F, O
 
 !     DATA FORMAT FOR A           DATA FORMAT FOR B
 !         111  211  121  221          111  211  311  121
@@ -405,8 +405,8 @@
       ENDDO
       ENDDO
       ENDDO
-      DO I=1,2
-      DO J=1,3
+      DO I=1,3
+      DO J=1,2
       DO K=1,2
          S2=S2+C(I,J,K)*(LOG(EB))**(I-1)*(LOG(ANEX))**(J-1)*(LOG(TEX))**(K-1)
          S3=S3+F(I,J,K)*(LOG(EB))**(I-1)*(LOG(ANEX))**(J-1)*(LOG(TEX))**(K-1)

@@ -11,13 +11,17 @@ What was wrong:
   from the second row of the history on).
 * A chord through the first mesh point read ``RG(0)``.
 * A second session in one process wrote into ``GPNB``, which the end of the first had deallocated.
+* ``TRBSCS`` declared the coefficients of eq. (25), listed in the order of a (3,2,2) array, as (2,3,2), and summed them
+  so: eight of the twelve multiplied the wrong powers.
 
-The checks are the energy and the particle balance; no recorded numbers. One test per case (``parametrize``, never
-``subTest``: under ``--forked`` a failing ``subTest`` is reported as passed). One ``NRMAX`` per process.
+The checks are the paper's formula evaluated here and the energy balance; no recorded numbers. One test per case
+(``parametrize``, never ``subTest``: under ``--forked`` a failing ``subTest`` is reported as passed). One ``NRMAX`` per
+process.
 """
 from __future__ import annotations
 
 import ctypes
+import math
 import sys
 from pathlib import Path
 
@@ -40,6 +44,47 @@ pytestmark = [
 
 POWER = 10.0                                        # PNBTOT, MW
 BEAM = {"MDLNB": 3, "PNBTOT": POWER}                # on tr_init's plasma: RR 3 m, RA 1.2 m, 5e19 m^-3, D, 80 keV
+# An ITER-size plasma, and 2 MeV deuterium tangent at 5.3 m: about 2 % of it shines through.
+ITER = {"RR": 6.2, "RA": 2.0, "RKAP": 1.7, "BB": 5.3, "RIPS": 15.0, "RIPE": 15.0, "NSMAX": 2, "PA[2]": 2.0,
+        "PZ[2]": 1.0, "PN[1]": 1.0, "PN[2]": 1.0, "PNS[1]": 0.3, "PNS[2]": 0.3, "PT[1]": 20.0, "PT[2]": 18.0,
+        "PTS[1]": 1.0, "PTS[2]": 1.0, "MDLNB": 3, "PNBENG": 2000.0, "PNBRTG": 5.3, "PNBRW": 0.3, "PNBTOT": 33.0}
+CARBON = {"MDLIMP": 2, "PNC": 1.0 / 30.0}           # n_C = n_e/30: Zeff 2 where the carbon is fully stripped
+
+# Table III (A_ijk) and Table IV (B_ijk) of the paper, by their subscripts.
+A = {(1, 1, 1): 4.40, (2, 1, 1): 2.30e-1, (1, 2, 1): 7.46e-2, (2, 2, 1): -2.55e-3, (1, 3, 1): 3.16e-3,
+     (2, 3, 1): 1.32e-3, (1, 1, 2): -2.49e-2, (2, 1, 2): -1.15e-2, (1, 2, 2): 2.27e-3, (2, 2, 2): -6.20e-4,
+     (1, 3, 2): -2.78e-5, (2, 3, 2): 3.38e-5}
+B = {"C": {(1, 1, 1): -1.49, (2, 1, 1): 5.18e-1, (3, 1, 1): -3.36e-2, (1, 2, 1): -1.19e-1, (2, 2, 1): 2.92e-2,
+           (3, 2, 1): -1.79e-3, (1, 1, 2): -1.54e-2, (2, 1, 2): 7.18e-3, (3, 1, 2): 3.41e-4, (1, 2, 2): -1.50e-2,
+           (2, 2, 2): 3.66e-3, (3, 2, 2): -2.04e-4},
+     "O": {(1, 1, 1): -1.41, (2, 1, 1): 4.77e-1, (3, 1, 1): -3.05e-2, (1, 2, 1): -1.08e-1, (2, 2, 1): 2.59e-2,
+           (3, 2, 1): -1.57e-3, (1, 1, 2): -4.08e-4, (2, 1, 2): 1.57e-3, (3, 1, 2): 7.35e-4, (1, 2, 2): -1.38e-2,
+           (2, 2, 2): 3.33e-3, (3, 2, 2): -1.86e-4},
+     "Fe": {(1, 1, 1): -1.03, (2, 1, 1): 3.22e-1, (3, 1, 1): -1.87e-2, (1, 2, 1): -5.58e-2, (2, 2, 1): 1.24e-2,
+            (3, 2, 1): -7.43e-4, (1, 1, 2): 1.06e-1, (2, 1, 2): -3.75e-2, (3, 1, 2): 3.53e-3, (1, 2, 2): -3.72e-3,
+            (2, 2, 2): 8.61e-4, (3, 2, 2): -5.12e-5}}
+Z = {"C": 6.0, "O": 8.0, "Fe": 26.0}
+
+
+def _fit(coefficients: dict, e: float, n: float, t: float) -> float:
+    """sum over ijk of the coefficient times (ln E)^(i-1) (ln n)^(j-1) (ln T)^(k-1)."""
+    return sum(c * math.log(e) ** (i - 1) * math.log(n) ** (j - 1) * math.log(t) ** (k - 1)
+               for (i, j, k), c in coefficients.items())
+
+
+def _sigma(e: float, n: float, t: float, impurities: dict) -> float:
+    """Eqs. (24) and (25), 1e-20 m^2: E in keV per nucleon, n_e and the impurity densities in 1e19 m^-3, T_e in keV."""
+    added = sum(ni * Z[q] * (Z[q] - 1.0) * _fit(B[q], e, n, t) for q, ni in impurities.items())
+    return math.exp(_fit(A, e, n, t)) / e * (1.0 + added / n)
+
+
+def _trbscs(lib, e: float, n: float, t: float, impurities: dict) -> float:
+    fn = lib.trbscs_
+    fn.restype, fn.argtypes = None, [ctypes.POINTER(ctypes.c_double)] * 10
+    out = ctypes.c_double()
+    args = [n, t, e, *(impurities.get(q, 0.0) for q in ("C", "Fe", "O")), Z["C"], Z["Fe"], Z["O"]]
+    fn(*(ctypes.byref(ctypes.c_double(v)) for v in args), ctypes.byref(out))
+    return out.value
 
 
 def _set(tr, params: dict) -> None:
@@ -59,6 +104,25 @@ def _deposit(tr):
     tr._lib.trnbib_.restype = None
     tr._lib.trnbib_()
     return _view(tr, "pnb", n) * _view(tr, "dvrho", n) / n / 1e6
+
+
+# ----------------------------------------------------------- the stopping fit
+
+@pytest.mark.parametrize("impurities", [{}, {"C": 0.3}, {"O": 0.2}, {"Fe": 0.01}, {"C": 0.2, "O": 0.1, "Fe": 0.005}],
+                         ids=["pure", "C", "O", "Fe", "all three"])
+@pytest.mark.parametrize("e, n, t", [(500.0, 10.0, 10.0), (1000.0, 10.0, 20.0), (250.0, 3.0, 2.0), (100.0, 5.0, 1.5)])
+def test_the_stopping_cross_section_is_the_papers(e, n, t, impurities):
+    with Trlib() as tr:
+        assert _trbscs(tr._lib, e, n, t, impurities) == pytest.approx(_sigma(e, n, t, impurities), rel=1e-12)
+
+
+@pytest.mark.parametrize("e, n, t, factor", [(500.0, 10.0, 10.0, 1.51), (1000.0, 10.0, 20.0, 1.63),
+                                                  (250.0, 3.0, 2.0, 1.36)])
+def test_carbon_at_zeff_2_raises_the_stopping(e, n, t, factor):
+    """1 + S_C of eq. (25). The (2,3,2) sum gave 0.65, 0.63 and 1.59."""
+    with Trlib() as tr:
+        ratio = _trbscs(tr._lib, e, n, t, {"C": n / 30.0}) / _trbscs(tr._lib, e, n, t, {})
+    assert ratio == pytest.approx(factor, abs=0.005)
 
 
 # --------------------------------------------------------- the beam in a run
@@ -105,6 +169,22 @@ def test_a_second_session_in_the_process_runs():
             tr.run(3)
             pnbt.append(tr.get_state().scalars["PNBT"])
     assert pnbt[0] == pnbt[1] > 0.99 * POWER
+
+
+# -------------------------------------------------- how much a plasma absorbs
+
+def test_carbon_makes_a_reactor_plasma_absorb_more():
+    """2 MeV deuterium at Zeff 2: the paper's factor is about 1.6, so much less shines through. The (2,3,2) sum let
+    more through than without the carbon."""
+    with Trlib() as tr:
+        _set(tr, ITER)
+        tr.run(2)
+        pure = ITER["PNBTOT"] - tr.get_state().scalars["PNBT"]
+    with Trlib() as tr:
+        _set(tr, {**ITER, **CARBON})
+        tr.run(2)
+        impure = ITER["PNBTOT"] - tr.get_state().scalars["PNBT"]
+    assert 0.0 < impure < 0.5 * pure
 
 
 def test_only_mdlnb_4_brings_particles():
