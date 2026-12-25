@@ -136,7 +136,7 @@
 !           2 : median center of beam line
 
       USE TRCOMM, ONLY : ANC, ANFE, DR, DVRHO, GBAN, GBL, GBP1, GBR, GBRH, GPNB, &
-           &             NLMAX, NRMAX, PNBENG, PNBTOT, PZC, &
+           &             NLMAX, NRMAX, PA, PNBENG, PNBTOT, PZC, &
            &             PZFE, RA, RG, RKEV, RN, RR, RT, SNB, rkind
       IMPLICIT NONE
       integer, intent(in) :: J
@@ -240,7 +240,8 @@
       GBAN(IDL,J)=GUCLIP(ANL)
 
       ! Calculate beam stopping cross-section
-      CALL TRBSCS(DEX,TEX,PNBENG,DCX,DFX,DOX,ZCX,ZFX,ZOX,SGM)
+      ! (the fit takes the energy per nucleon; PNBENG is the ion's, species 2 as in TRAJNB)
+      CALL TRBSCS(DEX,TEX,PNBENG/PA(2),DCX,DFX,DOX,ZCX,ZFX,ZOX,SGM)
 
       P1=(DEX*0.1D0)*SGM*ANL*DL
       GBP1(IDL,J)=GUCLIP(P1)

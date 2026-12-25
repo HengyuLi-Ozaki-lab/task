@@ -13,10 +13,11 @@ What was wrong:
 * A second session in one process wrote into ``GPNB``, which the end of the first had deallocated.
 * ``TRBSCS`` declared the coefficients of eq. (25), listed in the order of a (3,2,2) array, as (2,3,2), and summed them
   so: eight of the twelve multiplied the wrong powers.
+* ``TRNBPB`` gave ``TRBSCS`` the energy of the beam ion where the fit takes the energy per nucleon.
 
-The checks are the paper's formula evaluated here and the energy balance; no recorded numbers. One test per case
-(``parametrize``, never ``subTest``: under ``--forked`` a failing ``subTest`` is reported as passed). One ``NRMAX`` per
-process.
+The checks are the paper's formula evaluated here, the closed form of the attenuation in a uniform plasma, and the
+energy balance; no recorded numbers. One test per case (``parametrize``, never ``subTest``: under ``--forked`` a failing
+``subTest`` is reported as passed). One ``NRMAX`` per process.
 """
 from __future__ import annotations
 
@@ -106,6 +107,13 @@ def _deposit(tr):
     return _view(tr, "pnb", n) * _view(tr, "dvrho", n) / n / 1e6
 
 
+def _uniform(tr, density: float, temperature: float) -> None:
+    """Replace the electron density (1e20 m^-3) and temperature (keV) of the state by uniform ones."""
+    n = tr.get_state().nrmax
+    _view(tr, "rn", n)[:] = density
+    _view(tr, "rt", n)[:] = temperature
+
+
 # ----------------------------------------------------------- the stopping fit
 
 @pytest.mark.parametrize("impurities", [{}, {"C": 0.3}, {"O": 0.2}, {"Fe": 0.01}, {"C": 0.2, "O": 0.1, "Fe": 0.005}],
@@ -172,6 +180,49 @@ def test_a_second_session_in_the_process_runs():
 
 
 # -------------------------------------------------- how much a plasma absorbs
+
+def _absorbed_in_a_uniform_plasma(mu: float) -> float:
+    """1 - sum of w exp(-mu L) over the 10 by 10 chords of BEAM (RR 3, RA 1.2, PNBRTG 3, PNBRW, PNBVW 0.5, PNBVY 0),
+    each from the outer edge at its height through the tangent point to the outer edge again; mu in 1/m."""
+    rr, ra, rtg, rw, vw, n = 3.0, 1.2, 3.0, 0.5, 0.5, 10
+    x = [2.0 * ((k + 1) / (n + 1) - 0.5) for k in range(n)]
+    w = [math.exp(-3.0 * v * v) for v in x]
+    through = 0.0
+    for i in range(n):
+        half = math.sqrt(ra ** 2 - (-vw + (i + 0.5) * 2.0 * vw / n) ** 2)
+        for j in range(n):
+            r0 = rtg - rw + (j + 0.5) * 2.0 * rw / n
+            assert r0 >= rr - half
+            through += w[i] * w[j] * math.exp(-mu * 2.0 * math.sqrt((rr + half) ** 2 - r0 ** 2))
+    return 1.0 - through / sum(w) ** 2
+
+
+@pytest.mark.parametrize("energy, density", [(200.0, 0.3), (600.0, 0.3), (2000.0, 0.8)])
+def test_a_uniform_plasma_absorbs_by_the_beams_energy_per_nucleon(energy, density):
+    """Deuterium of ``energy`` keV is energy/2 per nucleon. With the ion's energy in the fit the absorbed part is 8 to
+    23 % lower. The 3 % are TRNBPB's own: 500 steps a chord, and it does not book what a chord loses to its last mesh
+    point and in the step at the tangent point."""
+    with Trlib() as tr:
+        _set(tr, {**BEAM, "PNBENG": energy})
+        tr.run(1)
+        _uniform(tr, density, 2.0)
+        absorbed = _deposit(tr).sum() / POWER
+    mu = density * _sigma(energy / 2.0, 10.0 * density, 2.0, {})
+    assert absorbed == pytest.approx(_absorbed_in_a_uniform_plasma(mu), rel=0.03)
+
+
+def test_the_same_energy_per_nucleon_is_absorbed_alike():
+    """Hydrogen of 100 keV and deuterium of 200 keV: one cross-section, so the same part of the power everywhere."""
+    with Trlib() as tr:
+        _set(tr, {**BEAM, "PNBENG": 200.0, "PA[2]": 2.0})
+        tr.run(1)
+        _uniform(tr, 0.3, 2.0)
+        deuterium = _deposit(tr).copy()
+        _set(tr, {"PNBENG": 100.0, "PA[2]": 1.0})
+        hydrogen = _deposit(tr)
+    assert deuterium.sum() < 0.99 * POWER
+    assert hydrogen == pytest.approx(deuterium, rel=1e-10)
+
 
 def test_carbon_makes_a_reactor_plasma_absorb_more():
     """2 MeV deuterium at Zeff 2: the paper's factor is about 1.6, so much less shines through. The (2,3,2) sum let
