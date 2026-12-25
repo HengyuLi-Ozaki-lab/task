@@ -802,8 +802,8 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   (`eqsep`, `eqtrc`).
 - **EQU: three kinds of points that are no X points are not reported as one** (task-web-client #400). `xpoint_status` was
   above 0, with a position, when the search had left the box, had stopped at its limit of 101 rows or had taken its first
-  row, beyond the X point; it is -3, -4 or -8 now, and `rsep` and `zsep` are 0, in the program's output too. The boundary
-  such a run takes is as it was.
+  row, beyond the X point; it is -3, -4 or -8 now, and `rsep` and `zsep` are 0. The program prints 0 and the
+  status too, also for the reasons known before (-1, -2, -5 to -7). The boundary such a run takes is as it was.
 - **EQU: values in the output** (task-web-client #405). The G-EQDSK header has the current of the plasma written, where it
   had `TCUR`. `cvac[0]` keeps the shift of the X-point search (QUEST with `ISEP` 3 reported -0.0490 for -0.0044; psi was
   right). The tables of `IEQOUT` have their first ten values and their factor. Generated markers with `YD` or `YH` 1 are
