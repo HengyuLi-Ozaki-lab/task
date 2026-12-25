@@ -78,6 +78,10 @@
 
       IF(PNBTOT.LE.0.D0) RETURN
 
+!     The end of a session deallocates GPNB (DEALLOCATE_TRCOMM), and
+!     NRNBMAX_save outlives it: allocate GPNB again in the next one.
+      IF(.NOT.ALLOCATED(GPNB)) NRNBMAX_save=0
+
       ALLOCATE(AR(NRNBMAX))
       IF(NRNBMAX.NE.NRNBMAX_save) THEN
          IF(ALLOCATED(GPNB)) DEALLOCATE(GPNB)

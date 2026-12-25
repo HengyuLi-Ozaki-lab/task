@@ -10,9 +10,10 @@ What was wrong:
   call of a process. Every later call used memory that was never set (on macOS the beam deposited nothing: ``PNBT`` 0
   from the second row of the history on).
 * A chord through the first mesh point read ``RG(0)``.
+* A second session in one process wrote into ``GPNB``, which the end of the first had deallocated.
 
-The checks are the energy balance; no recorded numbers. One test per case (``parametrize``, never ``subTest``: under
-``--forked`` a failing ``subTest`` is reported as passed). One ``NRMAX`` per process.
+The checks are the energy and the particle balance; no recorded numbers. One test per case (``parametrize``, never
+``subTest``: under ``--forked`` a failing ``subTest`` is reported as passed). One ``NRMAX`` per process.
 """
 from __future__ import annotations
 
@@ -93,3 +94,29 @@ def test_a_chord_through_the_first_mesh_point():
         tr.run(3)
         power = _deposit(tr)
     assert 0.99 * POWER < power.sum() <= POWER and power[0] > 0.0
+
+
+def test_a_second_session_in_the_process_runs():
+    """The end of a session deallocates GPNB, and the next one took it as still allocated: the process ended."""
+    pnbt = []
+    for _ in range(2):
+        with Trlib() as tr:
+            _set(tr, BEAM)
+            tr.run(3)
+            pnbt.append(tr.get_state().scalars["PNBT"])
+    assert pnbt[0] == pnbt[1] > 0.99 * POWER
+
+
+def test_only_mdlnb_4_brings_particles():
+    """MDLNB 3 is the beam without its particle source, as MDLNB 1 is for the Gaussian profile. With the densities
+    solved, MDLNB 4 holds more electrons than 3, by at most what the beam brought in: PNBT/PNBENG a second."""
+    electrons = {}
+    for mdlnb in (3, 4):
+        with Trlib() as tr:
+            _set(tr, {**BEAM, "MDLNB": mdlnb, "MDLEQN": 1})
+            tr.run(5)
+            state = tr.get_state()
+            volume = _view(tr, "dvrho", state.nrmax) / state.nrmax
+            electrons[mdlnb] = float((_view(tr, "rn", state.nrmax) * volume).sum())     # 1e20
+            brought = state.scalars["T"] * state.scalars["PNBT"] * 1e6 / (80.0 * 1.602176487e-16) / 1e20
+    assert 0.5 * brought < electrons[4] - electrons[3] <= brought
