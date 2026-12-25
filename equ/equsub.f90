@@ -2693,7 +2693,10 @@
         if(iz.eq.nz)iz=nzm
         i=(iz-1)*nr+ir
         izz= 2*nzh-iz
-        rcu(i)=rg(ir)*cs(ns)/drz
+!       Filaments moved to one point add up; so do one on the mid-plane
+!       and its mirror image, which the boundary flux below counts too.
+        rcu(i)=rcu(i)+rg(ir)*cs(ns)/drz
+        if(iudsym.eq.1.and.iz.eq.nzh)rcu(i)=rcu(i)+rg(ir)*cs(ns)/drz
         if(device.ne.devnam) &
          write(ft06, &
           '(10x,a33,i1,a1,i2,a8,f10.5,a1,f10.5,a5,f10.5,a1,f10.5,a1)') &
