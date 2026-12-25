@@ -814,7 +814,7 @@ CONTAINS
   ! beyond fct_converged, from the solver's variables as the run left them.
   !-------------------------------------------------------------------
   SUBROUTINE run_warnings(text)
-    USE equ_mod, ONLY: isep, dsep, ttcu, nsumax, nsubnd, nuntrc, iadmax, eadmax, btv, bts
+    USE equ_mod, ONLY: isep, iisep, dsep, ttcu, nsumax, nsubnd, nuntrc, iadmax, eadmax, btv, bts
     USE par_mod, ONLY: tcur
     CHARACTER(LEN=*), INTENT(OUT) :: text
     CHARACTER(LEN=160) :: why
@@ -829,8 +829,8 @@ CONTAINS
        CASE (-3)
           why = 'the search left the box in Z; the boundary is that of ISEP = 0'
        CASE (-4)
-          why = 'the search stopped at its limit of 101 rows; the boundary goes '// &
-                'by the last of them'
+          why = 'the search stopped at its limit of 101 rows; the boundary '// &
+                TRIM(bnd('goes by the last of them'))
        CASE (-5, -6)
           why = 'the flux of the point found does not cross the row of the axis '// &
                 'inside the box'
@@ -839,7 +839,7 @@ CONTAINS
                 'above the point found; the boundary is that of ISEP = 0'
        CASE (-8)
           why = 'the search starts beyond it, a fifth of the half height from the '// &
-                'axis; the boundary goes by that row (a lower ZWMX starts nearer)'
+                'axis (a lower ZWMX starts nearer); the boundary '//TRIM(bnd('goes by that row'))
        CASE DEFAULT
           why = 'status '//itoa(ixp)
        END SELECT
@@ -873,6 +873,14 @@ CONTAINS
     END IF
 
   CONTAINS
+
+    ! With no surface at DSEP eqsep ends before it takes the row's flux off psi.
+    FUNCTION bnd(row) RESULT(s)
+      CHARACTER(LEN=*), INTENT(IN) :: row
+      CHARACTER(LEN=32) :: s
+      s = row
+      IF (iisep == -7) s = 'is that of ISEP = 0'
+    END FUNCTION bnd
 
     SUBROUTINE add(msg)
       CHARACTER(LEN=*), INTENT(IN) :: msg
@@ -1082,8 +1090,8 @@ CONTAINS
        ! sides and are left: their default case converges with IUDSYM = 1
        ! only, with half the current in each filament of a fitted group.
        IF (both_sides) CALL rep('IUDSYM', EQU_DIAG_INCONSISTENT_PAIR, &
-            'IUDSYM must be 0: the coil file has filaments above and below Z = 0, '// &
-            'and each would be mirrored (or give those of one side only)')
+            'IUDSYM must be 0 (or give one side only): the coil file has filaments '// &
+            'above and below Z = 0, and each would be mirrored')
        IF (.NOT. (bx_rmin > 0.0_dp)) THEN
           WRITE(rz, '(ES10.3)', IOSTAT=ios) bx_rmin
           IF (ios /= 0) rz = '(not printable)'

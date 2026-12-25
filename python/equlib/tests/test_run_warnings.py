@@ -36,10 +36,10 @@ def test_a_fit_that_misses_eadmax_is_said(workdir):
 
 
 def test_eadmax_met_by_the_last_pass_is_not_called_missed(workdir):
-    # The third pass starts 5.05E-03 off and ends 4.81E-03 off.
-    out = run_apart(workdir, "quest", IADMAX=3, EADMAX=5e-3, IEQMAX=1)
-    assert abs(out["f_edge"] / 0.64 - 1) == pytest.approx(4.81e-3, abs=1e-5)
-    assert [w for w in out["state"]["warnings"] if "not met" in w] == []
+    # Every pass is traced; the last one starts 5.2E-05 off and ends 3.4E-08 off.
+    out = run_apart(workdir, "quest", NR=129, NZ=129, IADMAX=3, EADMAX=1e-6, IEQMAX=40)
+    assert abs(out["f_edge"] / 0.64 - 1) < 1e-6
+    assert [w for w in out["state"]["warnings"] if "EADMAX" in w] == []
 
 
 def test_eadmax_0_asks_for_every_pass_and_has_no_warning(workdir):
