@@ -30,7 +30,7 @@ it. This table is generated from the MCP server's `PARAMETER_REGISTRY`
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `BTV` | `float` | `13.5` | R*B_t [T m], not 0; > 0 with ICP[2] = 2 |
+| `BTV` | `float` | `13.5` | R*B_t [T m], > 0 |
 | `TCUR` | `float` | `2.0` | plasma current I_p [MA] |
 | `RMAJ` | `float` | `3.05` | major radius [m]; derived from the markers when MSFX < 0 |
 | `RPLA` | `float` | `0.9` | minor radius [m]; derived from the markers when MSFX < 0 |
@@ -73,7 +73,7 @@ it. This table is generated from the MCP server's `PARAMETER_REGISTRY`
 | `RVAC` | `float[0..30]` | `0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ...` | R of the marker points [m] |
 | `ZVAC` | `float[0..30]` | `0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ...` | Z of the marker points [m] |
 | `ISEP` | `int` | `2` | X point: 0 none, 1 lower, 3 upper; 2 (outer) and 4 (inner) are searched as 1 (-4..4: the sign is used) |
-| `DSEP` | `float` | `0.001` | part of the flux between the X point and the axis that is left outside the last closed surface, 0 <= DSEP < 1 |
+| `DSEP` | `float` | `0.001` | part of the flux between the X point and the axis that is left outside the last closed surface, 0 < DSEP < 1; not read with ISEP = 0 |
 | `ILIMT` | `int` | `0` | limiter points in the coil file: must be 0 in the library (eqlim's limiter branch reads unset variables) |
 | `IVBND` | `int` | `0` | must be 0: the vacuum boundary points it would count (RVBND, ZVBND) are not inputs |
 | `RLOOP` | `float` | `2.786` | R of the flux-loop diagnostic point [m] |

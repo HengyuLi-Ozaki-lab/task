@@ -805,7 +805,8 @@ CONTAINS
   INTEGER FUNCTION xpoint_status()
     USE equ_mod, ONLY: iisep, ixpnot
     xpoint_status = iisep
-    IF (iisep > 0 .AND. ixpnot < 0) xpoint_status = ixpnot
+    ! -5 to -7 of a point that is none follow from that.
+    IF (ixpnot < 0) xpoint_status = ixpnot
   END FUNCTION xpoint_status
 
   !-------------------------------------------------------------------
@@ -813,7 +814,7 @@ CONTAINS
   ! beyond fct_converged, from the solver's variables as the run left them.
   !-------------------------------------------------------------------
   SUBROUTINE run_warnings(text)
-    USE equ_mod, ONLY: isep, dsep, ttcu, nsumax, nsubnd, iad, iadmax, eadmax, error
+    USE equ_mod, ONLY: isep, dsep, ttcu, nsumax, nsubnd, nuntrc, iadmax, eadmax, btv, bts
     USE par_mod, ONLY: tcur
     CHARACTER(LEN=*), INTENT(OUT) :: text
     CHARACTER(LEN=160) :: why
@@ -858,14 +859,16 @@ CONTAINS
     ! The pass that meets EADMAX leaves psi without eqsep's shift
     ! (task-web-client#397). With EADMAX = 0 every pass is traced.
     IF (iadmax > 1 .AND. eadmax > 0.0_dp) THEN
-       IF (iad < 0) THEN
-          CALL add('IADMAX = '//itoa(iadmax)//' with EADMAX above 0: the fit''s last '// &
-                   'pass is not traced, so the loop may not settle or end at another '// &
-                   'plasma; use IADMAX = 1, or EADMAX = 0')
-       ELSE
+       ! One such step can upset the later ones, which then miss EADMAX.
+       IF (nuntrc > 0) THEN
+          CALL add('IADMAX = '//itoa(iadmax)//' with EADMAX above 0: a pass of the '// &
+                   'vacuum fit that meets EADMAX is not traced, so the loop may not '// &
+                   'settle or end at another plasma; use IADMAX = 1, or EADMAX = 0')
+       ELSE IF (.NOT. (ABS(1.0_dp - bts/btv) < eadmax)) THEN
+          ! eqadj's ERROR is what the last pass started from, bts its result.
           CALL add('EADMAX = '//TRIM(rtoa(eadmax))//' is not met in IADMAX = '// &
                    itoa(iadmax)//' passes of the vacuum fit: R*B_t at the edge is off '// &
-                   'BTV by '//TRIM(rtoa(ABS(error)))//' of it')
+                   'BTV by '//TRIM(rtoa(ABS(1.0_dp - bts/btv)))//' of it')
        END IF
     END IF
 
@@ -993,8 +996,9 @@ CONTAINS
     ! With 0 no pass of the fit is done, and the coils' flux is never added.
     IF (iadmax < 1) CALL rep('IADMAX', EQU_DIAG_OUT_OF_RANGE, 'IADMAX must be >= 1')
     ! Inputs that run and cannot give a meaningful result.
-    IF (.NOT. (dsep >= 0.0_dp .AND. dsep < 1.0_dp)) CALL rep('DSEP', &
-         EQU_DIAG_OUT_OF_RANGE, 'DSEP must be >= 0 and < 1: the part of the flux '// &
+    ! With DSEP = 0 psi is 0 on the mesh point of the X point: eqtrc stops there.
+    IF (isep /= 0 .AND. .NOT. (dsep > 0.0_dp .AND. dsep < 1.0_dp)) CALL rep('DSEP', &
+         EQU_DIAG_OUT_OF_RANGE, 'DSEP must be > 0 and < 1: the part of the flux '// &
          'between the X point and the axis that is left out')
     IF (.NOT. (eeqmax > 0.0_dp)) CALL rep('EEQMAX', EQU_DIAG_OUT_OF_RANGE, &
          'EEQMAX must be > 0: no step of the FCT loop meets it otherwise')
@@ -1005,12 +1009,10 @@ CONTAINS
     IF (icp(2) > 2) CALL rep('ICP[2]', EQU_DIAG_OUT_OF_RANGE, &
          'ICP(2)='//itoa(icp(2))//' must be 2 or below: eqequ would scale p'' and '// &
          'not FF'' with it')
-    IF (.NOT. (ABS(btv) > 0.0_dp)) THEN
-       CALL rep('BTV', EQU_DIAG_OUT_OF_RANGE, 'BTV must not be 0')
-    ELSE IF (btv < 0.0_dp .AND. icp(2) == 2) THEN
-       CALL rep('BTV', EQU_DIAG_INCONSISTENT_PAIR, 'BTV must be > 0 with '// &
-            'ICP(2) = 2: eqequ sets F back to BTV wherever it is not positive')
-    END IF
+    ! F is the root of its square (eqequ, eqeqv), so a negative BTV gave the
+    ! result of +BTV with ICP(2) = 0 and 1, and another plasma with 2.
+    IF (.NOT. (btv > 0.0_dp)) CALL rep('BTV', EQU_DIAG_OUT_OF_RANGE, &
+         'BTV must be > 0: the code does not keep the field''s sign')
     DO n = 1, icvdm
        IF (ivac(n) >= 0 .AND. .NOT. (cvacwg(n) >= 0.0_dp)) &
           CALL rep('CVACWG['//itoa(n)//']', EQU_DIAG_OUT_OF_RANGE, &
@@ -1081,7 +1083,7 @@ CONTAINS
        ! only, with half the current in each filament of a fitted group.
        IF (both_sides) CALL rep('IUDSYM', EQU_DIAG_INCONSISTENT_PAIR, &
             'IUDSYM must be 0: the coil file has filaments above and below Z = 0, '// &
-            'and each would be mirrored')
+            'and each would be mirrored (or give those of one side only)')
        IF (.NOT. (bx_rmin > 0.0_dp)) THEN
           WRITE(rz, '(ES10.3)', IOSTAT=ios) bx_rmin
           IF (ios /= 0) rz = '(not printable)'
@@ -1203,10 +1205,11 @@ CONTAINS
   ! eqflin): for each group n = 1..18 with NCOIL(n) > 0 a header line and
   ! NCOIL(n) lines of (3d10.3); then, if ILIMT > 0, a header line and
   ! ILIMT lines of (2d10.3)? WHY is blank when it does. NMORE is the last
-  ! group read when the next line that is not blank is another filament
-  ! (three numbers, where a title or the end of the file belongs), else 0:
-  ! in an earlier group that line is taken for the next group's title, and
-  ! the title for a filament, which the reads refuse.
+  ! group read when the next line is another filament
+  ! (R and weight, where a title or the end of the file belongs; the reads
+  ! take a blank Z for 0), else 0: in an earlier group that line is taken
+  ! for the next group's title, and the title for a filament, which the
+  ! reads refuse.
   !-------------------------------------------------------------------
   SUBROUTINE scan_coil_file(fname, why, nmore)
     USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
@@ -1268,17 +1271,13 @@ CONTAINS
           IF (ios /= 0) GOTO 810
        END DO
     ELSE IF (last > 0) THEN
-       DO
-          READ(u, '(a30)', IOSTAT=ios) next
-          IF (ios /= 0) EXIT
-          IF (LEN_TRIM(next) == 0) CYCLE
-          IF (LEN_TRIM(next(1:10)) > 0 .AND. LEN_TRIM(next(11:20)) > 0 .AND. &
-              LEN_TRIM(next(21:30)) > 0) THEN
+       READ(u, '(a30)', IOSTAT=ios) next
+       IF (ios == 0) THEN
+          IF (LEN_TRIM(next(1:10)) > 0 .AND. LEN_TRIM(next(21:30)) > 0) THEN
              READ(next, '(3d10.3)', IOSTAT=ios) a, b, c
              IF (ios == 0) nmore = last
           END IF
-          EXIT
-       END DO
+       END IF
     END IF
     CLOSE(u)
     RETURN

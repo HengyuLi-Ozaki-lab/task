@@ -1625,8 +1625,13 @@
        endif
        rsep=0.d0
        zsep=0.d0
-       if(irsep.gt.1.and.irsep.lt.nr) rsep= rg(irsep)
-       if(izsep.gt.1.and.izsep.lt.nz) zsep= zg(izsep)
+       if(ixpnot.eq.0) then
+        if(irsep.gt.1.and.irsep.lt.nr) rsep= rg(irsep)
+        if(izsep.gt.1.and.izsep.lt.nz) zsep= zg(izsep)
+       else
+        write(ft06,'(2x,a,i3)') &
+             'no X point found; status (eqsep) =',ixpnot
+       endif
        write(ft06,13)rsep,zsep,rspmx,rspmn,psep
   13  format( &
         2x,'rsep  =',f10.5,2x,'zsep  =',f10.5/2x,'rspmx ='  ,f10.5 &

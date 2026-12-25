@@ -66,7 +66,7 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
     "RWMN": _p("float", "mesh", 1.90, "R of the box's inner edge [m] (eqchek may lower it)"),
     "RWMX": _p("float", "mesh", 4.20, "R of the box's outer edge [m] (eqchek may raise it)"),
     "ZWMX": _p("float", "mesh", 1.20, "half height of the box, |Z| < ZWMX [m] (eqchek may raise it)"),
-    "BTV": _p("float", "plasma", 13.5, "R*B_t [T m], not 0; > 0 with ICP[2] = 2"),
+    "BTV": _p("float", "plasma", 13.5, "R*B_t [T m], > 0"),
     "TCUR": _p("float", "plasma", 2.0, "plasma current I_p [MA]"),
     "RMAJ": _p("float", "plasma", 3.05, "major radius [m]; derived from the markers when MSFX < 0"),
     "RPLA": _p("float", "plasma", 0.9, "minor radius [m]; derived from the markers when MSFX < 0"),
@@ -109,7 +109,7 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
                "sign is used)"),
     "DSEP": _p("float", "boundary", 0.001,
                "part of the flux between the X point and the axis that is left outside the last closed "
-               "surface, 0 <= DSEP < 1"),
+               "surface, 0 < DSEP < 1; not read with ISEP = 0"),
     "ILIMT": _p("int", "boundary", 0, "limiter points in the coil file: must be 0 in the library (eqlim's limiter branch reads unset variables)"),
     "IVBND": _p("int", "boundary", 0,
                 "must be 0: the vacuum boundary points it would count (RVBND, ZVBND) are not inputs"),

@@ -90,8 +90,8 @@ read through. `to_dict()` gives upper-case keys.
   treat that as a failure, and neither does the library: look at the state.
 - **`warnings()`.** An X point asked for and not found, a current more than 2 % off
   `TCUR`, an `NSUMAX` above the boundary's points, a vacuum fit with `IADMAX` above 1
-  that is not traced or misses `EADMAX`: each is a result of another plasma than the
-  inputs describe, and the run does not fail (`docs/sphinx/modules/equ/en/state.md`).
+  that is not traced or misses `EADMAX`: with each the result can be another plasma
+  than the inputs describe, and the run does not fail (`docs/sphinx/modules/equ/en/state.md`).
 - **G-EQDSK pressure is in MPa.** EQU's writer gives `pres` and `pprime` in MPa,
   not Pa (`prv` holds MPa); `write_geqdsk` writes the program's file unchanged. The
   state's `pressure` is in Pa.

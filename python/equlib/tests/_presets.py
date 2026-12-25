@@ -26,6 +26,7 @@ with Equ() as equ:
         equ.run(1)
         st = equ.get_state()
         out["state"] = {**st.scalars, "warnings": st.warnings}
+        out["f_edge"] = st.f[-1]
     except Exception as exc:
         out["error"] = f"{type(exc).__name__}: {exc}"
     # The library lives: it takes the next case.

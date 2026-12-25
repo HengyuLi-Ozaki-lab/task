@@ -14,7 +14,7 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   `EquState.warnings`, `WARNINGS` in `equ_mcp`'s state; task-web-client #397, #399, #400). One sentence each, `[]` for a
   clean run: `ISEP` asks for an X point and none was found; the current is more than 2 % off `TCUR`; `NSUMAX` is above the
   number of points of the traced boundary (QUEST with 601 of 576: 2.04 m^3 for 2.69 m^3); `IADMAX` is above 1 with
-  `EADMAX` above 0 and the fit's last pass was not traced, or the fit misses `EADMAX`. The algorithms behind the last
+  `EADMAX` above 0 and a pass of the fit was not traced, or the fit misses `EADMAX`. The algorithms behind the last
   three are as they were: the questions are with upstream (k-yoshimi/task#344). `equ_state_t` is unchanged.
 
 - **TR: the thermal and the fast part of the stored energy by name, `WBULKT` and `WTAILT`** (task-web-client #362): two
@@ -547,10 +547,12 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   its plasma and coils and now holds 6.642 for 6.642; the volume goes from 62.06 to 61.58 m^3 (61.69 with `ISVAC` 1,
   which puts nothing on the mesh) and q95 from 4.968 to 4.937 (4.956). QUEST and ITER#1 (`equ/example`) are the same to
   the bit at 129 and 257.
-- **EQU library: `validate()` and `equ_run` refuse more inputs** (task-web-client #398, #404), each of which ran and gave
-  a meaningless result or ended the process: `IADMAX` 0, `DSEP` outside [0, 1), `EEQMAX` or `BAVMAX` not above 0, `BTV` 0,
-  a negative `BTV` with `ICP[2]` 2, `ICP[2]` above 2, a negative `CVACWG` of a fitted group, an `NCOIL` below the
-  filaments its group has in the coil file, and `IUDSYM` 1 with a coil file that has filaments above and below Z = 0.
+- **EQU library: `validate()` and `equ_run` refuse more inputs** (task-web-client #398, #404). Most of them ended in an
+  error that did not name the input, or in another plasma: `IADMAX` 0, `DSEP` not above 0 or not below 1 with an `ISEP`,
+  `EEQMAX` or `BAVMAX` not above 0 (the loop cannot converge), `BTV` not above 0 (F is the root of its square, so the sign
+  was lost), `ICP[2]` above 2, a negative `CVACWG` of a fitted group, an `NCOIL` below the filaments its group has in the
+  coil file, and `IUDSYM` 1 with a coil file that has filaments above and below Z = 0. `EEQMAX` 0 was a way to run
+  `IEQMAX` steps whatever the error is: a value such as 1e-30 does that.
 
 - **TR: CDBM's form factor F(s, alpha) caps its curvature branch
   (task-web-client #305).** `TRCOFS` (`tr/trcoef.f90`: `MDLKAI` 31 to 34 and
@@ -781,9 +783,10 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   started outside the box when the axis was within a tenth of the box's height of its edge, and went past the axis when
   the coils hold no plasma of the current asked for: both read out of bounds. They are errors with a message now
   (`eqsep`, `eqtrc`).
-- **EQU: a point that is no X point is not reported as one** (task-web-client #400). `xpoint_status` was above 0, with a
-  position, when the search had left the box, had stopped at its limit of 101 rows or had started beyond the X point; it
-  is -3, -4 or -8 now, and `rsep` and `zsep` are 0. The boundary such a run takes is as it was.
+- **EQU: three kinds of points that are no X points are not reported as one** (task-web-client #400). `xpoint_status` was
+  above 0, with a position, when the search had left the box, had stopped at its limit of 101 rows or had taken its first
+  row, beyond the X point; it is -3, -4 or -8 now, and `rsep` and `zsep` are 0, in the program's output too. The boundary
+  such a run takes is as it was.
 - **EQU: values in the output** (task-web-client #405). The G-EQDSK header has the current of the plasma written, where it
   had `TCUR`. `cvac[0]` keeps the shift of the X-point search (QUEST with `ISEP` 3 reported -0.0490 for -0.0044; psi was
   right). The tables of `IEQOUT` have their first ten values and their factor. Generated markers with `YD` or `YH` 1 are

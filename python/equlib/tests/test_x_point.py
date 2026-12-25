@@ -8,12 +8,17 @@ search had ended; the run then converged on them.
 """
 from __future__ import annotations
 
+import re
+import subprocess
+
 import pytest
 
 from equlib.tests._presets import run_apart
+from equlib.tests._program import PROGRAM, stage
 from equlib.tests.conftest import requires_lib
 
 pytestmark = requires_lib
+requires_program = pytest.mark.skipif(not PROGRAM.exists(), reason="equ_nogr not built")
 
 EDGE = "too close to the edge of the box"
 
@@ -42,9 +47,11 @@ def test_the_process_lives_and_the_error_names_the_cause(workdir, case, params, 
     # The box ends at Z = -0.705 m, above the X point: the search stopped at
     # its 101st row.
     ("quest", {"ZWMX": 0.705}, -4),
+    # Beyond ITER's X point too, and DSEP has no surface there: the start is the cause.
+    ("iter01", {"ZWMX": 28}, -8),
     # The surface DSEP asks for does not cross the X point's column.
     ("iter01", {"DSEP": 0.9}, -7),
-], ids=["ZWMX=5", "ZWMX=0.705", "DSEP=0.9"])
+], ids=["ZWMX=5", "ZWMX=0.705", "ZWMX=28", "DSEP=0.9"])
 def test_a_point_that_is_none_is_said(workdir, case, params, status):
     st = run_apart(workdir, case, **params)["state"]
     assert st["xpoint_status"] == status
@@ -71,3 +78,19 @@ def test_a_found_x_point_has_no_warning(workdir, case, rsep, zsep):
 def test_no_x_point_asked_for_no_warning(workdir):
     st = run_apart(workdir, "iter01", ISEP=0)["state"]
     assert st["fct_converged"] == 1 and st["warnings"] == []
+
+
+@requires_program
+@pytest.mark.parametrize("zwmx,said", [(None, False), (5, True)])
+def test_the_program_prints_no_coordinates_of_a_point_that_is_none(workdir, zwmx, said):
+    parm = stage("quest", workdir)
+    if zwmx:
+        text, n = re.subn(r"ZWMX\s*=\s*1.30", f"ZWMX = {zwmx}", parm.read_text())
+        assert n == 1
+        parm.write_text(text)
+    out = subprocess.run([str(PROGRAM)], cwd=workdir, input="R\nQ\n", capture_output=True,
+                         text=True, timeout=110).stdout
+    points = re.findall(r"rsep  =\s*(\S+)\s+zsep  =\s*(\S+)", out)
+    assert points
+    assert all((float(r) == 0 and float(z) == 0) is said for r, z in points), points
+    assert ("no X point" in out) is said

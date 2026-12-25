@@ -614,7 +614,7 @@ CONTAINS
     USE par_mod, ONLY: btol
     USE vac_mod, ONLY: svac
     USE eqv_mod, ONLY: rbv
-    USE equ_mod, ONLY: psep, iisep, irsep, izsep, ixpnot, nsubnd
+    USE equ_mod, ONLY: psep, iisep, irsep, izsep, ixpnot, nsubnd, nuntrc
     USE bpsd, ONLY: bpsd_plasmaf_type, bpsd_put_plasmaf
     INTEGER, INTENT(OUT) :: ierr
     TYPE(bpsd_plasmaf_type) :: empty
@@ -636,6 +636,7 @@ CONTAINS
     izsep = 0
     ixpnot = 0
     nsubnd = 0
+    nuntrc = 0
     empty%nrmax = 0
     empty%nsmax = 0
     empty%time = 0.0_dp

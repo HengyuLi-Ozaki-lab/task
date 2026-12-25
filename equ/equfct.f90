@@ -61,7 +61,7 @@
       enddo
 !     cvac(0) is the constant in psi. What eqsep takes off here was lost:
 !     eqadj puts the fit's own constant in its place (QUEST with ISEP = 3
-!     reported -0.0490 for -0.0044). Only a reported value: psi is right.
+!     reported -0.0490 for -0.0044, and eqout took it off psloop). psi is right.
       cvac(0)=0.d0
       call eqsep
       if(equ_failed()) return
@@ -79,6 +79,7 @@
       call eqode
       endif
       enddo
+      if(iad.lt.0)nuntrc=nuntrc+1
 !-----
       call eqchk
 !-----
