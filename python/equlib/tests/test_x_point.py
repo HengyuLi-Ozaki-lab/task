@@ -40,23 +40,23 @@ def test_the_process_lives_and_the_error_names_the_cause(workdir, case, params, 
     assert out["error"].startswith("EqulibCalculationFailedError") and cause in out["error"], out
 
 
-@pytest.mark.parametrize("case,params,status", [
+@pytest.mark.parametrize("case,params,status,boundary", [
     # The box is 10 m high: the 25 rows between the axis and the first row are
     # 0.98 m, past QUEST's X point at Z = -0.72 m.
-    ("quest", {"ZWMX": 5}, -8),
+    ("quest", {"ZWMX": 5}, -8, "goes by that row"),
     # The box ends at Z = -0.705 m, above the X point: the search stopped at
     # its 101st row.
-    ("quest", {"ZWMX": 0.705}, -4),
+    ("quest", {"ZWMX": 0.705}, -4, "goes by the last of them"),
     # Beyond ITER's X point too, and DSEP has no surface there: the start is the cause.
-    ("iter01", {"ZWMX": 28}, -8),
+    ("iter01", {"ZWMX": 28}, -8, "is that of ISEP = 0"),
     # The surface DSEP asks for does not cross the X point's column.
-    ("iter01", {"DSEP": 0.9}, -7),
+    ("iter01", {"DSEP": 0.9}, -7, "is that of ISEP = 0"),
 ], ids=["ZWMX=5", "ZWMX=0.705", "ZWMX=28", "DSEP=0.9"])
-def test_a_point_that_is_none_is_said(workdir, case, params, status):
+def test_a_point_that_is_none_is_said(workdir, case, params, status, boundary):
     st = run_apart(workdir, case, **params)["state"]
     assert st["xpoint_status"] == status
     assert st["rsep"] == 0.0 and st["zsep"] == 0.0
-    assert any("X point" in w and "ISEP" in w for w in st["warnings"]), st["warnings"]
+    assert any("no X point" in w and f"the boundary {boundary}" in w for w in st["warnings"]), st["warnings"]
 
 
 def test_a_plasma_far_from_the_current_asked_for_is_said(workdir):

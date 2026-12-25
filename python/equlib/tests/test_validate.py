@@ -180,7 +180,7 @@ def test_validate_asks_again_past_its_capacity(quest, monkeypatch):
 
 @pytest.mark.parametrize("icp2", [0, 1])
 def test_a_negative_btv_is_refused_for_every_profile_option(quest, icp2):
-    # F is the root of its square: these ran to the result of +BTV, F included.
+    # F is the root of its square: with IADMAX 1 these ran to the result of +BTV.
     quest.set_params({"ICP[2]": icp2, "BTV": -0.64})
     found, diags = _has(quest.validate(), "BTV", OUT_OF_RANGE)
     assert found, diags
@@ -216,6 +216,7 @@ def test_iudsym_1_with_a_file_of_both_halves(workdir):
         assert equ.validate() == []
         equ.set_param("IUDSYM", 1)
         found, diags = _has(equ.validate(), "IUDSYM", INCONSISTENT_PAIR)
+        assert any(d.message.endswith("mirrored") for d in equ.validate())   # not cut at 127
     assert found, diags
 
 

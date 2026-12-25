@@ -38,11 +38,12 @@
   an X point and none was found; `ip` is more than 2 % off `TCUR` (the FCT loop holds the safety
   factor and the flux, not the current); `NSUMAX` is above the number of points of the traced
   boundary, on which the plasma's current is then summed wrongly; `IADMAX` above 1 with `EADMAX`
-  above 0, where the fit's last pass is not traced, or the fit does not meet `EADMAX`.
+  above 0, where a pass of the fit that meets `EADMAX` is not traced, or the fit does not meet it.
   `fct_converged` = 0 is not repeated there.
 - **`xpoint_status` when no X point was found:** -1 and -2, the search left the box in R; -3, in Z;
   -4, it stopped at its limit of 101 rows; -5 and -6, the flux of the point found does not cross the
   row of the axis inside the box; -7, there is no surface at `DSEP` above it; -8, the search starts a
   fifth of the box's half height from the axis, beyond the X point. After -1, -2, -3 and -7 the
-  boundary is that of `ISEP` = 0; after -4 and -8 it goes by the last or the first row searched.
+  boundary is that of `ISEP` = 0; after -4 and -8 it goes by the last or the first row searched, or
+  is that of `ISEP` = 0 where `DSEP` has no surface above that row. The warning says which.
   `rsep` and `zsep` are 0.
