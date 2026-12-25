@@ -1,8 +1,8 @@
-"""``EquState``: a snapshot of ``equ_state_t``, sliced to the valid sizes."""
+"""``EquState``: a snapshot of ``equ_state_t``, sliced to the valid sizes, and the run's warnings."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Iterable
 
 from ._ffi import EquStateC
 
@@ -30,9 +30,10 @@ class EquState:
     profiles: dict[str, list[float]] = field(default_factory=dict)
     rsu: list[float] = field(default_factory=list)
     zsu: list[float] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
     @classmethod
-    def from_c(cls, c: EquStateC) -> "EquState":
+    def from_c(cls, c: EquStateC, warnings: Iterable[str] = ()) -> "EquState":
         nr, nz, nv, nsu = c.nr, c.nz, c.nv, c.nsu
         return cls(
             nr=nr, nz=nz, nv=nv, nsu=nsu,
@@ -40,7 +41,7 @@ class EquState:
             cvac=list(c.cvac),
             rg=list(c.rg[:nr]), zg=list(c.zg[:nz]),
             profiles={k: list(getattr(c, k)[:nv]) for k in PROFILES},
-            rsu=list(c.rsu[:nsu]), zsu=list(c.zsu[:nsu]),
+            rsu=list(c.rsu[:nsu]), zsu=list(c.zsu[:nsu]), warnings=list(warnings),
         )
 
     def __getattr__(self, name: str) -> Any:
@@ -59,5 +60,5 @@ class EquState:
             "scalars": {k.upper(): v for k, v in self.scalars.items()},
             "CVAC": self.cvac, "RG": self.rg, "ZG": self.zg,
             "profiles": {k.upper(): v for k, v in self.profiles.items()},
-            "RSU": self.rsu, "ZSU": self.zsu,
+            "RSU": self.rsu, "ZSU": self.zsu, "WARNINGS": self.warnings,
         }

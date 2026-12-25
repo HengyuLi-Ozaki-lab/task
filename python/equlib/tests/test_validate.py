@@ -64,6 +64,19 @@ CASES = [
     ("MSETUP", -1, "MSETUP", OUT_OF_RANGE),
     ("IODMAX", -1, "IODMAX", OUT_OF_RANGE),
     ("IADMAX", -1, "IADMAX", OUT_OF_RANGE),
+    ("IADMAX", 0, "IADMAX", OUT_OF_RANGE),     # no pass of the fit: the coils' flux is never added
+    # Inputs that cannot give a meaningful run (task-web-client#400, #404).
+    ("DSEP", -0.1, "DSEP", OUT_OF_RANGE),
+    ("DSEP", 0.0, "DSEP", OUT_OF_RANGE),       # psi is 0 on a mesh point: eqtrc stops there
+    ("DSEP", 1.0, "DSEP", OUT_OF_RANGE),
+    ("BAVMAX", 0.0, "BAVMAX", OUT_OF_RANGE),
+    ("EEQMAX", 0.0, "EEQMAX", OUT_OF_RANGE),
+    ("EEQMAX", -1.0, "EEQMAX", OUT_OF_RANGE),
+    ("CVACWG[3]", -1.0, "CVACWG[3]", OUT_OF_RANGE),
+    ("ICP[2]", 3, "ICP[2]", OUT_OF_RANGE),
+    ("BTV", -0.64, "BTV", OUT_OF_RANGE),
+    ("BTV", 0.0, "BTV", OUT_OF_RANGE),
+    ("NCOIL[6]", 3, "NCOIL[6]", INCONSISTENT_PAIR),   # the file has a fourth filament
     # QUEST's marker 2 is at Z = -0.70: outside |Z| < 0.6, and outside
     # eqchek's widened box too (1.2*ELIP*RPLA = 0.691 with RPLA from the markers).
     ("ZWMX", 0.6, "RVAC[2]", AFTER_DEP),
@@ -126,6 +139,8 @@ def test_validate_is_read_only(quest):
     ("RWMN", 0.30),   # marker 0 at R = 0.28: eqchek lowers RWMN to 0.208, the program runs
     ("ISEP", -1),     # the code uses the sign
     ("MSFX", 30),     # a positive MSFX: eqchek lowers it
+    ("CVACWG[1]", -1.0),   # a fixed group: its weight is not read
+    ("NCOIL[6]", 0),       # the last group left out: a title follows, not a filament
 ])
 def test_accepted_inputs(quest, name, value):
     quest.set_param(name, value)
@@ -161,3 +176,62 @@ def test_validate_asks_again_past_its_capacity(quest, monkeypatch):
     full = quest.validate()
     monkeypatch.setattr(mod, "_DIAG_CAP", 2)
     assert quest.validate() == full and len(full) > 2
+
+
+@pytest.mark.parametrize("icp2", [0, 1])
+def test_a_negative_btv_is_refused_for_every_profile_option(quest, icp2):
+    # F is the root of its square: with IADMAX 1 these ran to the result of +BTV.
+    quest.set_params({"ICP[2]": icp2, "BTV": -0.64})
+    found, diags = _has(quest.validate(), "BTV", OUT_OF_RANGE)
+    assert found, diags
+
+
+def test_dsep_is_not_looked_at_without_a_separatrix(quest):
+    quest.set_params({"ISEP": 0, "DSEP": 1.0})
+    assert quest.validate() == []
+
+
+@pytest.mark.parametrize("last,said", [
+    ([" 1.000E+00           2.500E-01"], True),
+    ([" 1.000E+00-1.100E+00 2.500E-01"], True),
+    (["4 more"], False),
+    # A group without filaments may have a blank title.
+    (["", " 1.000E+00-1.100E+00 2.500E-01"], False),
+], ids=["blank Z", "with Z", "a title", "a blank title"])
+def test_a_filament_after_the_last_one_read(quest, workdir, last, said):
+    # A blank field is read as 0: that filament would be left out in silence.
+    lines = (workdir / "coildata").read_text().rstrip().splitlines()
+    lines[-1:] = last
+    (workdir / "coildata").write_text("\n".join(lines) + "\n")
+    quest.set_param("NCOIL[6]", 3)
+    assert _has(quest.validate(), "NCOIL[6]", INCONSISTENT_PAIR)[0] is said
+
+
+def test_iudsym_1_with_a_file_of_both_halves(workdir):
+    # EQU mirrors every filament of the file; its own test of this is skipped
+    # for coils from a file (eqflin sets DEVNAM to DEVICE).
+    stage("iter01", workdir)
+    with Equ() as equ:
+        equ.read_parm("equparm")
+        assert equ.validate() == []
+        equ.set_param("IUDSYM", 1)
+        found, diags = _has(equ.validate(), "IUDSYM", INCONSISTENT_PAIR)
+        assert any(d.message.endswith("mirrored") for d in equ.validate())   # not cut at 127
+    assert found, diags
+
+
+@pytest.mark.parametrize("name", ["YD", "YH"])
+def test_the_last_marker_height_is_taken_for_every_shape(workdir, name):
+    # At 1 the argument of the root in eqchek is 0, and rounding could leave
+    # it just below: TRIG = 0.3 ran and 0.33 was refused.
+    stage("iter01", workdir)
+    with Equ() as equ:
+        equ.read_parm("equparm")
+        equ.set_params({"MSFX": 17, "RMAJ": 6.2, "RPLA": 2.0, "ZPLA": 0.5, "ELIPUP": 0, name: 1.0})
+        refused = []
+        for k in range(100):
+            equ.set_param("TRIG", k / 100)
+            refused += [(k / 100, d.message) for d in equ.validate()]
+        assert refused == []
+        equ.set_params({"TRIG": 0.3, name: 1.01})  # above the shape: no such point
+        assert any(d.param.startswith("RVAC[") for d in equ.validate())

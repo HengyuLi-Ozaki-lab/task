@@ -101,6 +101,7 @@ def _apply_prototypes(lib: ctypes.CDLL) -> ctypes.CDLL:
         "equ_get_psi_rz": [I, I, ctypes.POINTER(D)],
         "equ_write_geqdsk": [c, I],
         "equ_last_error": [c, I],
+        "equ_last_warning": [c, I],
         "equ_finalize": [],
     }
     for name, args in protos.items():

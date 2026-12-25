@@ -36,7 +36,7 @@ MODULE equ_state
      INTEGER(C_INT) :: mode            ! mode of the run (0 or 1); -1 before one
      INTEGER(C_INT) :: fct_steps       ! |ieq| of the last FCT loop
      INTEGER(C_INT) :: fct_converged   ! 1 when ieq < 0 (erreq < EEQMAX)
-     INTEGER(C_INT) :: xpoint_status   ! iisep: > 0 found, <= 0 the code's status
+     INTEGER(C_INT) :: xpoint_status   ! > 0 found (eqsep's mesh index), <= 0 why not
      REAL(C_DOUBLE) :: erreq
      REAL(C_DOUBLE) :: raxis, zaxis, psi_axis
      REAL(C_DOUBLE) :: rsep, zsep, psi_sep

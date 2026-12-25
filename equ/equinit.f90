@@ -262,9 +262,9 @@
          ivac(i)=ivac_l(i)    ! mode of coil setting : 
                               !         negative: fixed
                               !         positive: adjustable
-         cvac(i)=cvac_l(i)    ! coil current [AT]
-         ncoil(i)=ncoil_l(i)  ! coil turn
-         cvacst(i)=0.d0       ! coil current (initial value) [AT]
+         cvac(i)=cvac_l(i)    ! coil current [MA turn]
+         ncoil(i)=ncoil_l(i)  ! filaments of the group in the coil file
+         cvacst(i)=0.d0       ! coil current (initial value) [MA turn]
          cvacwg(i)=0.d0       ! weight of coil current
          cvact(i)=0.d0        ! time derivative of coil current
       enddo
@@ -327,7 +327,8 @@
          zlimt(i)=zlimt_l(i)
       enddo
 !
-!----- coil file name : 'init' for stdin
+!----- coil file name : relative to the working directory;
+!      'done' = the coils in memory
 !
       knamcoil='init'
 !
@@ -640,7 +641,7 @@
         zd=yd*zx
         zd2=zd*zd
         zd3=zd2/ex2
-        y=2.d0*dsqrt(((1.d0-qx)*zd3)**2-ra2*zd3+(rmaj*rpla)**2)
+        y=2.d0*eqroot(((1.d0-qx)*zd3)**2-ra2*zd3+(rmaj*rpla)**2)
         rvac(2)= dsqrt(ra2-2.d0*(1.d0-qx)*zd3+y)
         rvac(3)= dsqrt(ra2-2.d0*(1.d0-qx)*zd3-y)
         zvac(2)=-zd+zpla
@@ -649,7 +650,7 @@
         zdup=yd*zxup
         zd2up=zdup*zdup
         zd3up=zd2up/ex2up
-        y=2.d0*dsqrt(((1.d0-qxup)*zd3up)**2-ra2*zd3up+(rmaj*rpla)**2)
+        y=2.d0*eqroot(((1.d0-qxup)*zd3up)**2-ra2*zd3up+(rmaj*rpla)**2)
         rvac(6)= dsqrt(ra2-2.d0*(1.d0-qxup)*zd3up+y)
         rvac(7)= dsqrt(ra2-2.d0*(1.d0-qxup)*zd3up-y)
         zvac(6)= zdup+zpla
@@ -658,7 +659,7 @@
         zh=yh*zx
         zh2=zh*zh
         zh3=zh2/ex2
-        y=2.d0*dsqrt(((1.d0-qx)*zh3)**2-ra2*zh3+(rmaj*rpla)**2)
+        y=2.d0*eqroot(((1.d0-qx)*zh3)**2-ra2*zh3+(rmaj*rpla)**2)
         rvac(4)= dsqrt(ra2-2.d0*(1.d0-qx)*zh3+y)
         rvac(5)= dsqrt(ra2-2.d0*(1.d0-qx)*zh3-y)
         zvac(4)=-zh+zpla
@@ -667,7 +668,7 @@
         zhup=yh*zxup
         zh2up=zhup*zhup
         zh3up=zh2up/ex2up
-        y=2.d0*dsqrt(((1.d0-qxup)*zh3up)**2-ra2*zh3up+(rmaj*rpla)**2)
+        y=2.d0*eqroot(((1.d0-qxup)*zh3up)**2-ra2*zh3up+(rmaj*rpla)**2)
         rvac(8)= dsqrt(ra2-2.d0*(1.d0-qxup)*zh3up+y)
         rvac(9)= dsqrt(ra2-2.d0*(1.d0-qxup)*zh3up-y)
         zvac(8)= zhup+zpla
@@ -676,7 +677,7 @@
         zh=zx/4.d0
         zh2=zh*zh
         zh3=zh2/ex2
-        y=2.d0*dsqrt(((1.d0-qx)*zh3)**2-ra2*zh3+(rmaj*rpla)**2)
+        y=2.d0*eqroot(((1.d0-qx)*zh3)**2-ra2*zh3+(rmaj*rpla)**2)
         rvac(10)= dsqrt(ra2-2.d0*(1.d0-qx)*zh3+y)
         rvac(11)= dsqrt(ra2-2.d0*(1.d0-qx)*zh3-y)
         zvac(10)=-zh+zpla
@@ -685,7 +686,7 @@
         zhup=zxup/4.d0
         zh2up=zhup*zhup
         zh3up=zh2up/ex2up
-        y=2.d0*dsqrt(((1.d0-qxup)*zh3up)**2-ra2*zh3up+(rmaj*rpla)**2)
+        y=2.d0*eqroot(((1.d0-qxup)*zh3up)**2-ra2*zh3up+(rmaj*rpla)**2)
         rvac(12)= dsqrt(ra2-2.d0*(1.d0-qxup)*zh3up+y)
         rvac(13)= dsqrt(ra2-2.d0*(1.d0-qxup)*zh3up-y)
         zvac(12)= zhup+zpla
@@ -694,7 +695,7 @@
         zh=zx/4.d0*3.d0
         zh2=zh*zh
         zh3=zh2/ex2
-        y=2.d0*dsqrt(((1.d0-qx)*zh3)**2-ra2*zh3+(rmaj*rpla)**2)
+        y=2.d0*eqroot(((1.d0-qx)*zh3)**2-ra2*zh3+(rmaj*rpla)**2)
         rvac(14)= dsqrt(ra2-2.d0*(1.d0-qx)*zh3+y)
         rvac(15)= dsqrt(ra2-2.d0*(1.d0-qx)*zh3-y)
         zvac(14)=-zh+zpla
@@ -703,7 +704,7 @@
         zhup=zxup/4.d0*3.d0
         zh2up=zhup*zhup
         zh3up=zh2up/ex2up
-        y=2.d0*dsqrt(((1.d0-qxup)*zh3up)**2-ra2*zh3up+(rmaj*rpla)**2)
+        y=2.d0*eqroot(((1.d0-qxup)*zh3up)**2-ra2*zh3up+(rmaj*rpla)**2)
         rvac(16)= dsqrt(ra2-2.d0*(1.d0-qxup)*zh3up+y)
         rvac(17)= dsqrt(ra2-2.d0*(1.d0-qxup)*zh3up-y)
         zvac(16)= zhup+zpla
@@ -720,7 +721,7 @@
         zd=0.99d0*zx
         zd2=zd*zd
         zd3=zd2/ex2
-        y=2.d0*dsqrt(((1.d0-qx)*zd3)**2-ra2*zd3+(rmaj*rpla)**2)
+        y=2.d0*eqroot(((1.d0-qx)*zd3)**2-ra2*zd3+(rmaj*rpla)**2)
         rvac(2)= dsqrt(ra2-2.d0*(1.d0-qx)*zd3+y)
         rvac(3)= dsqrt(ra2-2.d0*(1.d0-qx)*zd3-y)
         zvac(2)=-zd+zpla
@@ -729,7 +730,7 @@
         zh=zx/2.d0
         zh2=zh*zh
         zh3=zh2/ex2
-        y=2.d0*dsqrt(((1.d0-qx)*zh3)**2-ra2*zh3+(rmaj*rpla)**2)
+        y=2.d0*eqroot(((1.d0-qx)*zh3)**2-ra2*zh3+(rmaj*rpla)**2)
         rvac(4)= dsqrt(ra2-2.d0*(1.d0-qx)*zh3+y)
         rvac(5)= dsqrt(ra2-2.d0*(1.d0-qx)*zh3-y)
         zvac(4)=-zh+zpla
@@ -738,7 +739,7 @@
         zh=3.d0*zx/4.d0
         zh2=zh*zh
         zh3=zh2/ex2
-        y=2.d0*dsqrt(((1.d0-qx)*zh3)**2-ra2*zh3+(rmaj*rpla)**2)
+        y=2.d0*eqroot(((1.d0-qx)*zh3)**2-ra2*zh3+(rmaj*rpla)**2)
         rvac(6)= dsqrt(ra2-2.d0*(1.d0-qx)*zh3+y)
         rvac(7)= dsqrt(ra2-2.d0*(1.d0-qx)*zh3-y)
         zvac(6)=-zh+zpla
@@ -747,7 +748,7 @@
         zh=zx/4.d0
         zh2=zh*zh
         zh3=zh2/ex2
-        y=2.d0*dsqrt(((1.d0-qx)*zh3)**2-ra2*zh3+(rmaj*rpla)**2)
+        y=2.d0*eqroot(((1.d0-qx)*zh3)**2-ra2*zh3+(rmaj*rpla)**2)
         rvac(8)= dsqrt(ra2-2.d0*(1.d0-qx)*zh3+y)
         rvac(9)= dsqrt(ra2-2.d0*(1.d0-qx)*zh3-y)
         zvac(8)=-zh+zpla
@@ -878,4 +879,20 @@
       return
       end subroutine eqview
 !
+!=======================================================================
+      real*8 function eqroot(a)
+!=======================================================================
+!     The root in the R of a generated marker (eqchek). At the shape's top,
+!     yd or yh = 1, A is 0 and rounding can leave it just below, which made
+!     the marker NaN for some shapes; further below, there is no such point.
+!=======================================================================
+      use par_mod, only: rmaj, rpla
+      implicit none
+      real*8, intent(in) :: a
+      if(a.lt.0.d0.and.a.ge.-1.d-12*rmaj**4)then
+       eqroot=0.d0
+      else
+       eqroot=dsqrt(a)
+      endif
+      end function eqroot
       end module eqinit_mod

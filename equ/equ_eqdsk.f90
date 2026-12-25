@@ -65,7 +65,8 @@ CONTAINS
     bctr=btv/rctr
     WRITE(neqdsk,2020,IOSTAT=ios) raxis,zaxis,saxis,0.D0,bctr
     IF(ios.NE.0) GOTO 9100
-    WRITE(neqdsk,2020,IOSTAT=ios) tcur*1.D6,saxis,xdum,raxis,xdum
+    ! The current of the plasma written, ttcu; tcur is the one asked for.
+    WRITE(neqdsk,2020,IOSTAT=ios) ttcu*1.D6,saxis,xdum,raxis,xdum
     IF(ios.NE.0) GOTO 9100
     WRITE(neqdsk,2020,IOSTAT=ios) zaxis,xdum,0.D0,xdum,xdum
     IF(ios.NE.0) GOTO 9100

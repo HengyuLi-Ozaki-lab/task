@@ -35,7 +35,7 @@ MODULE equ_api
   PUBLIC :: equ_api_init, equ_api_read_parm, equ_api_set_param, &
             equ_api_set_param_str, equ_api_validate, equ_api_run, &
             equ_api_get_state, equ_api_get_psi_rz, equ_api_write_geqdsk, &
-            equ_api_last_error, equ_api_finalize, &
+            equ_api_last_error, equ_api_last_warning, equ_api_finalize, &
             equ_api_state_abi_version, equ_api_state_size
 
   INTEGER(C_INT), PARAMETER :: EQU_OK              = 0
@@ -48,6 +48,11 @@ MODULE equ_api
   INTEGER, PARAMETER :: NAME_LEN = 63      ! names: at most 63 characters (equ_api.h)
   INTEGER, PARAMETER :: VALUE_LEN = 80     ! the longest CHARACTER of &EQU
   INTEGER, PARAMETER :: PATH_LEN = 1023    ! paths: at most 1023 characters
+  INTEGER, PARAMETER :: WARN_LEN = 2048    ! the warnings of a run
+  ! A result whose current is further than this from TCUR is said (run_warnings):
+  ! the FCT loop holds the safety factor and the flux, not the current, and
+  ! ends within 0.4 % on the converging examples, 1.4 % at 129 x 129.
+  REAL(KIND(1.0D0)), PARAMETER :: IP_TOL = 0.02D0
 
   LOGICAL, SAVE :: g_initialized = .FALSE.
   ! The fields hold the equilibrium of the last successful run.
@@ -446,7 +451,7 @@ CONTAINS
     USE geo_mod, ONLY: nr, nz, rg, zg
     USE eqv_mod, ONLY: nv, siv, hiv, prv, qqv, rbv, vlv, rpv, rtv, elv, dlv
     USE equ_mod, ONLY: nsu, rsu, zsu, ieq, erreq, raxis, zaxis, saxis, &
-                       iisep, irsep, izsep, psep, ttcu, btv, beta, bets, &
+                       irsep, izsep, psep, ttcu, btv, beta, bets, &
                        betj, zzli, qsurf, q95, qqj, el95
     USE par_mod, ONLY: tcur, rmaj, rpla, elip, trig
     USE vac_mod, ONLY: cvac
@@ -482,16 +487,16 @@ CONTAINS
     st%mode = g_mode
     st%fct_steps = ABS(ieq)
     IF (ieq < 0) st%fct_converged = 1
-    st%xpoint_status = iisep
+    st%xpoint_status = xpoint_status()
     st%erreq = erreq
     st%raxis = raxis
     st%zaxis = zaxis
     st%psi_axis = saxis
     ! As eqout prints them (equsub.f90, after its call of eqsep).
-    ! Only when an X point was found (iisep > 0): irsep and izsep are
-    ! otherwise left from eqsol's guess.
-    IF (iisep > 0 .AND. irsep > 1 .AND. irsep < nr) st%rsep = rg(irsep)
-    IF (iisep > 0 .AND. izsep > 1 .AND. izsep < nz) st%zsep = zg(izsep)
+    ! Only when an X point was found: irsep and izsep are otherwise left
+    ! from eqsol's guess, or those of a point that is none.
+    IF (st%xpoint_status > 0 .AND. irsep > 1 .AND. irsep < nr) st%rsep = rg(irsep)
+    IF (st%xpoint_status > 0 .AND. izsep > 1 .AND. izsep < nz) st%zsep = zg(izsep)
     st%psi_sep = psep
     st%ip = ttcu
     st%ip_target = tcur
@@ -739,6 +744,35 @@ CONTAINS
     ierr = EQU_OK
   END FUNCTION equ_api_last_error
 
+  !-------------------------------------------------------------------
+  ! equ_last_warning : what the last run says of its result, one warning a
+  ! line; empty without a result. A run with a warning has not failed.
+  !-------------------------------------------------------------------
+  FUNCTION equ_api_last_warning(buf, buflen) RESULT(ierr) &
+           BIND(C, NAME="equ_last_warning")
+    CHARACTER(KIND=C_CHAR), DIMENSION(*), INTENT(INOUT) :: buf
+    INTEGER(C_INT), VALUE, INTENT(IN) :: buflen
+    INTEGER(C_INT) :: ierr
+    CHARACTER(LEN=WARN_LEN) :: text
+    INTEGER :: i, n
+    IF (.NOT. g_initialized) THEN
+       ierr = EQU_ERR_NOT_INIT
+       RETURN
+    END IF
+    IF (buflen < 1) THEN
+       ierr = EQU_ERR_INVALID
+       RETURN
+    END IF
+    text = ' '
+    IF (g_has_equilibrium) CALL run_warnings(text)
+    n = MIN(LEN_TRIM(text), buflen - 1)
+    DO i = 1, n
+       buf(i) = text(i:i)
+    END DO
+    buf(n + 1) = C_NULL_CHAR
+    ierr = EQU_OK
+  END FUNCTION equ_api_last_warning
+
   FUNCTION equ_api_finalize() RESULT(ierr) BIND(C, NAME="equ_finalize")
     INTEGER(C_INT) :: ierr
     g_initialized = .FALSE.
@@ -766,6 +800,108 @@ CONTAINS
   ! ===================================================================
 
   !-------------------------------------------------------------------
+  ! xpoint_status : iisep, or eqsep's reason why its point is no X point.
+  !-------------------------------------------------------------------
+  INTEGER FUNCTION xpoint_status()
+    USE equ_mod, ONLY: iisep, ixpnot
+    xpoint_status = iisep
+    ! -5 to -7 of a point that is none follow from that.
+    IF (ixpnot < 0) xpoint_status = ixpnot
+  END FUNCTION xpoint_status
+
+  !-------------------------------------------------------------------
+  ! run_warnings : what a run that did not fail has to say of its result
+  ! beyond fct_converged, from the solver's variables as the run left them.
+  !-------------------------------------------------------------------
+  SUBROUTINE run_warnings(text)
+    USE equ_mod, ONLY: isep, iisep, dsep, ttcu, nsumax, nsubnd, nuntrc, iadmax, eadmax, btv, bts
+    USE par_mod, ONLY: tcur
+    CHARACTER(LEN=*), INTENT(OUT) :: text
+    CHARACTER(LEN=160) :: why
+    INTEGER :: ixp
+
+    text = ' '
+    ixp = xpoint_status()
+    IF (isep /= 0 .AND. ixp <= 0) THEN
+       SELECT CASE (ixp)
+       CASE (-1, -2)
+          why = 'the search left the box in R; the boundary is that of ISEP = 0'
+       CASE (-3)
+          why = 'the search left the box in Z; the boundary is that of ISEP = 0'
+       CASE (-4)
+          why = 'the search stopped at its limit of 101 rows; the boundary '// &
+                TRIM(bnd('goes by the last of them'))
+       CASE (-5, -6)
+          why = 'the flux of the point found does not cross the row of the axis '// &
+                'inside the box'
+       CASE (-7)
+          why = 'no surface at DSEP = '//TRIM(rtoa(dsep))//' of the way to the axis '// &
+                'above the point found; the boundary is that of ISEP = 0'
+       CASE (-8)
+          why = 'the search starts beyond it, a fifth of the half height from the '// &
+                'axis (a lower ZWMX starts nearer); the boundary '//TRIM(bnd('goes by that row'))
+       CASE DEFAULT
+          why = 'status '//itoa(ixp)
+       END SELECT
+       CALL add('no X point for ISEP = '//itoa(isep)//': '//TRIM(why))
+    END IF
+    IF (tcur > 0.0_dp) THEN
+       IF (.NOT. (ABS(ttcu - tcur) <= IP_TOL * tcur)) &
+          CALL add('the plasma current is '//TRIM(rtoa(ttcu))//' MA for TCUR = '// &
+                   TRIM(rtoa(tcur))//': the FCT loop does not hold the current')
+    END IF
+    ! eqbnd's first branch, with fewer points than NSUMAX, sums the lengths of
+    ! the boundary's segments without their current (task-web-client#399).
+    IF (nsubnd > 0 .AND. nsubnd < nsumax) &
+       CALL add('NSUMAX = '//itoa(nsumax)//' is above the '//itoa(nsubnd)// &
+                ' points of the traced boundary: the plasma''s current on it is '// &
+                'then summed wrongly, and the result is another plasma; lower NSUMAX')
+    ! The pass that meets EADMAX leaves psi without eqsep's shift
+    ! (task-web-client#397). With EADMAX = 0 every pass is traced.
+    IF (iadmax > 1 .AND. eadmax > 0.0_dp) THEN
+       ! One such step can upset the later ones, which then miss EADMAX.
+       IF (nuntrc > 0) THEN
+          CALL add('IADMAX = '//itoa(iadmax)//' with EADMAX above 0: a pass of the '// &
+                   'vacuum fit that meets EADMAX is not traced, so the loop may not '// &
+                   'settle or end at another plasma; use IADMAX = 1, or EADMAX = 0')
+       ELSE IF (.NOT. (ABS(1.0_dp - bts/btv) < eadmax)) THEN
+          ! eqadj's ERROR is what the last pass started from, bts its result.
+          CALL add('EADMAX = '//TRIM(rtoa(eadmax))//' is not met in IADMAX = '// &
+                   itoa(iadmax)//' passes of the vacuum fit: R*B_t at the edge is off '// &
+                   'BTV by '//TRIM(rtoa(ABS(1.0_dp - bts/btv)))//' of it')
+       END IF
+    END IF
+
+  CONTAINS
+
+    ! With no surface at DSEP eqsep ends before it takes the row's flux off psi.
+    FUNCTION bnd(row) RESULT(s)
+      CHARACTER(LEN=*), INTENT(IN) :: row
+      CHARACTER(LEN=32) :: s
+      s = row
+      IF (iisep == -7) s = 'is that of ISEP = 0'
+    END FUNCTION bnd
+
+    SUBROUTINE add(msg)
+      CHARACTER(LEN=*), INTENT(IN) :: msg
+      IF (LEN_TRIM(text) == 0) THEN
+         text = msg
+      ELSE
+         text = TRIM(text)//ACHAR(10)//msg
+      END IF
+    END SUBROUTINE add
+
+  END SUBROUTINE run_warnings
+
+  ! Four digits, without the blanks.
+  FUNCTION rtoa(x) RESULT(s)
+    REAL(dp), INTENT(IN) :: x
+    CHARACTER(LEN=16) :: s
+    WRITE(s, '(1PG11.4)') x
+    s = ADJUSTL(s)
+  END FUNCTION rtoa
+
+  !-------------------------------------------------------------------
   ! check_inputs : the checks of design section 8, shared by equ_validate
   ! and equ_run. NREP counts what they report, FIRST is the first of them
   ! ('name: message'), DIAG takes the first DIAG_CAP. The callers pass no
@@ -775,9 +911,11 @@ CONTAINS
   SUBROUTINE check_inputs(nrep, first, diag, diag_cap)
     USE geo_mod, ONLY: nr, nz
     USE eqv_mod, ONLY: nv
-    USE equ_mod, ONLY: nsumax, isep, ieqmax, msetup, iodmax, iadmax, eodmax
+    USE equ_mod, ONLY: nsumax, isep, ieqmax, msetup, iodmax, iadmax, eodmax, &
+                       btv, dsep, eeqmax, bavmax
     USE par_mod, ONLY: rwmn, rwmx, zwmx, icp
-    USE vac_mod, ONLY: msfx, ncoil, ilimt, isvac, ivbnd, rcoil, zcoil, ccoil
+    USE vac_mod, ONLY: msfx, ncoil, ilimt, isvac, ivbnd, rcoil, zcoil, ccoil, &
+                       ivac, cvacwg
     USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
     USE aaa_mod, ONLY: iudsym, icvdm, nsfix
     USE cnt_mod, ONLY: ieqrd
@@ -790,6 +928,8 @@ CONTAINS
     REAL(dp) :: bx_rmin, bx_rmax, bx_z, rv(0:30), zv(0:30)
     CHARACTER(LEN=128) :: why
     CHARACTER(LEN=40) :: rz
+    INTEGER :: nmore
+    LOGICAL :: both_sides
 
     nrep = 0
     first = ' '
@@ -861,13 +1001,41 @@ CONTAINS
     IF (iodmax < 1) CALL rep('IODMAX', EQU_DIAG_OUT_OF_RANGE, 'IODMAX must be >= 1')
     IF (.NOT. (eodmax < 1.0_dp)) CALL rep('EODMAX', EQU_DIAG_OUT_OF_RANGE, &
          'EODMAX must be < 1 (eqode''s first error is 1)')
-    IF (iadmax < 0) CALL rep('IADMAX', EQU_DIAG_OUT_OF_RANGE, 'IADMAX must be >= 0')
+    ! With 0 no pass of the fit is done, and the coils' flux is never added.
+    IF (iadmax < 1) CALL rep('IADMAX', EQU_DIAG_OUT_OF_RANGE, 'IADMAX must be >= 1')
+    ! Inputs that run and cannot give a meaningful result.
+    ! With DSEP = 0 psi is 0 on the mesh point of the X point: eqtrc stops there.
+    IF (isep /= 0 .AND. .NOT. (dsep > 0.0_dp .AND. dsep < 1.0_dp)) CALL rep('DSEP', &
+         EQU_DIAG_OUT_OF_RANGE, 'DSEP must be > 0 and < 1: the part of the flux '// &
+         'between the X point and the axis that is left out')
+    IF (.NOT. (eeqmax > 0.0_dp)) CALL rep('EEQMAX', EQU_DIAG_OUT_OF_RANGE, &
+         'EEQMAX must be > 0: no step of the FCT loop meets it otherwise')
+    IF (.NOT. (bavmax > 0.0_dp)) CALL rep('BAVMAX', EQU_DIAG_OUT_OF_RANGE, &
+         'BAVMAX must be > 0: eqchk divides the loop''s error by it')
+    ! eqequ has cases for ICP(2) = 1 and 2, and takes 0 and below as "off".
+    ! Above 2 it scales p' to CP(1) and leaves FF' in its raw size.
+    IF (icp(2) > 2) CALL rep('ICP[2]', EQU_DIAG_OUT_OF_RANGE, &
+         'ICP(2)='//itoa(icp(2))//' must be 2 or below: eqequ would scale p'' and '// &
+         'not FF'' with it')
+    ! F is the root of its square (eqequ, eqeqv), so a negative BTV gave the
+    ! result of +BTV with ICP(2) = 0 and 1, and another plasma with 2.
+    IF (.NOT. (btv > 0.0_dp)) CALL rep('BTV', EQU_DIAG_OUT_OF_RANGE, &
+         'BTV must be > 0: the code does not keep the field''s sign')
+    DO n = 1, icvdm
+       IF (ivac(n) >= 0 .AND. .NOT. (cvacwg(n) >= 0.0_dp)) &
+          CALL rep('CVACWG['//itoa(n)//']', EQU_DIAG_OUT_OF_RANGE, &
+               'the weight of a fitted group must be >= 0: below, the fit moves '// &
+               'its current away from CVACST')
+    END DO
 
     ! --- the coil file, or with 'done' the coils in memory ---
     IF (TRIM(knamcoil) /= 'done') THEN
        why = ' '
-       CALL scan_coil_file(TRIM(knamcoil), why)
+       CALL scan_coil_file(TRIM(knamcoil), why, nmore)
        IF (LEN_TRIM(why) > 0) CALL rep('KNAMCOIL', EQU_DIAG_FILE_MISSING, why)
+       IF (nmore > 0) CALL rep('NCOIL['//itoa(nmore)//']', EQU_DIAG_INCONSISTENT_PAIR, &
+            'NCOIL='//itoa(ncoil(nmore))//': the coil file has another filament '// &
+            'after the last one read')
     ELSE
        ! The inputs' coils: after init the JT-60U groups 1..4, zeros in the
        ! others (a coil file a run read is not kept). A group with NCOIL > 0
@@ -899,7 +1067,8 @@ CONTAINS
     ! ELIPUP = 1.5 or ZPLA = 0.4 generate markers above the box). Only
     ! when nothing above was reported: eqchek indexes by these inputs.
     IF (nrep == 0) THEN
-       CALL eqchek_preview(jerr, bx_rmin, bx_rmax, bx_z, nmark, nivac, rv, zv)
+       CALL eqchek_preview(jerr, bx_rmin, bx_rmax, bx_z, nmark, nivac, rv, zv, &
+                           both_sides)
        IF (jerr == 3) CALL rep('IVAC', EQU_DIAG_INCONSISTENT_PAIR, &
             itoa(nivac)//' coil groups are fitted (IVAC(i)>=0, i>0) but there are '// &
             itoa(nmark)//' marker points (MSFX as eqchek leaves it)')
@@ -915,6 +1084,14 @@ CONTAINS
             EQU_DIAG_OUT_OF_RANGE, 'eqchek refuses the inputs (ierr='//itoa(jerr)//')')
        ! ierr 3 comes after the box is widened; -1 (eqflin) before it.
        IF (jerr == -1) RETURN
+       ! eqvac0 mirrors every filament. eqchek has a test of this, which
+       ! clears IUDSYM; it is skipped for coils from a file (eqflin sets
+       ! DEVNAM to DEVICE). The JT-60U coils in memory ('done') lie on both
+       ! sides and are left: their default case converges with IUDSYM = 1
+       ! only, with half the current in each filament of a fitted group.
+       IF (both_sides) CALL rep('IUDSYM', EQU_DIAG_INCONSISTENT_PAIR, &
+            'IUDSYM must be 0 (or give one side only): the coil file has filaments '// &
+            'above and below Z = 0, and each would be mirrored')
        IF (.NOT. (bx_rmin > 0.0_dp)) THEN
           WRITE(rz, '(ES10.3)', IOSTAT=ios) bx_rmin
           IF (ios /= 0) rz = '(not printable)'
@@ -969,20 +1146,27 @@ CONTAINS
   ! Solovev constants and nivac eqchek sets. eqchek prints its notes on
   ! unit 6, as in a run.
   !-------------------------------------------------------------------
-  SUBROUTINE eqchek_preview(jerr, bx_rmin, bx_rmax, bx_z, nmark, nivac_out, rv, zv)
+  SUBROUTINE eqchek_preview(jerr, bx_rmin, bx_rmax, bx_z, nmark, nivac_out, rv, zv, &
+                            both_sides)
     USE eqinit_mod, ONLY: eqflin, eqchek, knamcoil
+    USE aaa_mod, ONLY: iudsym, icvdm
     USE equ_mod, ONLY: asol, esol, ssol, qsol
-    USE vac_mod, ONLY: nivac, msfx, rvac, zvac
+    USE vac_mod, ONLY: nivac, msfx, rvac, zvac, ncoil, zcoil
     USE par_mod, ONLY: rwmn, rwmx, zwmx
     INTEGER, INTENT(OUT) :: jerr, nmark, nivac_out
     REAL(dp), INTENT(OUT) :: bx_rmin, bx_rmax, bx_z, rv(0:30), zv(0:30)
+    ! IUDSYM = 1 and the coil file (not 'done') has filaments above and below Z = 0.
+    LOGICAL, INTENT(OUT) :: both_sides
     REAL(dp) :: a_asol, a_esol, a_ssol, a_qsol
-    INTEGER :: a_nivac, ferr, ucoil
+    INTEGER :: a_nivac, ferr, ucoil, n
+    LOGICAL :: from_file, above, below
 
     a_asol = asol; a_esol = esol; a_ssol = ssol; a_qsol = qsol; a_nivac = nivac
     CALL stash_save
     ferr = 0
-    IF (TRIM(knamcoil) /= 'done') THEN
+    both_sides = .FALSE.
+    from_file = TRIM(knamcoil) /= 'done'
+    IF (from_file) THEN
        ucoil = free_unit()
        IF (ucoil < 0) THEN
           ferr = -1
@@ -991,6 +1175,16 @@ CONTAINS
        END IF
     END IF
     IF (ferr == 0 .AND. .NOT. equ_failed()) THEN
+       IF (from_file .AND. iudsym == 1) THEN
+          above = .FALSE.
+          below = .FALSE.
+          DO n = 1, icvdm
+             IF (ncoil(n) <= 0) CYCLE
+             above = above .OR. ANY(zcoil(1:ncoil(n), n) > 0.0_dp)
+             below = below .OR. ANY(zcoil(1:ncoil(n), n) < 0.0_dp)
+          END DO
+          both_sides = above .AND. below
+       END IF
        CALL eqchek(jerr)
     ELSE
        jerr = -1
@@ -1018,21 +1212,30 @@ CONTAINS
   ! scan_coil_file : does the file hold what eqflin will read (equinit.f90,
   ! eqflin): for each group n = 1..18 with NCOIL(n) > 0 a header line and
   ! NCOIL(n) lines of (3d10.3); then, if ILIMT > 0, a header line and
-  ! ILIMT lines of (2d10.3)? WHY is blank when it does.
+  ! ILIMT lines of (2d10.3)? WHY is blank when it does. NMORE is the last
+  ! group read when the next line is another filament
+  ! (R and weight, where a title or the end of the file belongs; the reads
+  ! take a blank Z for 0), else 0: in an earlier group that line is taken
+  ! for the next group's title, and the title for a filament, which the
+  ! reads refuse.
   !-------------------------------------------------------------------
-  SUBROUTINE scan_coil_file(fname, why)
+  SUBROUTINE scan_coil_file(fname, why, nmore)
     USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
     USE vac_mod, ONLY: ncoil, ilimt
     USE aaa_mod, ONLY: icvdm
     CHARACTER(LEN=*), INTENT(IN) :: fname
     CHARACTER(LEN=*), INTENT(OUT) :: why
-    INTEGER :: u, ios, n, nn
+    INTEGER, INTENT(OUT) :: nmore
+    INTEGER :: u, ios, n, nn, last
     CHARACTER(LEN=10) :: aname
     CHARACTER(LEN=80) :: r
+    CHARACTER(LEN=30) :: next
     REAL(dp) :: a, b, c
     LOGICAL :: there
 
     why = ' '
+    nmore = 0
+    last = 0
     r = host_file_refusal(fname)
     IF (LEN_TRIM(r) > 0) THEN
        why = 'the coil file '//fname//' '//TRIM(r)
@@ -1051,6 +1254,7 @@ CONTAINS
     END IF
     DO n = 1, icvdm
        IF (ncoil(n) <= 0) CYCLE
+       last = n
        READ(u, '(a10)', IOSTAT=ios) aname
        IF (ios /= 0) GOTO 800
        DO nn = 1, ncoil(n)
@@ -1074,6 +1278,14 @@ CONTAINS
           READ(u, '(2d10.3)', IOSTAT=ios) a, b
           IF (ios /= 0) GOTO 810
        END DO
+    ELSE IF (last > 0) THEN
+       READ(u, '(a30)', IOSTAT=ios) next
+       IF (ios == 0) THEN
+          IF (LEN_TRIM(next(1:10)) > 0 .AND. LEN_TRIM(next(21:30)) > 0) THEN
+             READ(next, '(3d10.3)', IOSTAT=ios) a, b, c
+             IF (ios == 0) nmore = last
+          END IF
+       END IF
     END IF
     CLOSE(u)
     RETURN
