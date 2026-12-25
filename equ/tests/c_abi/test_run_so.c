@@ -9,7 +9,7 @@
  * coildata.quest there (as equparm and coildata, the names the namelist
  * gives), runs mode 1 and writes a G-EQDSK file.
  *
- * Exit codes: 0 OK; 1..12 the step that failed; 90 dlopen; 91 an entry
+ * Exit codes: 0 OK; 1..13 the step that failed; 90 dlopen; 91 an entry
  * point missing; 92 the layout query missing; 93 the layout differs.
  */
 #include <stdio.h>
@@ -29,6 +29,7 @@ typedef int (*equ_get_state_fn)(equ_state_t *);
 typedef int (*equ_get_psi_rz_fn)(int, int, double *);
 typedef int (*equ_write_geqdsk_fn)(const char *, int);
 typedef int (*equ_last_error_fn)(char *, int);
+typedef int (*equ_last_warning_fn)(char *, int);
 typedef int (*equ_finalize_fn)(void);
 typedef int (*equ_state_abi_version_fn)(void);
 typedef size_t (*equ_state_size_fn)(void);
@@ -58,10 +59,10 @@ int main(void) {
 
     SYM(equ_init); SYM(equ_read_parm); SYM(equ_set_param); SYM(equ_set_param_str);
     SYM(equ_validate); SYM(equ_run); SYM(equ_get_state); SYM(equ_get_psi_rz);
-    SYM(equ_write_geqdsk); SYM(equ_last_error); SYM(equ_finalize);
+    SYM(equ_write_geqdsk); SYM(equ_last_error); SYM(equ_last_warning); SYM(equ_finalize);
     if (!f_equ_init || !f_equ_read_parm || !f_equ_set_param || !f_equ_set_param_str ||
         !f_equ_validate || !f_equ_run || !f_equ_get_state || !f_equ_get_psi_rz ||
-        !f_equ_write_geqdsk || !f_equ_last_error || !f_equ_finalize) {
+        !f_equ_write_geqdsk || !f_equ_last_error || !f_equ_last_warning || !f_equ_finalize) {
         fprintf(stderr, "an equ_* entry point is missing\n");
         return 91;
     }
@@ -105,6 +106,8 @@ int main(void) {
         fprintf(stderr, "equ_write_geqdsk: %s\n", msg);
         return 10;
     }
+    /* The example's IADMAX = 50 with EADMAX > 0 has a warning, cut to the buffer. */
+    if (f_equ_last_warning(msg, 20) != EQU_OK || strlen(msg) != 19) return 13;
     printf("OK: %s: QUEST mode 1: nr=%d nz=%d nv=%d nsu=%d fct_steps=%d "
            "converged=%d ip=%.5f MA q_axis=%.5f\n", path, st.nr, st.nz, st.nv,
            st.nsu, st.fct_steps, st.fct_converged, st.ip, st.q_axis);

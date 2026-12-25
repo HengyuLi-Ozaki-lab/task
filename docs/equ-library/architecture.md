@@ -39,7 +39,7 @@ python/equlib (ctypes)        C driver (equ_api.h)        MCP client
 
 `equ/equ_api.h` declares `equ_init`, `equ_read_parm`, `equ_set_param`,
 `equ_set_param_str`, `equ_validate`, `equ_run`, `equ_get_state`, `equ_get_psi_rz`,
-`equ_write_geqdsk`, `equ_last_error`, `equ_finalize`, `equ_state_abi_version`,
+`equ_write_geqdsk`, `equ_last_error`, `equ_last_warning`, `equ_finalize`, `equ_state_abi_version`,
 `equ_state_size`. Return codes are EQ's: 0 OK, 1 invalid, 2 not initialised,
 3 calculation failed, 4 not implemented. The diagnostic record of `equ_validate`
 is EQ's.
@@ -115,6 +115,12 @@ changes): counts, the run's mode, the last FCT loop's steps, convergence flag an
 error, axis, X point, current (computed and target), beta, li, q (on axis as
 `qqv(1)`, as `eqout` prints it), shape, volume, the coil currents, the grid, ten
 profiles on the flux surfaces (pressure in Pa) and the boundary.
+
+`equ_last_warning` gives what a run that did not fail says of its result, one sentence
+a line (`run_warnings` in `equ_api.f90`, from the solver's variables as the run left
+them), and is not part of the struct. The solver's own results are not changed by it:
+where the search of the X point ends at a point that is none, `eqsep` goes on as it
+did and sets `ixpnot`, and the state then has no X point.
 
 ## Tests
 

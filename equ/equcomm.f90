@@ -185,6 +185,8 @@
       integer   msetup,nsetup
       real*8    dsep,psep,rspmx,rspmn
       integer   isep,iisep,irsep,izsep
+      integer   ixpnot   ! 0, or why eqsep's point is no X point (<0)
+      integer   nsubnd   ! boundary points at the last call of eqbnd
       real*8    bets,beta,betj,betsc,betac,betjc
       real*8    ccpl,ttcu,qsurf,ttpr,ell,trg
       real*8    zzlp,zzli

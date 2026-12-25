@@ -1,0 +1,73 @@
+"""The search of the X point (eqsep): inputs that made it index outside its
+arrays (MS10-DP-ISSP/task-web-client#398) and points that are none (#400).
+
+A row of the search is taken as the X point when the next one, further from
+the axis, has a lower minimum of psi. The first row, nzh/5 rows from the
+axis, was taken without a look at the row before it, and the 101st as if the
+search had ended; the run then converged on them.
+"""
+from __future__ import annotations
+
+import pytest
+
+from equlib.tests._presets import run_apart
+from equlib.tests.conftest import requires_lib
+
+pytestmark = requires_lib
+
+EDGE = "too close to the edge of the box"
+
+ENDED_THE_PROCESS = [
+    # (case, inputs, what the error names)
+    ("iter01", {"MSFX": -6}, EDGE),
+    ("iter01", {"MSFX": 6}, EDGE),
+    ("iter01", {"MSFX": 17, "RMAJ": 6.2, "RPLA": 2.0, "ZPLA": 0.5, "ELIPUP": 0, "TRIG": 1}, EDGE),
+    (None, {"KNAMCOIL": "done", "YD": 0.7, "YH": 0.2}, EDGE),
+    ("quest", {"TCUR": 0.01}, "no closed surface"),
+]
+
+
+@pytest.mark.parametrize("case,params,cause", ENDED_THE_PROCESS,
+                         ids=["MSFX=-6", "MSFX=6", "TRIG=1", "YD=0.7", "TCUR=0.01"])
+def test_the_process_lives_and_the_error_names_the_cause(workdir, case, params, cause):
+    out = run_apart(workdir, case, **params)
+    assert out["validate"] == [] and out["alive"]
+    assert out["error"].startswith("EqulibCalculationFailedError") and cause in out["error"], out
+
+
+@pytest.mark.parametrize("case,params,status", [
+    # The box is 10 m high: the 25 rows between the axis and the first row are
+    # 0.98 m, past QUEST's X point at Z = -0.72 m.
+    ("quest", {"ZWMX": 5}, -8),
+    # The box ends at Z = -0.705 m, above the X point: the search stopped at
+    # its 101st row.
+    ("quest", {"ZWMX": 0.705}, -4),
+    # The surface DSEP asks for does not cross the X point's column.
+    ("iter01", {"DSEP": 0.9}, -7),
+], ids=["ZWMX=5", "ZWMX=0.705", "DSEP=0.9"])
+def test_a_point_that_is_none_is_said(workdir, case, params, status):
+    st = run_apart(workdir, case, **params)["state"]
+    assert st["xpoint_status"] == status
+    assert st["rsep"] == 0.0 and st["zsep"] == 0.0
+    assert any("X point" in w and "ISEP" in w for w in st["warnings"]), st["warnings"]
+
+
+def test_a_plasma_far_from_the_current_asked_for_is_said(workdir):
+    # DSEP = 0.5 finds ITER's X point and converges to 12.0 MA for TCUR = 15.
+    st = run_apart(workdir, "iter01", DSEP=0.5)["state"]
+    assert st["fct_converged"] == 1 and st["xpoint_status"] > 0
+    assert st["ip"] == pytest.approx(12.0, abs=0.1)
+    assert [w for w in st["warnings"] if "TCUR" in w], st["warnings"]
+
+
+@pytest.mark.parametrize("case,rsep,zsep", [("quest", 0.491, -0.721), ("iter01", 5.160, -3.395)])
+def test_a_found_x_point_has_no_warning(workdir, case, rsep, zsep):
+    st = run_apart(workdir, case)["state"]
+    assert st["fct_converged"] == 1 and st["xpoint_status"] > 0 and st["warnings"] == []
+    assert st["rsep"] == pytest.approx(rsep, abs=1e-3)
+    assert st["zsep"] == pytest.approx(zsep, abs=1e-3)
+
+
+def test_no_x_point_asked_for_no_warning(workdir):
+    st = run_apart(workdir, "iter01", ISEP=0)["state"]
+    assert st["fct_converged"] == 1 and st["warnings"] == []

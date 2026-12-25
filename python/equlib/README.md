@@ -51,6 +51,7 @@ with Equ() as equ:                  # equ_init: EQU's defaults (the JT-60U case)
 | `validate()` | every check of the inputs; a list of `EquDiag(param, code, message)` | -- |
 | `run(mode=1)` | mode 1 the program's `R`, mode 0 its first step; refuses with `validate`'s checks | `EqulibInvalidParamError`, `EqulibNotImplementedError`, `EqulibCalculationFailedError` |
 | `get_state()` | `EquState` of the last run | `EqulibInvalidParamError` before a run |
+| `warnings()` | what the last run says of its result without having failed (also `EquState.warnings`); `[]` without a run | -- |
 | `get_psi_rz()` | psi(R, Z) as numpy `[i_r, i_z]` | as above |
 | `write_geqdsk(path, overwrite=False)` | EQU's G-EQDSK writer (the program's `E`); a path over 80 characters is written from its directory | `EqulibInvalidParamError`, `EqulibCalculationFailedError` |
 | `last_error()`, `reset()`, `close()` | the library's last reason; `equ_init` again; `equ_finalize` | -- |
@@ -79,7 +80,7 @@ and a failed `read_parm` leave the run's result in place; a set that succeeds dr
 `q_axis`, `q_surf`, `q95`, `qqj`, `rmaj`, `rpla`, `elip`, `trig`, `el95`,
 `volume`); `cvac` (groups 0..18); `rg`, `zg`; `profiles` on the flux surfaces
 (`psi`, `psit`, `pressure` [Pa], `q`, `f` = R B_t, `vol`, `rminor`, `rcentre`,
-`kappa`, `delta`); the boundary `rsu`, `zsu`. `state.q_axis` and `state.pressure`
+`kappa`, `delta`); the boundary `rsu`, `zsu`; `warnings`. `state.q_axis` and `state.pressure`
 read through. `to_dict()` gives upper-case keys.
 
 ## What to know
@@ -87,6 +88,10 @@ read through. `to_dict()` gives upper-case keys.
 - **The FCT loop.** In both examples the last FCT loop ends at `IEQMAX` without
   meeting `EEQMAX` (`fct_converged` is 0, `erreq` 0.2 to 0.6). The program does not
   treat that as a failure, and neither does the library: look at the state.
+- **`warnings()`.** An X point asked for and not found, a current more than 2 % off
+  `TCUR`, an `NSUMAX` above the boundary's points, a vacuum fit with `IADMAX` above 1
+  that is not traced or misses `EADMAX`: each is a result of another plasma than the
+  inputs describe, and the run does not fail (`docs/sphinx/modules/equ/en/state.md`).
 - **G-EQDSK pressure is in MPa.** EQU's writer gives `pres` and `pprime` in MPa,
   not Pa (`prv` holds MPa); `write_geqdsk` writes the program's file unchanged. The
   state's `pressure` is in Pa.

@@ -53,7 +53,7 @@ typedef struct equ_state_t {
     int    mode;            /* mode of the run (0 or 1); -1 before one   */
     int    fct_steps;       /* steps of the last FCT loop                */
     int    fct_converged;   /* 1 when that loop met EEQMAX               */
-    int    xpoint_status;   /* iisep: > 0 an X point was found           */
+    int    xpoint_status;   /* > 0 an X point was found; else why not    */
     double erreq;           /* error of the last FCT loop                */
     double raxis, zaxis, psi_axis;
     double rsep, zsep, psi_sep;
@@ -127,7 +127,8 @@ int equ_validate(equ_diag_entry_t *diags, int cap, int *ndiag);
  * previous run overwrote is restored. EQU_ERR_INVALID: a check failed or
  * mode < 0; EQU_ERR_NOT_IMPL: mode > 1; EQU_ERR_CALC_FAILED: the solve
  * failed (equ_last_error). An FCT loop that ends at IEQMAX is not a
- * failure: the state's fct_converged says so. */
+ * failure: the state's fct_converged says so. What else a result has to
+ * say of itself, equ_last_warning has. */
 int equ_run(int mode);
 
 /* Fills *state (zeroed first). Before a successful run: EQU_OK, nr = 0. */
@@ -148,6 +149,13 @@ int equ_write_geqdsk(const char *path, int overwrite);
 
 /* The reason of the last failure, at most buflen-1 characters. */
 int equ_last_error(char *buf, int buflen);
+
+/* What the last run says of its result without having failed, one warning
+ * a line, at most buflen-1 characters (2047 hold them all): an X point
+ * asked for and not found, a plasma current more than 2 % off TCUR, an
+ * NSUMAX above the boundary's points, a vacuum fit with IADMAX > 1 that is
+ * not traced or misses EADMAX. "" when there is none, and without a result. */
+int equ_last_warning(char *buf, int buflen);
 
 int equ_finalize(void);
 

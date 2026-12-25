@@ -64,6 +64,18 @@ CASES = [
     ("MSETUP", -1, "MSETUP", OUT_OF_RANGE),
     ("IODMAX", -1, "IODMAX", OUT_OF_RANGE),
     ("IADMAX", -1, "IADMAX", OUT_OF_RANGE),
+    ("IADMAX", 0, "IADMAX", OUT_OF_RANGE),     # no pass of the fit: the coils' flux is never added
+    # Inputs that cannot give a meaningful run (task-web-client#400, #404).
+    ("DSEP", -0.1, "DSEP", OUT_OF_RANGE),
+    ("DSEP", 1.0, "DSEP", OUT_OF_RANGE),
+    ("BAVMAX", 0.0, "BAVMAX", OUT_OF_RANGE),
+    ("EEQMAX", 0.0, "EEQMAX", OUT_OF_RANGE),
+    ("EEQMAX", -1.0, "EEQMAX", OUT_OF_RANGE),
+    ("CVACWG[3]", -1.0, "CVACWG[3]", OUT_OF_RANGE),
+    ("ICP[2]", 3, "ICP[2]", OUT_OF_RANGE),
+    ("BTV", -0.64, "BTV", INCONSISTENT_PAIR),  # ICP[2] = 2
+    ("BTV", 0.0, "BTV", OUT_OF_RANGE),
+    ("NCOIL[6]", 3, "NCOIL[6]", INCONSISTENT_PAIR),   # the file has a fourth filament
     # QUEST's marker 2 is at Z = -0.70: outside |Z| < 0.6, and outside
     # eqchek's widened box too (1.2*ELIP*RPLA = 0.691 with RPLA from the markers).
     ("ZWMX", 0.6, "RVAC[2]", AFTER_DEP),
@@ -126,6 +138,9 @@ def test_validate_is_read_only(quest):
     ("RWMN", 0.30),   # marker 0 at R = 0.28: eqchek lowers RWMN to 0.208, the program runs
     ("ISEP", -1),     # the code uses the sign
     ("MSFX", 30),     # a positive MSFX: eqchek lowers it
+    ("DSEP", 0.0),
+    ("CVACWG[1]", -1.0),   # a fixed group: its weight is not read
+    ("NCOIL[6]", 0),       # the last group left out: a title follows, not a filament
 ])
 def test_accepted_inputs(quest, name, value):
     quest.set_param(name, value)
@@ -161,3 +176,38 @@ def test_validate_asks_again_past_its_capacity(quest, monkeypatch):
     full = quest.validate()
     monkeypatch.setattr(mod, "_DIAG_CAP", 2)
     assert quest.validate() == full and len(full) > 2
+
+
+def test_a_negative_btv_reverses_the_field_with_icp2_1(quest):
+    # The current profile is then given as <J/R>, which does not hold F.
+    quest.set_params({"ICP[2]": 1, "BTV": -0.64})
+    assert quest.validate() == []
+
+
+def test_iudsym_1_with_a_file_of_both_halves(workdir):
+    # EQU mirrors every filament of the file; its own test of this is skipped
+    # for coils from a file (eqflin sets DEVNAM to DEVICE).
+    stage("iter01", workdir)
+    with Equ() as equ:
+        equ.read_parm("equparm")
+        assert equ.validate() == []
+        equ.set_param("IUDSYM", 1)
+        found, diags = _has(equ.validate(), "IUDSYM", INCONSISTENT_PAIR)
+    assert found, diags
+
+
+@pytest.mark.parametrize("name", ["YD", "YH"])
+def test_the_last_marker_height_is_taken_for_every_shape(workdir, name):
+    # At 1 the argument of the root in eqchek is 0, and rounding could leave
+    # it just below: TRIG = 0.3 ran and 0.33 was refused.
+    stage("iter01", workdir)
+    with Equ() as equ:
+        equ.read_parm("equparm")
+        equ.set_params({"MSFX": 17, "RMAJ": 6.2, "RPLA": 2.0, "ZPLA": 0.5, "ELIPUP": 0, name: 1.0})
+        refused = []
+        for k in range(100):
+            equ.set_param("TRIG", k / 100)
+            refused += [(k / 100, d.message) for d in equ.validate()]
+        assert refused == []
+        equ.set_params({"TRIG": 0.3, name: 1.01})  # above the shape: no such point
+        assert any(d.param.startswith("RVAC[") for d in equ.validate())

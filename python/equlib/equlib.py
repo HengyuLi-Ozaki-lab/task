@@ -122,6 +122,18 @@ class Equ:
         self._lib.equ_last_error(buf, len(buf))
         return buf.value.decode("ascii", "replace")
 
+    def warnings(self) -> list[str]:
+        """What the last run says of its result without having failed; ``[]`` without one.
+
+        An X point asked for and not found, a plasma current more than 2 % off
+        ``TCUR``, an ``NSUMAX`` above the boundary's points, a vacuum fit with
+        ``IADMAX`` above 1 that is not traced or misses ``EADMAX``.
+        """
+        self._check_open()
+        buf = ctypes.create_string_buffer(2048)
+        self._raise("equ_last_warning", self._lib.equ_last_warning(buf, len(buf)))
+        return buf.value.decode("ascii", "replace").splitlines()
+
     def _raise(self, func: str, rc: int) -> None:
         if rc != 0:
             raise_for_rc(func, rc, self.last_error())
@@ -192,13 +204,13 @@ class Equ:
         self._raise(f"equ_run({mode})", self._lib.equ_run(mode))
 
     def get_state(self) -> EquState:
-        """The result of the last successful run."""
+        """The result of the last successful run, with its ``warnings()``."""
         self._check_open()
         st = _ffi.EquStateC()
         self._raise("equ_get_state", self._lib.equ_get_state(ctypes.byref(st)))
         if st.nr == 0:
             raise EqulibInvalidParamError("get_state: no equilibrium (run first)")
-        return EquState.from_c(st)
+        return EquState.from_c(st, self.warnings())
 
     def get_psi_rz(self):
         """psi(R, Z) as a numpy array indexed ``[i_r, i_z]``."""
