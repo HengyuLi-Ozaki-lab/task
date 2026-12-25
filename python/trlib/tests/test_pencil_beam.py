@@ -160,7 +160,8 @@ def test_a_call_does_not_depend_on_the_calls_before_it():
 
 
 def test_a_chord_through_the_first_mesh_point():
-    """20 mesh points: the chords 5 cm above and below the midplane cross the first (6 cm). It read RG(0)."""
+    """20 mesh points: the chords 5 cm above and below the midplane cross the first (6 cm). It read RG(0), which is
+    whatever memory holds there: this passed when it was 0, so it does not show the correction."""
     with Trlib() as tr:
         _set(tr, {**BEAM, "NRMAX": 20})
         tr.run(3)
@@ -201,7 +202,7 @@ def _absorbed_in_a_uniform_plasma(mu: float) -> float:
 def test_a_uniform_plasma_absorbs_by_the_beams_energy_per_nucleon(energy, density):
     """Deuterium of ``energy`` keV is energy/2 per nucleon. With the ion's energy in the fit the absorbed part is 8 to
     23 % lower. The 3 % are TRNBPB's own: 500 steps a chord, and it does not book what a chord loses to its last mesh
-    point and in the step at the tangent point."""
+    point and in the step at the tangent point. The total only: by mesh point it is further off (parameters.md)."""
     with Trlib() as tr:
         _set(tr, {**BEAM, "PNBENG": energy})
         tr.run(1)

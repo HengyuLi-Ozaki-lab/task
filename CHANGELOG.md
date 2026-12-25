@@ -767,7 +767,8 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
     stopping where the paper gives 1.63.
   - *The fit gets the energy per nucleon*, `PNBENG / PA[2]`; it got `PNBENG`. A deuterium beam is absorbed sooner: 1 MeV
     into an ITER-size plasma shines through at 0.03 of 33 MW, not 0.56.
-  - A tangency radius outside the plasma still ends in NaN; the condition is in the sphinx page `parameters.md`.
+  - As before: a tangency radius outside the plasma ends in NaN, and behind its innermost point a chord is booked about
+    one mesh point off, so the outermost mesh points get too little. The sphinx page `parameters.md` has both.
 - **TR: D-He3 fusion, `MDLNF` 5 and 6, runs** (`tr/trpnf.f90`, task-web-client #244). The logarithm of the reactivity's
   table was assigned the wrong way round, so the reactivity was 1 m^3/s at every temperature and a run failed in its first
   step. It is the table now, and equal to `tr/libnf.f90`'s. The alpha counts 3.6 MeV in the fusion power (it was 3.5, the

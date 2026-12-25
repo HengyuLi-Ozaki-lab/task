@@ -121,8 +121,8 @@ These act directly when `MDLKAI` is a constant-coefficient model
 |---|---|---|---|
 | `MDLNF` 1 to 4 (DT ON) | `WPT` | ⊕↑ | α-particle heating (3.5 MeV per reaction) |
 | `MDLNF` 5, 6 (DHe³ ON) | `WPT` | ⊕↑ | heating by the α particle and the proton (18.3 MeV per reaction) |
-| `MDLNF ∈ {2, 4, 6}` | `PN[2]`, `PN[3]` (D, T) | ↓ | DT burn consumes D and T |
-| `MDLNF ∈ {2, 4, 6}` | `PN[4]` (He) | ↑ | α-particle accumulation |
+| `MDLNF ∈ {2, 4, 6}` | `PN[2]`, `PN[3]` (D, T) | ↓ | DT burn consumes D and T (in the code with 1, 3 and 5: `parameters.md`) |
+| `MDLNF ∈ {2, 4, 6}` | `PN[4]` (He) | ↑ | α-particle accumulation (likewise) |
 
 ## How to use
 

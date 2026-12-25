@@ -414,6 +414,10 @@ the bootstrap-current Sauter model (`MDLJBS=5`) are active.
 | 5 | DHe³ (no particle source) |
 | 6 | DHe³ (with particle source) |
 
+In the code it is the other way round: 2, 4 and 6 set the source of particles (`SNF`) to 0, and 1, 3 and 5 keep it, which
+matters with `MDLEQN` 1; and the beam component is in 2 and 3 (`tr/trpnf.f90`). Which of the two is meant is a question for
+upstream.
+
 5 and 6 read deuterium from species 2 and He³ from species 3, and give the alpha to species 4: set `PA[3]` 3 and `PZ[3]`
 2. They do not check it. The fusion power counts the alpha (3.6 MeV) and the proton (14.7 MeV) and is passed to the
 plasma as if the alphas carried it all. The reactivity is a table from 1 to 1000 keV; below it the rate is that at 1 keV
@@ -497,8 +501,11 @@ Gaussian distribution centred at radius `PNBR0` with width `PNBRW`.
 With `MDLNB` 3 and 4 the beam is 10 by 10 chords through circular flux surfaces of radius `RA`, and the plasma stops it by
 the cross-section of Janev, Boley and Post (Nucl. Fusion 29 (1989) 2125), with the carbon and iron of `MDLIMP`. The fit
 takes the energy per nucleon, `PNBENG / PA[2]`, and is stated for 100 to 10⁴ keV; the default beam, 40 keV per nucleon, is
-below it. `PNBT` is the absorbed power, and `PNBTOT - PNBT` what shines through, with up to about 0.3 % of `PNBTOT` that
-the chord's bookkeeping leaves out. The chords lie at up to 0.45 m above and below the midplane, and those higher than
+below it. `PNBT` is the absorbed power, and `PNBTOT - PNBT` what shines through and what the chord's bookkeeping leaves
+out: what a chord loses in the mesh point it ends in. That was 0.1 to 0.6 % of `PNBTOT` with 50 and 20 mesh points and
+1.2 % with 10, but 11 % (50) and 25 % (20) for a beam that crosses the outermost centimetres only. Behind its innermost
+point a chord is booked about one mesh point off: the last two mesh points had 5 to 45 % less than they should where much
+of the beam passes that point, and those next to the innermost up to 35 %. The chords lie at up to 0.45 m above and below the midplane, and those higher than
 `RA` are left out. Each tangency radius has to be inside the plasma at the chord's height:
 `PNBRTG + 0.9 PNBRW < RR + sqrt(RA² - 0.45²)` for `RA` above 0.45 m. Beyond it the run ends in NaN.
 

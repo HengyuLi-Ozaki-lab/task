@@ -8,7 +8,8 @@ wrote three lines a mesh point to the log at every call.
 
 The checks are the table itself, the same table in ``tr/libnf.f90`` (``MODEL_PNF``'s, in cm^3/s and with base-10
 logarithms), and n_D n_He3 <sigma v> E for the power. One test per case (``parametrize``, never ``subTest``: under
-``--forked`` a failing ``subTest`` is reported as passed).
+``--forked`` a failing ``subTest`` is reported as passed). ``abs=0`` in the comparisons of reactivities: pytest's own
+absolute tolerance, 1e-12, is far above every one of them.
 """
 from __future__ import annotations
 
@@ -71,7 +72,7 @@ def _profile(tr, name: str, n: int):
 @pytest.mark.parametrize("t", KNOTS)
 def test_the_reactivity_is_the_table_at_its_points(t):
     with Trlib() as tr:
-        assert _sigma(tr._lib, t, t) == pytest.approx(TABLE[t], rel=1e-12)
+        assert _sigma(tr._lib, t, t) == pytest.approx(TABLE[t], rel=1e-12, abs=0)
 
 
 def test_the_reactivity_lies_between_the_neighbouring_points():
@@ -101,13 +102,13 @@ def test_the_reactivity_is_that_of_libnf():
         rate.restype, rate.argtypes = ctypes.c_double, [ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_double)]
         for t in np.geomspace(1.001, 999.0, 200):
             other = rate(ctypes.byref(ctypes.c_int(5)), ctypes.byref(ctypes.c_double(t)))
-            assert _sigma(lib, t, t) == pytest.approx(other, rel=1e-10), t
+            assert _sigma(lib, t, t) == pytest.approx(other, rel=1e-10, abs=0), t
 
 
 def test_the_temperature_is_the_reactions_mean():
     """(m_He3 T_D + m_D T_He3)/(m_D + m_He3), the temperature of the relative motion."""
     with Trlib() as tr:
-        assert _sigma(tr._lib, 10.0, 20.0) == pytest.approx(_sigma(tr._lib, 14.0, 14.0), rel=1e-14)
+        assert _sigma(tr._lib, 10.0, 20.0) == pytest.approx(_sigma(tr._lib, 14.0, 14.0), rel=1e-12, abs=0)
 
 
 def test_outside_the_table():
@@ -115,7 +116,7 @@ def test_outside_the_table():
     with Trlib() as tr:
         assert _sigma(tr._lib, 0.0, 0.0) == 0.0
         for t in (1e-3, 0.1, 0.999):
-            assert _sigma(tr._lib, t, t) == pytest.approx(TABLE[1.0], rel=1e-12)
+            assert _sigma(tr._lib, t, t) == pytest.approx(TABLE[1.0], rel=1e-12, abs=0)
         for t in (1001.0, 1200.0, 2000.0):
             assert 0.0 < _sigma(tr._lib, t, t) < TABLE[1000.0]
 
