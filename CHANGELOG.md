@@ -10,6 +10,13 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- **EQU library: a run says what is wrong with a result it does not refuse** (`equ_last_warning`, `Equ.warnings()`,
+  `EquState.warnings`, `WARNINGS` in `equ_mcp`'s state; task-web-client #397, #399, #400). One sentence each, `[]` for a
+  clean run: `ISEP` asks for an X point and none was found; the current is more than 2 % off `TCUR`; `NSUMAX` is above the
+  number of points of the traced boundary (QUEST with 601 of 576: 2.04 m^3 for 2.69 m^3); `IADMAX` is above 1 with
+  `EADMAX` above 0 and a pass of the fit was not traced, or the fit misses `EADMAX`. The algorithms behind the last
+  three are as they were: the questions are with upstream (k-yoshimi/task#344). `equ_state_t` is unchanged.
+
 - **TR: the thermal and the fast part of the stored energy by name, `WBULKT` and `WTAILT`** (task-web-client #362): two
   more named scalars (40 in all: `tr_get_scalar`, `Trlib.get_scalar`, `TrState.scalars` after `get_state`,
   `tot_get_scalar("tr:WBULKT")`, `tr_mcp`'s `get_state`) and two more history columns (56 in all; `GVT` 31 and 32).
@@ -531,6 +538,22 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- **EQU: coil filaments that fall on one mesh point add up** (`eqvac0`, `ISVAC` 0; task-web-client #402). Each filament
+  inside the box is moved to the nearest mesh point; the point kept the current of the last one only, and with `IUDSYM` 1
+  a filament on the mid-plane was there without its mirror image, while the flux on the edge of the box counted them
+  all. The inner coils of QUEST (1.300 MA) carried 0.815 MA on 33 x 33 points and 1.230 MA on 65 x 65; both carry
+  1.300 MA now. **Results change where filaments share a point**: on coarse meshes, and for JT-60U's coils (`KNAMCOIL`
+  `'done'`, EQU's default case) at 257 x 257 too. There, with `IUDSYM` 1, the flux map held 6.698 MA for the 6.613 MA of
+  its plasma and coils and now holds 6.642 for 6.642; the volume goes from 62.06 to 61.58 m^3 (61.69 with `ISVAC` 1,
+  which puts nothing on the mesh) and q95 from 4.968 to 4.937 (4.956). QUEST and ITER#1 (`equ/example`) are the same to
+  the bit at 129 and 257.
+- **EQU library: `validate()` and `equ_run` refuse more inputs** (task-web-client #398, #404). Most of them ended in an
+  error that did not name the input, or in another plasma: `IADMAX` 0, `DSEP` not above 0 or not below 1 with an `ISEP`,
+  `EEQMAX` or `BAVMAX` not above 0 (the loop cannot converge), `BTV` not above 0 (F is the root of its square, so the sign
+  was lost), `ICP[2]` above 2, a negative `CVACWG` of a fitted group, an `NCOIL` below the filaments its group has in the
+  coil file, and `IUDSYM` 1 with a coil file that has filaments above and below Z = 0. `EEQMAX` 0 was a way to run
+  `IEQMAX` steps whatever the error is: a value such as 1e-30 does that.
+
 - **TR: CDBM's form factor F(s, alpha) caps its curvature branch
   (task-web-client #305).** `TRCOFS` (`tr/trcoef.f90`: `MDLKAI` 31 to 34 and
   41 to 44, and the profile graph of F) and its copy `trcofs` in
@@ -773,6 +796,19 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   table was assigned the wrong way round, so the reactivity was 1 m^3/s at every temperature and a run failed in its first
   step. It is the table now, and equal to `tr/libnf.f90`'s. The alpha counts 3.6 MeV in the fusion power (it was 3.5, the
   D-T alpha's), as in the rest of the routine, and three debug lines a mesh point and call are gone from the log.
+- **EQU: inputs that passed `validate()` and ended the process** (task-web-client #398). The search of the X point
+  started outside the box when the axis was within a tenth of the box's height of its edge, and went past the axis when
+  the coils hold no plasma of the current asked for: both read out of bounds. They are errors with a message now
+  (`eqsep`, `eqtrc`).
+- **EQU: three kinds of points that are no X points are not reported as one** (task-web-client #400). `xpoint_status` was
+  above 0, with a position, when the search had left the box, had stopped at its limit of 101 rows or had taken its first
+  row, beyond the X point; it is -3, -4 or -8 now, and `rsep` and `zsep` are 0, in the program's output too. The boundary
+  such a run takes is as it was.
+- **EQU: values in the output** (task-web-client #405). The G-EQDSK header has the current of the plasma written, where it
+  had `TCUR`. `cvac[0]` keeps the shift of the X-point search (QUEST with `ISEP` 3 reported -0.0490 for -0.0044; psi was
+  right). The tables of `IEQOUT` have their first ten values and their factor. Generated markers with `YD` or `YH` 1 are
+  finite for every triangularity (some gave NaN). `equ/doc/equ-input-var-E` had the two signs of `msfx`, the unit of the
+  coil currents and two descriptions wrong.
 - **TOT: an `eq:` name reaches the EQ that TR solves with on the split build** (task-web-client #223). `libtotapi.so`
   set it in `libeqapi.so`'s EQ only, and `libtrapi.so` solves with an EQ of its own, so a `tr:MODELG` 9 run took EQ's
   defaults. It goes to both now; a run with `eq:NSGMAX` and `eq:NTGMAX` 64 equals the one through `trlib`, and the mono

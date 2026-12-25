@@ -56,13 +56,17 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
     "NR": _p("int", "mesh", 257, "grid points in R: 2**k+1 in 5..257 (the Buneman solver)"),
     "NZ": _p("int", "mesh", 257, "grid points in Z: 2**k+1 in 5..257 (the Buneman solver)"),
     "NV": _p("int", "mesh", 101, "flux surfaces, 3..101 (4.. with |ICP[1]| = 9)"),
-    "NSUMAX": _p("int", "mesh", 101, "most plasma-surface points the boundary routine eqbnd uses, "
-                 "3..1542; not the G-EQDSK file's count (the traced contour, nsu)"),
-    "IUDSYM": _p("int", "mesh", 0, "up-down symmetry: 1 symmetric, 0 not"),
+    "NSUMAX": _p("int", "mesh", 101,
+                 "most plasma-surface points the boundary routine eqbnd uses, 3..1542, fewer than the boundary"
+                 " has: above that the current on it is summed wrongly (the run's WARNINGS say so); not the "
+                 "G-EQDSK file's count (the traced contour, nsu)"),
+    "IUDSYM": _p("int", "mesh", 0,
+                 "up-down symmetry: 0 none, 1 symmetric: every filament is mirrored in Z = 0, so the coil file"
+                 " gives one half (a file with filaments on both sides is refused)"),
     "RWMN": _p("float", "mesh", 1.90, "R of the box's inner edge [m] (eqchek may lower it)"),
     "RWMX": _p("float", "mesh", 4.20, "R of the box's outer edge [m] (eqchek may raise it)"),
     "ZWMX": _p("float", "mesh", 1.20, "half height of the box, |Z| < ZWMX [m] (eqchek may raise it)"),
-    "BTV": _p("float", "plasma", 13.5, "R*B_t [T m]"),
+    "BTV": _p("float", "plasma", 13.5, "R*B_t [T m], > 0"),
     "TCUR": _p("float", "plasma", 2.0, "plasma current I_p [MA]"),
     "RMAJ": _p("float", "plasma", 3.05, "major radius [m]; derived from the markers when MSFX < 0"),
     "RPLA": _p("float", "plasma", 0.9, "minor radius [m]; derived from the markers when MSFX < 0"),
@@ -77,9 +81,8 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
     "QSUR": _p("float", "plasma", 3.0, "q at the surface used in the printed setup error only"),
     "XXLI": _p("float", "plasma", 1.0, "li used in the printed setup error only"),
     "ICP": _p("int[1..10]", "profile", [1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
-              "profile options: ICP[1] the p' and FF' forms (|ICP[1]| = 1, 2, 9, 11); "
-              "ICP[2] 0 trace only, >0 scale p' to beta_J = CP[1], 1 adjust F for <J/R>, "
-              "2 adjust F for <J.B>"),
+              "profile options: ICP[1] the p' and FF' forms (|ICP[1]| = 1, 2, 9, 11); ICP[2], 2 at most: 0 "
+              "trace only, >0 scale p' to beta_J = CP[1], 1 adjust F for <J/R>, 2 adjust F for <J.B>"),
     "CP": _p("float[1..10]", "profile", [0.1, 1.0, 1.0, 0, 0, 0, 0, 0, 0, 0.05],
              "profile coefficients: CP[1] the beta_J target, CP[2..10] the exponents of ICP[1]'s form"),
     "KNAMCOIL": _p("str[80]", "coils", "init",
@@ -90,10 +93,10 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
     "IVAC": _p("int[0..18]", "coils", [0, 1, 2] + [-1] * 16,
                "coil group mode: < 0 fixed current, >= 0 fitted; IVAC[0] the surface flux"),
     "NCOIL": _p("int[0..18]", "coils", [0, 70, 78, 26, 10] + [0] * 14,
-                "filaments of each coil group in the coil file, 0..100"),
+                "filaments of each coil group in the coil file, 0..100: as many as the file has"),
     "CVAC": _p("float[0..18]", "coils", [0.0] * 19, "coil currents [MA turn]; CVAC[0] the surface flux"),
     "CVACST": _p("float[0..18]", "coils", [0.0] * 19, "target coil currents of the fit [MA turn]"),
-    "CVACWG": _p("float[0..18]", "coils", [0.0] * 19, "weights of the targets in the fit"),
+    "CVACWG": _p("float[0..18]", "coils", [0.0] * 19, "weights of the targets in the fit, >= 0 for a fitted group"),
     "CVACT": _p("float[0..18]", "coils", [0.0] * 19,
                 "d CVAC / dt: used only by the menu's C, which the library does not run"),
     "ISVAC": _p("int", "coils", 0, "vacuum field: 0 through the grid, 1 direct Green's function"),
@@ -101,8 +104,12 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
                "marker points: < 0 given by RVAC/ZVAC (|MSFX| <= 29), > 0 generated from the shape (eqchek lowers it to 17, or 9 when symmetric)"),
     "RVAC": _p("float[0..30]", "boundary", [0.0] * 31, "R of the marker points [m]"),
     "ZVAC": _p("float[0..30]", "boundary", [0.0] * 31, "Z of the marker points [m]"),
-    "ISEP": _p("int", "boundary", 2, "X point: 0 none, 1 lower, 2 outer, 3 upper, 4 inner (-4..4: the sign is used)"),
-    "DSEP": _p("float", "boundary", 0.001, "separation between the X point and the last closed surface"),
+    "ISEP": _p("int", "boundary", 2,
+               "X point: 0 none, 1 lower, 3 upper; 2 (outer) and 4 (inner) are searched as 1 (-4..4: the "
+               "sign is used)"),
+    "DSEP": _p("float", "boundary", 0.001,
+               "part of the flux between the X point and the axis that is left outside the last closed "
+               "surface, 0 < DSEP < 1; not read with ISEP = 0"),
     "ILIMT": _p("int", "boundary", 0, "limiter points in the coil file: must be 0 in the library (eqlim's limiter branch reads unset variables)"),
     "IVBND": _p("int", "boundary", 0,
                 "must be 0: the vacuum boundary points it would count (RVBND, ZVBND) are not inputs"),
@@ -111,12 +118,14 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
     "MSETUP": _p("int", "convergence", 20, "steps of the setup loop at most"),
     "ESETUP": _p("float", "convergence", 1e-3, "convergence of the setup loop"),
     "IEQMAX": _p("int", "convergence", 20, "steps of the FCT loop at most"),
-    "EEQMAX": _p("float", "convergence", 1e-3, "convergence of the FCT loop"),
+    "EEQMAX": _p("float", "convergence", 1e-3, "convergence of the FCT loop, > 0"),
     "IODMAX": _p("int", "convergence", 10, "steps of the ODE iteration at most, >= 1"),
     "EODMAX": _p("float", "convergence", 1e-5, "convergence of the ODE iteration, < 1"),
-    "IADMAX": _p("int", "convergence", 1, "steps of the vacuum fit at most"),
-    "EADMAX": _p("float", "convergence", 1e-4, "convergence of the vacuum fit"),
-    "BAVMAX": _p("float", "convergence", 0.8, "FCT relaxation, upper bound"),
+    "IADMAX": _p("int", "convergence", 1,
+                 "passes of the vacuum fit at most, >= 1; above 1 with EADMAX > 0 the plasma of the last pass "
+                 "is not traced (the run's WARNINGS say so)"),
+    "EADMAX": _p("float", "convergence", 1e-4, "convergence of the vacuum fit; 0 does all IADMAX passes"),
+    "BAVMAX": _p("float", "convergence", 0.8, "FCT relaxation, upper bound, > 0"),
     "BAVMIN": _p("float", "convergence", 0.2, "FCT relaxation, lower bound"),
     "IEQOUT": _p("int[1..10]", "output", [5, 0, 0, 0, 0, 0, 0, 0, 0, 0],
                  "printing on unit 6: IEQOUT[2] >= 2 one line per step, IEQOUT[3] >= 1 the summary"),
@@ -127,7 +136,9 @@ _STATE_SCALARS = {
     "MODE": "mode of the run (0 or 1)",
     "FCT_STEPS": "steps of the last FCT loop",
     "FCT_CONVERGED": "1 when the last FCT loop met EEQMAX",
-    "XPOINT_STATUS": "> 0 an X point was found",
+    "XPOINT_STATUS": "> 0 an X point was found; else none (or not searched: ISEP = 0): -1, -2 the search left the "
+                     "box in R, -3 in Z, -4 it stopped at 101 rows, -5, -6 the point's flux does not cross the "
+                     "axis row in the box, -7 no surface at DSEP, -8 it started beyond the X point",
     "ERREQ": "error of the last FCT loop",
     "RAXIS": "R of the magnetic axis [m]", "ZAXIS": "Z of the magnetic axis [m]",
     "PSI_AXIS": "poloidal flux on axis", "RSEP": "R of the X point [m]",
@@ -160,6 +171,10 @@ STATE_SCHEMA: Dict[str, Any] = {
             "KAPPA": {"type": "array"}, "DELTA": {"type": "array"}}},
         "RSU": {"type": "array", "description": "R of the boundary (open polygon)"},
         "ZSU": {"type": "array"},
+        "WARNINGS": {"type": "array", "description": "what the run says of its result without having failed: an X "
+                     "point asked for and not found, a current more than 2 % off TCUR, NSUMAX above the boundary's "
+                     "points, a vacuum fit with IADMAX above 1 untraced or short of EADMAX; FCT_CONVERGED = 0 is "
+                     "not repeated here"},
     },
 }
 

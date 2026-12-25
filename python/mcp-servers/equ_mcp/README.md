@@ -34,7 +34,7 @@ File names (`read_parm`, `KNAMCOIL`, `write_geqdsk`) are relative to that direct
 | `set_params(params)` | several; a list fills an array from its lower bound, a dict `{index: value}` sets elements |
 | `validate` | every check of the inputs; `[]` when the run may start |
 | `run(mode=1)` | mode 1 the program's `R`, mode 0 its first step |
-| `get_state`, `get_psi_rz` | the results |
+| `get_state`, `get_psi_rz` | the results; `WARNINGS` in the state says what a run that did not fail has to say of them |
 | `write_geqdsk(path, overwrite=false)` | the program's G-EQDSK (pressure in MPa, as EQU writes it) |
 | `finalize` | close |
 | `describe_parameters`, `describe_state_schema` | names, types, defaults; the state's schema |

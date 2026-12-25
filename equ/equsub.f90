@@ -302,6 +302,7 @@
       real*8    cs(isrzdm), ds(isrzdm), flx(isrzdm), rs(isrzdm) &
               , s, sd, smax, ss, x, xx, zs(isrzdm)
 !=======================================================================
+      nsubnd=nsu
       if(nsu.lt.nsumax)then
        ns=nsu-1
        do n=1,ns
@@ -1475,7 +1476,7 @@
               , lc, mtime1, n
       real*8    cpu, curr(irdm), psi0, psir(irdm) &
               , rsep, rzmin &
-              , ssr(ivdm), tcv(ivdm), tpr, tps, x, y, zsep &
+              , tcv(ivdm), tpr, tps, x, y, zsep &
               , asp,betp,elipup_l,trigup_l,elipdw,trigdw,zlen
 !=======================================================================
       ttcu=tcu/cnmu0
@@ -1500,6 +1501,7 @@
       elipdw=(zaxis-zzsmin)/(zrsmax-zrsmin)*2.d0
       trigdw=(rmaj-rzsmin)/rpla
 !-----
+!     elip*2 may be meant as elip**2 (asked upstream: k-yoshimi/task#344).
       qqj=5.d0*rpla**2*btv/rmaj**2/ttcu*(1.d0+elip*2)/2.d0
 !-----------------------------------------------------------------------
       psi0=0.05d0*saxis
@@ -1623,8 +1625,13 @@
        endif
        rsep=0.d0
        zsep=0.d0
-       if(irsep.gt.1.and.irsep.lt.nr) rsep= rg(irsep)
-       if(izsep.gt.1.and.izsep.lt.nz) zsep= zg(izsep)
+       if(ixpnot.eq.0) then
+        if(irsep.gt.1.and.irsep.lt.nr) rsep= rg(irsep)
+        if(izsep.gt.1.and.izsep.lt.nz) zsep= zg(izsep)
+       else
+        write(ft06,'(2x,a,i3)') &
+             'no X point found; status (eqsep) =',ixpnot
+       endif
        write(ft06,13)rsep,zsep,rspmx,rspmn,psep
   13  format( &
         2x,'rsep  =',f10.5,2x,'zsep  =',f10.5/2x,'rspmx ='  ,f10.5 &
@@ -1652,7 +1659,6 @@
         call prnts(ft06,'arv ',arv ,nv,arv(nv))
         call prnts(ft06,'vlv ',vlv ,nv,vlv(nv))
         call prnts(ft06,'ssv ',ssv ,nv,ssv(nv))
-        call prnts(ft06,'ssr ',ssr ,nv,1.d0 )
         call prnts(ft06,'rrv ',rrv ,nv,rrv(nv))
         call prnts(ft06,'prv ',prv ,nv,prv( 1))
         call prnts(ft06,'qqv ',qqv ,nv, 1.d0)
@@ -1984,17 +1990,36 @@
       integer idz,ir,iz,i,is,jjsep,irsmx,j,irsmn,izsmn
       real*8 xsep,err,x,psi0,rsep,zsep
       integer kk,k,irend0,izend0,irend,izend
-      integer istep,istp,jstp
+      integer istep,istp,jstp,izfst
       real*8 sigcu
 !=======================================================================
+!     iisep > 0 is the mesh index of the row minimum the search ended on.
+!     ixpnot says when that is no X point; the run goes on with it as it
+!     always did, and the library reports it (equ_api.f90, xpoint_status):
+!       -3  the search left the box in Z (irsep=izsep=1, psi unchanged)
+!       -4  it stopped at its limit of 101 rows, still rising
+!       -8  the first row, nzh/5 rows from the axis: the row before it,
+!           towards the axis, is not lower, so an X point lies between
+!=======================================================================
+      ixpnot=0
       if(isep.eq.0)return
 !=======================================================================
       sigcu=1.d0
+!     The lower X point; the upper with 3. 2 (outer) and 4 (inner) are
+!     searched as 1 (asked upstream: k-yoshimi/task#344, EQU6).
       idz= 1
       if(iabs(isep).eq.3)idz=-1
 !-----
       ir=iraxis
       iz=izaxis-idz*nzh/5
+!     The first row off the box used to index psi out of bounds.
+      if(iz.lt.2.or.iz.gt.nz-1)then
+       write(6,*) '  stop at eqsep : the axis is too close to the box edge'
+       call equ_fail('eqsep: the magnetic axis is too close to the edge '// &
+            'of the box: the search of the X point would start outside it', 2)
+       return
+      endif
+      izfst=iz
       i=nr*(iz-1)+ir
       iisep=i
       psep=saxis
@@ -2068,14 +2093,43 @@
          if(iz.le. 1.or.iz.ge.nz)then
           irsep=1
           izsep=1
+          ixpnot=-3
           return
          endif
         endif
        endif
 !-----
-       if(istep.ge.100)jstp=1
+       if(istep.ge.100.and.jstp.eq.0)then
+        jstp=1
+        ixpnot=-4
+       endif
        istep=istep+1
       enddo
+!---------------------------------------------------------------------
+!     The first row is an X point only if psi rises to it from the axis.
+      if(ixpnot.eq.0.and.izsep.eq.izfst)then
+       ir=irsep
+       i=nr*(izsep+idz-1)+ir
+       istp=0
+       do while(istp.eq.0)
+        if(ir.gt.2.and.sigcu*psi(i-1).lt.sigcu*psi(i))then
+         i=i-1
+         ir=ir-1
+        else
+         istp=1
+        endif
+       enddo
+       istp=0
+       do while(istp.eq.0)
+        if(ir.lt.nr-1.and.sigcu*psi(i+1).lt.sigcu*psi(i))then
+         i=i+1
+         ir=ir+1
+        else
+         istp=1
+        endif
+       enddo
+       if(sigcu*psi(i).ge.sigcu*psep)ixpnot=-8
+      endif
 !---------------------------------------------------------------------
       i=nr*(izaxis-1)+iraxis-1
       j=iraxis
@@ -2158,6 +2212,15 @@
       k=0
       do while(istp.eq.0) 
        kk=k
+!      psi0 past the axis: no surface of this X point's plasma is closed.
+!      eqtrc then used to index hdv below 1.
+       if(k.gt.1000)then
+        write(6,*) '  stop at eqsep : no closed surface inside the X point'
+        call equ_fail('eqsep: there is no closed surface between the X '// &
+             'point and the magnetic axis: the coils do not hold a '// &
+             'plasma of this current', 2)
+        return
+       endif
        psi0=1.d-03*saxis*DBLE(k)
        call eqtrc(psi0,raxis,zaxis,-1,0,irend,izend)
        if(equ_failed()) return
@@ -2178,12 +2241,8 @@
         irend0=irend
         izend0=izend
         k=k+1
-        if(k.gt.10000)istp=-1
        endif
       enddo
-      if(istp.eq.-1)then
-       write(6,fmt='(1x,i4,1pd10.3,2i4)')k,psi0,irend,izend
-      endif
       if(kk.gt.0)then
        do i=1,nrz
         psi(i)=psi(i)-psi0
@@ -2341,7 +2400,15 @@
 !-----------------------------------------------------------------------
 !..INITIALIZE LINE INTEGRALS
 
-      n=(saxis-psi0)/saxis*DBLE(nv-1)+1.d0
+!     The test is on the real, before INT, so that a NaN is refused too.
+      x=(saxis-psi0)/saxis*DBLE(nv-1)+1.d0
+      if(.not.(x.ge.1.d0.and.x.lt.DBLE(nv+1)))then
+       write(6,*) '  stop at eqtrc : psi of the surface is out of range'
+       call equ_fail('eqtrc: psi of the surface to be traced is not '// &
+            'between the magnetic axis and the boundary', 2)
+       return
+      endif
+      n=x
       f=hdv(n)/aav(n) 
       ff=f*f
 
@@ -2601,6 +2668,7 @@
         r2m2=r2m*r2m
         r2m3=r2m*r2m2
         r2m4=r2m*r2m3
+!       r2m**4, not **5 (asked upstream: k-yoshimi/task#344).
         r2m5=r2m*r2m3
         i=i+1
 
@@ -2693,7 +2761,10 @@
         if(iz.eq.nz)iz=nzm
         i=(iz-1)*nr+ir
         izz= 2*nzh-iz
-        rcu(i)=rg(ir)*cs(ns)/drz
+!       Filaments moved to one point add up; so do one on the mid-plane
+!       and its mirror image, which the boundary flux below counts too.
+        rcu(i)=rcu(i)+rg(ir)*cs(ns)/drz
+        if(iudsym.eq.1.and.iz.eq.nzh)rcu(i)=rcu(i)+rg(ir)*cs(ns)/drz
         if(device.ne.devnam) &
          write(ft06, &
           '(10x,a33,i1,a1,i2,a8,f10.5,a1,f10.5,a5,f10.5,a1,f10.5,a1)') &
