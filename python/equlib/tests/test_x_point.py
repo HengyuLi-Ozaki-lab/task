@@ -81,16 +81,20 @@ def test_no_x_point_asked_for_no_warning(workdir):
 
 
 @requires_program
-@pytest.mark.parametrize("zwmx,said", [(None, False), (5, True)])
-def test_the_program_prints_no_coordinates_of_a_point_that_is_none(workdir, zwmx, said):
-    parm = stage("quest", workdir)
-    if zwmx:
-        text, n = re.subn(r"ZWMX\s*=\s*1.30", f"ZWMX = {zwmx}", parm.read_text())
-        assert n == 1
-        parm.write_text(text)
-    out = subprocess.run([str(PROGRAM)], cwd=workdir, input="R\nQ\n", capture_output=True,
-                         text=True, timeout=110).stdout
-    points = re.findall(r"rsep  =\s*(\S+)\s+zsep  =\s*(\S+)", out)
-    assert points
-    assert all((float(r) == 0 and float(z) == 0) is said for r, z in points), points
-    assert ("no X point" in out) is said
+@pytest.mark.parametrize("case,name,value,status", [
+    ("quest", None, None, 1), ("quest", "ZWMX", 5, -8), ("iter01", "DSEP", 0.9, -7),
+])
+def test_the_program_prints_no_coordinates_of_a_point_that_is_none(workdir, case, name, value, status):
+    parm = stage(case, workdir)
+    text = parm.read_text()
+    for key, x in [("IADMAX", 1)] + [(name, value)] * bool(name):
+        text, n = re.subn(rf"(?i)\b{key}\s*=\s*[-+.\dE]+", f"{key} = {x}", text)
+        assert n == 1, key
+    parm.write_text(text)
+    r = subprocess.run([str(PROGRAM)], cwd=workdir, input="R\nQ\n", capture_output=True, text=True, timeout=110)
+    assert r.returncode == 0 and "error stop" not in r.stdout, r.stdout[-500:]   # it ends with 0 then too
+    points = re.findall(r"rsep  =\s*(\S+)\s+zsep  =\s*(\S+)", r.stdout)
+    # The last one is the result's; the others are those of the preparation.
+    assert len(points) > 1 and [float(x) != 0 for x in points[-1]] == [status > 0] * 2, points
+    said = re.findall(r"no X point found; status \(eqsep\) =\s*(-?\d+)", r.stdout)
+    assert (said[-1:] == [str(status)]) if status < 0 else not said
