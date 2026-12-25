@@ -119,7 +119,8 @@ These act directly when `MDLKAI` is a constant-coefficient model
 
 | Input | Mainly affected output | Direction | Physical basis |
 |---|---|---|---|
-| `MDLNF ≥ 1` (DT ON) | `WPT` | ⊕↑ | α-particle heating (3.5 MeV per reaction) |
+| `MDLNF` 1 to 4 (DT ON) | `WPT` | ⊕↑ | α-particle heating (3.5 MeV per reaction) |
+| `MDLNF` 5, 6 (DHe³ ON) | `WPT` | ⊕↑ | heating by the α particle and the proton (18.3 MeV per reaction) |
 | `MDLNF ∈ {2, 4, 6}` | `PN[2]`, `PN[3]` (D, T) | ↓ | DT burn consumes D and T |
 | `MDLNF ∈ {2, 4, 6}` | `PN[4]` (He) | ↑ | α-particle accumulation |
 
