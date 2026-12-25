@@ -208,13 +208,11 @@
          TE   = RT(NR,1)
          TD   = RT(NR,2)
          THe3 = RT(NR,3)
-         write(6,*) NR,TE,TD,THe3
          SS = SIGMADHe3(TD,THe3)
          SNF(NR) = SS*RN(NR,2)*RN(NR,3)*1.D20
          PNF(NR) = SNF(NR)*(3.5D3+14.7D3)*RKEV*1.D20  ! proton energy added
                                                       ! for simplicity
          IF(MOD(MDLNF,2).EQ.0) SNF(NR) = 0.D0
-         WRITE(6,*) NR,PNF(NR)
       ENDDO
 
       DO NR=1,NRMAX
@@ -241,7 +239,6 @@
          PFCL(NR,2)=(VCD3 /VC3)*HYF*PFIN(NR)
          PFCL(NR,3)=(VCHe3/VC3)*HYF*PFIN(NR)
          PFCL(NR,4)=(VCA3 /VC3)*HYF*PFIN(NR)
-         WRITE(6,*) NR,PFCL(NR,1)
       ENDDO
 
       RETURN
@@ -273,7 +270,7 @@
          
          DO NX=1,10
             RENGL(NX)=LOG(RENG(NX))
-            RRATE(NX)=LOG(RRATEL(NX))
+            RRATEL(NX)=LOG(RRATE(NX))
          ENDDO
          CALL SPL1D(RENGL,RRATEL,DIFF,URRATE,10,0,IERR)
          IF(IERR.NE.0) WRITE(6,*) 'XX SIGMADHe3: SPL1D: IERR=',IERR
