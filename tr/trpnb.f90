@@ -78,21 +78,25 @@
 
       IF(PNBTOT.LE.0.D0) RETURN
 
+!     The end of a session deallocates GPNB (DEALLOCATE_TRCOMM), and
+!     NRNBMAX_save outlives it: allocate GPNB again in the next one.
+      IF(.NOT.ALLOCATED(GPNB)) NRNBMAX_save=0
+
       ALLOCATE(AR(NRNBMAX))
       IF(NRNBMAX.NE.NRNBMAX_save) THEN
          IF(ALLOCATED(GPNB)) DEALLOCATE(GPNB)
          ALLOCATE(GPNB(4*NRMAX,NRNBMAX))
-         sum=0.D0
-         DO NRNB=1,NRNBMAX
-            x=2.D0*(DBLE(NRNB)/DBLE(NRNBMAX+1)-0.5D0)  ! -1.0..1.0
-            AR(NRNB)=EXP(-3.D0*x**2)
-            sum=sum+AR(NRNB)
-         END DO
-         DO NRNB=1,NRNBMAX
-            AR(NRNB)=AR(NRNB)/sum
-         END DO
          NRNBMAX_save=NRNBMAX
       END IF
+      sum=0.D0
+      DO NRNB=1,NRNBMAX
+         x=2.D0*(DBLE(NRNB)/DBLE(NRNBMAX+1)-0.5D0)  ! -1.0..1.0
+         AR(NRNB)=EXP(-3.D0*x**2)
+         sum=sum+AR(NRNB)
+      END DO
+      DO NRNB=1,NRNBMAX
+         AR(NRNB)=AR(NRNB)/sum
+      END DO
       SNB(1:NRMAX) = 0.D0
       GPNB(1:4*NRMAX,1:NRNBMAX) = 0.0
 
@@ -132,7 +136,7 @@
 !           2 : median center of beam line
 
       USE TRCOMM, ONLY : ANC, ANFE, DR, DVRHO, GBAN, GBL, GBP1, GBR, GBRH, GPNB, &
-           &             NLMAX, NRMAX, PNBENG, PNBTOT, PZC, &
+           &             NLMAX, NRMAX, PA, PNBENG, PNBTOT, PZC, &
            &             PZFE, RA, RG, RKEV, RN, RR, RT, SNB, rkind
       IMPLICIT NONE
       integer, intent(in) :: J
@@ -197,7 +201,11 @@
 
       P1SUM = 0.D0
       RG1=(RG(IM  )*RA)**2-VY**2
-      RG2=(RG(IM-1)*RA)**2-VY**2
+      IF(IM > 1) THEN
+         RG2=(RG(IM-1)*RA)**2-VY**2
+      ELSE
+         RG2=0.D0 ! inner edge of the first cell is the magnetic axis
+      ENDIF
       IF(RG2 < 0.D0) RG2=0.D0 ! Turn-around point
       IF(I > 0) THEN
          RADIUS1 = RR+SQRT(RG1) ! First LFS
@@ -232,7 +240,8 @@
       GBAN(IDL,J)=GUCLIP(ANL)
 
       ! Calculate beam stopping cross-section
-      CALL TRBSCS(DEX,TEX,PNBENG,DCX,DFX,DOX,ZCX,ZFX,ZOX,SGM)
+      ! (the fit takes the energy per nucleon; PNBENG is the ion's, species 2 as in TRAJNB)
+      CALL TRBSCS(DEX,TEX,PNBENG/PA(2),DCX,DFX,DOX,ZCX,ZFX,ZOX,SGM)
 
       P1=(DEX*0.1D0)*SGM*ANL*DL
       GBP1(IDL,J)=GUCLIP(P1)
@@ -362,7 +371,7 @@
       INTEGER          ::  I, J, K
       REAL(rkind)             ::  S1, S2, S3, S4
       REAL(rkind),DIMENSION(2,3,2):: A
-      REAL(rkind),DIMENSION(2,3,2):: C, F, O
+      REAL(rkind),DIMENSION(3,2,2):: C, F, O
 
 !     DATA FORMAT FOR A           DATA FORMAT FOR B
 !         111  211  121  221          111  211  311  121
@@ -397,8 +406,8 @@
       ENDDO
       ENDDO
       ENDDO
-      DO I=1,2
-      DO J=1,3
+      DO I=1,3
+      DO J=1,2
       DO K=1,2
          S2=S2+C(I,J,K)*(LOG(EB))**(I-1)*(LOG(ANEX))**(J-1)*(LOG(TEX))**(K-1)
          S3=S3+F(I,J,K)*(LOG(EB))**(I-1)*(LOG(ANEX))**(J-1)*(LOG(TEX))**(K-1)

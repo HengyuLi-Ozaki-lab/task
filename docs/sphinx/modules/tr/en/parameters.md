@@ -414,6 +414,15 @@ the bootstrap-current Sauter model (`MDLJBS=5`) are active.
 | 5 | DHe³ (no particle source) |
 | 6 | DHe³ (with particle source) |
 
+In the code it is the other way round: 2, 4 and 6 set the source of particles (`SNF`) to 0, and 1, 3 and 5 keep it, which
+matters with `MDLEQN` 1; and the beam component is in 2 and 3 (`tr/trpnf.f90`). Which of the two is meant is a question for
+upstream.
+
+5 and 6 read deuterium from species 2 and He³ from species 3, and give the alpha to species 4: set `PA[3]` 3 and `PZ[3]`
+2. They do not check it. The fusion power counts the alpha (3.6 MeV) and the proton (14.7 MeV) and is passed to the
+plasma as if the alphas carried it all. The reactivity is a table from 1 to 1000 keV; below it the rate is that at 1 keV
+(1e-32 m³/s), above it the fit is extrapolated.
+
 `MODEL_PNF`:
 
 | Value | Reactions | Count | In the solve |
@@ -479,15 +488,27 @@ calculation code directly.
 
 ## 9. NBI (Neutral Beam Injection)
 
-Active when `MDLNB ≥ 1`. The deposited power follows a Gaussian
-distribution centred at radius `PNBR0` with width `PNBRW`.
+Active when `MDLNB ≥ 1`. With `MDLNB` 1 and 2 the deposited power follows a
+Gaussian distribution centred at radius `PNBR0` with width `PNBRW`.
 
 | Name | Type | Default | Unit | Meaning |
 |---|---|---|---|---|
 | `PNBR0`  | double | 0.0  | m | radial centre of power deposition |
-| `PNBRW`  | double | 0.5  | m | radial width of power deposition |
-| `PNBENG` | double | 80.0 | keV | beam energy |
+| `PNBRW`  | double | 0.5  | m | radial width of power deposition; with `MDLNB=3` / `4` the half width of the beam about `PNBRTG` |
+| `PNBENG` | double | 80.0 | keV | beam energy, of one ion |
 | `PNBRTG` | double | 3.0  | m | tangency radius (used when `MDLNB=3` / `4`) |
+
+With `MDLNB` 3 and 4 the beam is 10 by 10 chords through circular flux surfaces of radius `RA`, and the plasma stops it by
+the cross-section of Janev, Boley and Post (Nucl. Fusion 29 (1989) 2125), with the carbon and iron of `MDLIMP`. The fit
+takes the energy per nucleon, `PNBENG / PA[2]`, and is stated for 100 to 10⁴ keV; the default beam, 40 keV per nucleon, is
+below it. `PNBT` is the absorbed power, and `PNBTOT - PNBT` what shines through and what the chord's bookkeeping leaves
+out: what a chord loses in the mesh point it ends in. That was up to about 0.5, 1.4 and 4 % of `PNBTOT` with 50, 20 and
+10 mesh points (it can be slightly below 0), but 11 % (50) and 25 % (20) for a beam that crosses the outermost centimetres
+only. Behind its innermost point a chord is booked about one mesh point off. Where much of the beam passes that point, the
+last two mesh points had up to 45 % less than they should, and those next to the innermost up to 40 to 70 % more or 35 %
+less. The chords lie at up to 0.45 m above and below the midplane, and those higher than `RA` are left out. Each tangency
+radius has to be inside the plasma at the chord's height: `PNBRTG + 0.9 PNBRW < RR + sqrt(RA² - 0.45²)` for `RA` above
+0.45 m. Beyond it the run ends in NaN.
 
 ## 10. ICRF (Ion Cyclotron Range of Frequencies)
 

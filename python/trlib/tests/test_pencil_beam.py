@@ -1,0 +1,254 @@
+"""The pencil-beam NBI, ``MDLNB`` 3 and 4 with ``PNBTOT`` above 0 (``tr/trpnb.f90``; task-web-client #261).
+
+``TRNBIB`` sends ``NRNBMAX**2`` chords (10 by 10) through circular flux surfaces, ``TRNBPB`` follows one chord in 500
+steps and books what it loses to the mesh points, and ``TRBSCS`` is the stopping cross-section of Janev, Boley and Post,
+Nucl. Fusion 29 (1989) 2125: eq. (24) for a hydrogen plasma, eq. (25) for its impurities.
+
+What was wrong:
+
+* ``TRNBIB`` allocated the chord weights at every call and set them only when the number of chords changed, at the first
+  call of a process. Every later call used memory that was never set (on macOS the beam deposited nothing: ``PNBT`` 0
+  from the second row of the history on).
+* A chord through the first mesh point read ``RG(0)``.
+* A second session in one process wrote into ``GPNB``, which the end of the first had deallocated.
+* ``TRBSCS`` declared the coefficients of eq. (25), listed in the order of a (3,2,2) array, as (2,3,2), and summed them
+  so: eight of the twelve multiplied the wrong powers.
+* ``TRNBPB`` gave ``TRBSCS`` the energy of the beam ion where the fit takes the energy per nucleon.
+
+The checks are the paper's formula evaluated here, the closed form of the attenuation in a uniform plasma, and the
+energy balance; no recorded numbers. One test per case (``parametrize``, never ``subTest``: under ``--forked`` a failing
+``subTest`` is reported as passed). One ``NRMAX`` per process.
+"""
+from __future__ import annotations
+
+import ctypes
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+HERE = Path(__file__).resolve()
+PYTHON_ROOT = HERE.parents[2]
+if str(PYTHON_ROOT) not in sys.path:
+    sys.path.insert(0, str(PYTHON_ROOT))
+
+from trlib import Trlib  # noqa: E402
+from trlib import _ffi as _tr_ffi  # noqa: E402
+
+pytestmark = [
+    pytest.mark.forked,
+    pytest.mark.skipif(not _tr_ffi._default_lib_path().exists(),
+                       reason=f"libtrapi.so not found at {_tr_ffi._default_lib_path()}"),
+]
+
+POWER = 10.0                                        # PNBTOT, MW
+BEAM = {"MDLNB": 3, "PNBTOT": POWER}                # on tr_init's plasma: RR 3 m, RA 1.2 m, 5e19 m^-3, D, 80 keV
+# An ITER-size plasma, and 2 MeV deuterium tangent at 5.3 m: about 2 % of it shines through.
+ITER = {"RR": 6.2, "RA": 2.0, "RKAP": 1.7, "BB": 5.3, "RIPS": 15.0, "RIPE": 15.0, "NSMAX": 2, "PA[2]": 2.0,
+        "PZ[2]": 1.0, "PN[1]": 1.0, "PN[2]": 1.0, "PNS[1]": 0.3, "PNS[2]": 0.3, "PT[1]": 20.0, "PT[2]": 18.0,
+        "PTS[1]": 1.0, "PTS[2]": 1.0, "MDLNB": 3, "PNBENG": 2000.0, "PNBRTG": 5.3, "PNBRW": 0.3, "PNBTOT": 33.0}
+CARBON = {"MDLIMP": 2, "PNC": 1.0 / 30.0}           # n_C = n_e/30: Zeff 2 where the carbon is fully stripped
+
+# Table III (A_ijk) and Table IV (B_ijk) of the paper, by their subscripts.
+A = {(1, 1, 1): 4.40, (2, 1, 1): 2.30e-1, (1, 2, 1): 7.46e-2, (2, 2, 1): -2.55e-3, (1, 3, 1): 3.16e-3,
+     (2, 3, 1): 1.32e-3, (1, 1, 2): -2.49e-2, (2, 1, 2): -1.15e-2, (1, 2, 2): 2.27e-3, (2, 2, 2): -6.20e-4,
+     (1, 3, 2): -2.78e-5, (2, 3, 2): 3.38e-5}
+B = {"C": {(1, 1, 1): -1.49, (2, 1, 1): 5.18e-1, (3, 1, 1): -3.36e-2, (1, 2, 1): -1.19e-1, (2, 2, 1): 2.92e-2,
+           (3, 2, 1): -1.79e-3, (1, 1, 2): -1.54e-2, (2, 1, 2): 7.18e-3, (3, 1, 2): 3.41e-4, (1, 2, 2): -1.50e-2,
+           (2, 2, 2): 3.66e-3, (3, 2, 2): -2.04e-4},
+     "O": {(1, 1, 1): -1.41, (2, 1, 1): 4.77e-1, (3, 1, 1): -3.05e-2, (1, 2, 1): -1.08e-1, (2, 2, 1): 2.59e-2,
+           (3, 2, 1): -1.57e-3, (1, 1, 2): -4.08e-4, (2, 1, 2): 1.57e-3, (3, 1, 2): 7.35e-4, (1, 2, 2): -1.38e-2,
+           (2, 2, 2): 3.33e-3, (3, 2, 2): -1.86e-4},
+     "Fe": {(1, 1, 1): -1.03, (2, 1, 1): 3.22e-1, (3, 1, 1): -1.87e-2, (1, 2, 1): -5.58e-2, (2, 2, 1): 1.24e-2,
+            (3, 2, 1): -7.43e-4, (1, 1, 2): 1.06e-1, (2, 1, 2): -3.75e-2, (3, 1, 2): 3.53e-3, (1, 2, 2): -3.72e-3,
+            (2, 2, 2): 8.61e-4, (3, 2, 2): -5.12e-5}}
+Z = {"C": 6.0, "O": 8.0, "Fe": 26.0}
+
+
+def _fit(coefficients: dict, e: float, n: float, t: float) -> float:
+    """sum over ijk of the coefficient times (ln E)^(i-1) (ln n)^(j-1) (ln T)^(k-1)."""
+    return sum(c * math.log(e) ** (i - 1) * math.log(n) ** (j - 1) * math.log(t) ** (k - 1)
+               for (i, j, k), c in coefficients.items())
+
+
+def _sigma(e: float, n: float, t: float, impurities: dict) -> float:
+    """Eqs. (24) and (25), 1e-20 m^2: E in keV per nucleon, n_e and the impurity densities in 1e19 m^-3, T_e in keV."""
+    added = sum(ni * Z[q] * (Z[q] - 1.0) * _fit(B[q], e, n, t) for q, ni in impurities.items())
+    return math.exp(_fit(A, e, n, t)) / e * (1.0 + added / n)
+
+
+def _trbscs(lib, e: float, n: float, t: float, impurities: dict) -> float:
+    fn = lib.trbscs_
+    fn.restype, fn.argtypes = None, [ctypes.POINTER(ctypes.c_double)] * 10
+    out = ctypes.c_double()
+    args = [n, t, e, *(impurities.get(q, 0.0) for q in ("C", "Fe", "O")), Z["C"], Z["Fe"], Z["O"]]
+    fn(*(ctypes.byref(ctypes.c_double(v)) for v in args), ctypes.byref(out))
+    return out.value
+
+
+def _set(tr, params: dict) -> None:
+    for name, value in params.items():
+        tr.set_param(name, float(value))
+
+
+def _view(tr, name: str, n: int):
+    """A writable view of an allocated array of ``trcomm_profile`` (the descriptor starts with the base address)."""
+    base = ctypes.c_void_p.in_dll(tr._lib, f"__trcomm_profile_MOD_{name}").value
+    return np.ctypeslib.as_array((ctypes.c_double * n).from_address(base))
+
+
+def _deposit(tr):
+    """Call ``TRNBIB`` on the plasma as it is; MW booked to each mesh point."""
+    n = tr.get_state().nrmax
+    tr._lib.trnbib_.restype = None
+    tr._lib.trnbib_()
+    return _view(tr, "pnb", n) * _view(tr, "dvrho", n) / n / 1e6
+
+
+def _uniform(tr, density: float, temperature: float) -> None:
+    """Replace the electron density (1e20 m^-3) and temperature (keV) of the state by uniform ones."""
+    n = tr.get_state().nrmax
+    _view(tr, "rn", n)[:] = density
+    _view(tr, "rt", n)[:] = temperature
+
+
+# ----------------------------------------------------------- the stopping fit
+
+@pytest.mark.parametrize("impurities", [{}, {"C": 0.3}, {"O": 0.2}, {"Fe": 0.01}, {"C": 0.2, "O": 0.1, "Fe": 0.005}],
+                         ids=["pure", "C", "O", "Fe", "all three"])
+@pytest.mark.parametrize("e, n, t", [(500.0, 10.0, 10.0), (1000.0, 10.0, 20.0), (250.0, 3.0, 2.0), (100.0, 5.0, 1.5)])
+def test_the_stopping_cross_section_is_the_papers(e, n, t, impurities):
+    with Trlib() as tr:
+        assert _trbscs(tr._lib, e, n, t, impurities) == pytest.approx(_sigma(e, n, t, impurities), rel=1e-12)
+
+
+@pytest.mark.parametrize("e, n, t, factor", [(500.0, 10.0, 10.0, 1.51), (1000.0, 10.0, 20.0, 1.63),
+                                                  (250.0, 3.0, 2.0, 1.36)])
+def test_carbon_at_zeff_2_raises_the_stopping(e, n, t, factor):
+    """1 + S_C of eq. (25). The (2,3,2) sum gave 0.65, 0.63 and 1.59."""
+    with Trlib() as tr:
+        ratio = _trbscs(tr._lib, e, n, t, {"C": n / 30.0}) / _trbscs(tr._lib, e, n, t, {})
+    assert ratio == pytest.approx(factor, abs=0.005)
+
+
+# --------------------------------------------------------- the beam in a run
+
+@pytest.mark.parametrize("mdlnb", [3, 4])
+def test_the_beam_heats_at_every_step(mdlnb):
+    """The default beam is almost all absorbed: every row of the history has it, not the first alone."""
+    with Trlib() as tr:
+        _set(tr, {**BEAM, "MDLNB": mdlnb})
+        tr.run(10)
+        pnbt = tr.history(["PNBT"])["PNBT"]
+        stored = tr.get_state().scalars["WPT"]
+    assert len(pnbt) > 5 and all(0.99 * POWER < p <= POWER for p in pnbt), list(pnbt)
+    with Trlib() as tr:
+        _set(tr, {"MDLNB": 0})
+        tr.run(10)
+        assert stored > 1.2 * tr.get_state().scalars["WPT"]
+
+
+def test_a_call_does_not_depend_on_the_calls_before_it():
+    with Trlib() as tr:
+        _set(tr, BEAM)
+        tr.run(1)
+        first, second, third = (_deposit(tr).copy() for _ in range(3))
+    assert first.sum() > 0.99 * POWER and (first >= 0.0).all()
+    assert (first == second).all() and (second == third).all()
+
+
+def test_a_chord_through_the_first_mesh_point():
+    """20 mesh points: the chords 5 cm above and below the midplane cross the first (6 cm). It read RG(0), which is
+    whatever memory holds there: this passed when it was 0, so it does not show the correction."""
+    with Trlib() as tr:
+        _set(tr, {**BEAM, "NRMAX": 20})
+        tr.run(3)
+        power = _deposit(tr)
+    assert 0.99 * POWER < power.sum() <= POWER and power[0] > 0.0
+
+
+def test_a_second_session_in_the_process_runs():
+    """The end of a session deallocates GPNB, and the next one took it as still allocated: the process ended."""
+    pnbt = []
+    for _ in range(2):
+        with Trlib() as tr:
+            _set(tr, BEAM)
+            tr.run(3)
+            pnbt.append(tr.get_state().scalars["PNBT"])
+    assert pnbt[0] == pnbt[1] > 0.99 * POWER
+
+
+# -------------------------------------------------- how much a plasma absorbs
+
+def _absorbed_in_a_uniform_plasma(mu: float) -> float:
+    """1 - sum of w exp(-mu L) over the 10 by 10 chords of BEAM (RR 3, RA 1.2, PNBRTG 3, PNBRW, PNBVW 0.5, PNBVY 0),
+    each from the outer edge at its height through the tangent point to the outer edge again; mu in 1/m."""
+    rr, ra, rtg, rw, vw, n = 3.0, 1.2, 3.0, 0.5, 0.5, 10
+    x = [2.0 * ((k + 1) / (n + 1) - 0.5) for k in range(n)]
+    w = [math.exp(-3.0 * v * v) for v in x]
+    through = 0.0
+    for i in range(n):
+        half = math.sqrt(ra ** 2 - (-vw + (i + 0.5) * 2.0 * vw / n) ** 2)
+        for j in range(n):
+            r0 = rtg - rw + (j + 0.5) * 2.0 * rw / n
+            assert r0 >= rr - half
+            through += w[i] * w[j] * math.exp(-mu * 2.0 * math.sqrt((rr + half) ** 2 - r0 ** 2))
+    return 1.0 - through / sum(w) ** 2
+
+
+@pytest.mark.parametrize("energy, density", [(200.0, 0.3), (600.0, 0.3), (2000.0, 0.8)])
+def test_a_uniform_plasma_absorbs_by_the_beams_energy_per_nucleon(energy, density):
+    """Deuterium of ``energy`` keV is energy/2 per nucleon. With the ion's energy in the fit the absorbed part is 8 to
+    23 % lower. The 3 % are TRNBPB's own: 500 steps a chord, and it does not book what a chord loses to its last mesh
+    point and in the step at the tangent point. The total only: by mesh point it is further off (parameters.md)."""
+    with Trlib() as tr:
+        _set(tr, {**BEAM, "PNBENG": energy})
+        tr.run(1)
+        _uniform(tr, density, 2.0)
+        absorbed = _deposit(tr).sum() / POWER
+    mu = density * _sigma(energy / 2.0, 10.0 * density, 2.0, {})
+    assert absorbed == pytest.approx(_absorbed_in_a_uniform_plasma(mu), rel=0.03)
+
+
+def test_the_same_energy_per_nucleon_is_absorbed_alike():
+    """Hydrogen of 100 keV and deuterium of 200 keV: one cross-section, so the same part of the power everywhere."""
+    with Trlib() as tr:
+        _set(tr, {**BEAM, "PNBENG": 200.0, "PA[2]": 2.0})
+        tr.run(1)
+        _uniform(tr, 0.3, 2.0)
+        deuterium = _deposit(tr).copy()
+        _set(tr, {"PNBENG": 100.0, "PA[2]": 1.0})
+        hydrogen = _deposit(tr)
+    assert deuterium.sum() < 0.99 * POWER
+    assert hydrogen == pytest.approx(deuterium, rel=1e-10)
+
+
+def test_carbon_makes_a_reactor_plasma_absorb_more():
+    """2 MeV deuterium at Zeff 2: the paper's factor is about 1.6, so much less shines through. The (2,3,2) sum let
+    more through than without the carbon."""
+    with Trlib() as tr:
+        _set(tr, ITER)
+        tr.run(2)
+        pure = ITER["PNBTOT"] - tr.get_state().scalars["PNBT"]
+    with Trlib() as tr:
+        _set(tr, {**ITER, **CARBON})
+        tr.run(2)
+        impure = ITER["PNBTOT"] - tr.get_state().scalars["PNBT"]
+    assert 0.0 < impure < 0.5 * pure
+
+
+def test_only_mdlnb_4_brings_particles():
+    """MDLNB 3 is the beam without its particle source, as MDLNB 1 is for the Gaussian profile. With the densities
+    solved, MDLNB 4 holds more electrons than 3, by at most what the beam brought in: PNBT/PNBENG a second."""
+    electrons = {}
+    for mdlnb in (3, 4):
+        with Trlib() as tr:
+            _set(tr, {**BEAM, "MDLNB": mdlnb, "MDLEQN": 1})
+            tr.run(5)
+            state = tr.get_state()
+            volume = _view(tr, "dvrho", state.nrmax) / state.nrmax
+            electrons[mdlnb] = float((_view(tr, "rn", state.nrmax) * volume).sum())     # 1e20
+            brought = state.scalars["T"] * state.scalars["PNBT"] * 1e6 / (80.0 * 1.602176487e-16) / 1e20
+    assert 0.5 * brought < electrons[4] - electrons[3] <= brought

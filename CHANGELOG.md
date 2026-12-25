@@ -779,6 +779,23 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- **TR: the pencil-beam NBI, `MDLNB` 3 and 4, heats the plasma at every step and is stopped as the paper has it**
+  (`tr/trpnb.f90`, task-web-client #261). No other `MDLNB` changes.
+  - *The chord weights were set at the first call of a process only* and were unset memory at every later one: on macOS
+    `PNBT` was 0 from the second row of the history on. A chord through the first mesh point read `RG(0)`. Both are the
+    lines of k-yoshimi/task#630.
+  - *A second session in one process ended it* (a write to an array that the end of the first had deallocated).
+  - *The impurity part of the stopping cross-section* (Janev, Boley and Post 1989, eq. (25)) multiplied eight of its
+    twelve coefficients with the wrong powers: carbon at Zeff 2 and 1 MeV per nucleon gave 0.63 times the pure plasma's
+    stopping where the paper gives 1.63.
+  - *The fit gets the energy per nucleon*, `PNBENG / PA[2]`; it got `PNBENG`. A deuterium beam is absorbed sooner: 1 MeV
+    into an ITER-size plasma shines through at 0.03 of 33 MW, not 0.56.
+  - As before: a tangency radius outside the plasma ends in NaN, and behind its innermost point a chord is booked about
+    one mesh point off, so the outermost mesh points get too little. The sphinx page `parameters.md` has both.
+- **TR: D-He3 fusion, `MDLNF` 5 and 6, runs** (`tr/trpnf.f90`, task-web-client #244). The logarithm of the reactivity's
+  table was assigned the wrong way round, so the reactivity was 1 m^3/s at every temperature and a run failed in its first
+  step. It is the table now, and equal to `tr/libnf.f90`'s. The alpha counts 3.6 MeV in the fusion power (it was 3.5, the
+  D-T alpha's), as in the rest of the routine, and three debug lines a mesh point and call are gone from the log.
 - **EQU: inputs that passed `validate()` and ended the process** (task-web-client #398). The search of the X point
   started outside the box when the axis was within a tenth of the box's height of its edge, and went past the axis when
   the coils hold no plasma of the current asked for: both read out of bounds. They are errors with a message now
@@ -792,7 +809,6 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   right). The tables of `IEQOUT` have their first ten values and their factor. Generated markers with `YD` or `YH` 1 are
   finite for every triangularity (some gave NaN). `equ/doc/equ-input-var-E` had the two signs of `msfx`, the unit of the
   coil currents and two descriptions wrong.
-
 - **TOT: an `eq:` name reaches the EQ that TR solves with on the split build** (task-web-client #223). `libtotapi.so`
   set it in `libeqapi.so`'s EQ only, and `libtrapi.so` solves with an EQ of its own, so a `tr:MODELG` 9 run took EQ's
   defaults. It goes to both now; a run with `eq:NSGMAX` and `eq:NTGMAX` 64 equals the one through `trlib`, and the mono
