@@ -135,7 +135,7 @@ def test_the_run_has_the_power_of_its_reactions(plasma, mdlnf):
         reactions = np.array([state.RN[i][1] * state.RN[i][2] * 1e40
                               * _sigma(tr._lib, state.RT[i][1], state.RT[i][2]) for i in range(n)])
         expected = reactions * MEV_PER_REACTION * 1e3 * KEV
-        assert _profile(tr, "pnf", n) == pytest.approx(expected, rel=0.01)
+        assert _profile(tr, "pnf", n) == pytest.approx(expected, rel=1e-10)
         total = float((expected * _profile(tr, "dvrho", n)).sum()) / n / 1e6
         assert state.scalars["PNFT"] == pytest.approx(total, rel=0.02)     # of the step's last iteration
         assert all(0.0 < state.RT[i][k] < 100.0 for i in range(n) for k in range(3))

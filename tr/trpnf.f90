@@ -210,7 +210,7 @@
          THe3 = RT(NR,3)
          SS = SIGMADHe3(TD,THe3)
          SNF(NR) = SS*RN(NR,2)*RN(NR,3)*1.D20
-         PNF(NR) = SNF(NR)*(3.5D3+14.7D3)*RKEV*1.D20  ! proton energy added
+         PNF(NR) = SNF(NR)*(3.6D3+14.7D3)*RKEV*1.D20  ! proton energy added
                                                       ! for simplicity
          IF(MOD(MDLNF,2).EQ.0) SNF(NR) = 0.D0
       ENDDO
