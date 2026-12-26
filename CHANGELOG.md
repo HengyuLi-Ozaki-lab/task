@@ -779,6 +779,20 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- **TR: the pencil beam, `MDLNB` 3 and 4, books its power in the mesh points that absorb it** (`TRNBPB` in `tr/trpnb.f90`,
+  task-web-client #412). It followed a chord in 500 steps and gave a step across the edge of a mesh point to the next one as
+  a whole; behind the chord's innermost point it measured from the wrong edge, and it did not book what the chord loses in
+  its last mesh point and in the step at the tangent point. The loss in a mesh point, where the plasma is uniform, is
+  exact now. Against an integration along the same chords, 864 cases with `NRMAX` 10 to 100: the absorbed power was up to
+  48 % too low, for a beam that only grazes the plasma, and is right to 0.005 %. Up to 17 % of it was in the wrong mesh
+  point; now the two agree to the integration's own step.
+  **Results of `MDLNB` 3 and 4 change, most of all on a fine mesh.** TR's defaults with 10 MW, after 1 s: the stored energy
+  was 3.15 MJ with 100 mesh points, and 3.34 to 3.44 MJ with 150, by how the run was divided; it is 2.67 and 2.68 MJ,
+  divided or not. With 25 to 75 it moves by 0.3 % or less (2.65 MJ with 50). `PNBT` goes from 9.992 to 10.000 MW, and the
+  outermost of 50 mesh points gets 19 % more. On an ITER-size plasma with 1 MeV and 50 mesh points the stored energy after
+  1 s moves by 0.01 %.
+- **`tr2` refuses an `NRNBMAX` outside 1 to 10** (task-web-client #412) with a message, and goes on with 10: 11 chords wrote
+  past `RTG`, and 0 ended the program. The library's interface does not have the name.
 - **TR: the pencil-beam NBI, `MDLNB` 3 and 4, heats the plasma at every step and is stopped as the paper has it**
   (`tr/trpnb.f90`, task-web-client #261). No other `MDLNB` changes.
   - *The chord weights were set at the first call of a process only* and were unset memory at every later one: on macOS
@@ -790,8 +804,7 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
     stopping where the paper gives 1.63.
   - *The fit gets the energy per nucleon*, `PNBENG / PA[2]`; it got `PNBENG`. A deuterium beam is absorbed sooner: 1 MeV
     into an ITER-size plasma shines through at 0.03 of 33 MW, not 0.56.
-  - As before: a tangency radius outside the plasma ends in NaN, and behind its innermost point a chord is booked about
-    one mesh point off, so the outermost mesh points get too little. The sphinx page `parameters.md` has both.
+  - As before: a tangency radius outside the plasma ends in NaN (the sphinx page `parameters.md`).
 - **TR: D-He3 fusion, `MDLNF` 5 and 6, runs** (`tr/trpnf.f90`, task-web-client #244). The logarithm of the reactivity's
   table was assigned the wrong way round, so the reactivity was 1 m^3/s at every temperature and a run failed in its first
   step. It is the table now, and equal to `tr/libnf.f90`'s. The alpha counts 3.6 MeV in the fusion power (it was 3.5, the
