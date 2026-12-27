@@ -168,7 +168,7 @@ CONTAINS
 
     SUBROUTINE trchek(IERR)
 
-      USE TRCOMM, ONLY : NGTSTP, NRMAX, NTM, NTMAX
+      USE TRCOMM, ONLY : NGTSTP, NRMAX, NTM, NTMAX, NRNBMAX
       IMPLICIT NONE
       INTEGER, INTENT(OUT):: IERR
 
@@ -185,6 +185,13 @@ CONTAINS
          WRITE(6,*) 'XXX INPUT ERROR : ILLEGAL NTMAX'
          WRITE(6,*) '                  NTMAX,NTM =',NTMAX,NTM
          NTMAX=NTM*NGTSTP
+         IERR=1
+      ENDIF
+
+      IF(NRNBMAX.LT.1.OR.NRNBMAX.GT.10) THEN ! RTG, NLMAX, GBAN hold 10 chords
+         WRITE(6,*) 'XXX INPUT ERROR : ILLEGAL NRNBMAX'
+         WRITE(6,*) '                  NRNBMAX (1 to 10) =',NRNBMAX
+         NRNBMAX=10
          IERR=1
       ENDIF
 

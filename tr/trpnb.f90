@@ -130,10 +130,14 @@
 !     VY  (in): vertical position of NBI (m)
 !     RDD (in): NBI deposition rate
 
-!     KL  : judging condition parameter
-!           0 : beam energy has decreased at stopping condition
-!           1 : beam energy has not decreased at stopping condition yet
-!           2 : median center of beam line
+!     The chord is followed from mesh point to mesh point. Within one the
+!     plasma is uniform, so what the chord loses there is exact:
+!     ANL (1 - exp(-XMU*(SE-SUML))).
+
+!     LEG : 1 : inward   from the outer edge      (low-field side)
+!           2 : outward  behind the inner point   (high-field side)
+!           3 : inward   behind the tangent point (high-field side)
+!           4 : outward  to the outer edge        (low-field side)
 
       USE TRCOMM, ONLY : ANC, ANFE, DR, DVRHO, GBAN, GBL, GBP1, GBR, GBRH, GPNB, &
            &             NLMAX, NRMAX, PA, PNBENG, PNBTOT, PZC, &
@@ -141,203 +145,136 @@
       IMPLICIT NONE
       integer, intent(in) :: J
       real(rkind), intent(in) :: R0, VY, RDD
-      INTEGER:: I, IB, IDL, IM, KL
-      REAL(rkind)   :: ANL, ANL0, COST, COSTV, DCX, DEX, DFX, DL, DOX, DRG, P1, P1SUM, &
-           &       RADIUS1, RADIUS2, RADIUSG, &
-     &             RAL, RG1, RG2, SGM, SUML, TEX, XL, ZCX, ZFX, ZOX
+      INTEGER, PARAMETER :: NLDIV=500 ! points along the chord, for graphics
+      INTEGER:: IB, IDL, IM, LEG
+      LOGICAL:: LTURN
+      REAL(rkind)   :: ANL, ANLS, COSTV, DCX, DEX, DFX, DL, DOX, P1, RADIUS, &
+     &             RAL, RE, RG1, RG2, SE, SGM, SUML, TEX, XL, XMU, XT, ZCX, ZFX, ZOX
       REAL   :: GUCLIP   ! GSAF
 
       IF(PNBTOT <= 0.D0) RETURN
+
+!  IB : number of vertical grid point from midplane to NB injection point,
+!       which defines innermost radial grid point of the heating region for each NB chord
+      IB = INT(ABS(VY/(DR*RA)))+1
+      IF(IB > NRMAX) THEN ! above or below the plasma
+         NLMAX(J)=0
+         RETURN
+      ENDIF
 
 !  COSTV : cosine between midplane and vertical position of NB
       COSTV=SQRT(RA**2-VY**2)/RA
 !  RAL : minor radius of NB injection point projected to the midplane
       RAL=RA*COSTV
+!  XT : distance from injection point to the tangent point
+      XT=SQRT((RR+RAL)**2-R0**2)
 !  XL : maximum distance from injection point to wall
       IF(R0 >= RR-RAL) THEN
-         XL=2.D0*SQRT((RR+RAL)**2-R0**2)
+         XL=2.D0*XT
       ELSE
-         XL=SQRT((RR+RAL)**2-R0**2)-SQRT((RR-RAL)**2-R0**2)
+         XL=XT-SQRT((RR-RAL)**2-R0**2)
       ENDIF
 !  ANL : beam intensity [num/s]
 !        (the number of beam particles per unit length
 !         divided by thier velocity)
       ANL=RDD*PNBTOT*1.D6/(PNBENG*RKEV*1.D20)
-!  IB : number of vertical grid point from midplane to NB injection point,
-!       which defines innermost radial grid point of the heating region for each NB chord
-      IB = INT(ABS(VY/(DR*RA)))+1
-!  I : radial grid point of current NB deposition position
-      I=NRMAX-IB+1
 
 !  SUML : total distance from injection point in eye direction of NB
       SUML=0.D0
-!  ANL0 : stored ANL for truncation of calculation
-      ANL0=ANL
-!  DL : arbitrary minute length in direction of NB
-!      DL=XL/1000
-      DL=XL/500
-!  COST : cosine between midplane and NB chord
-      COST=SQRT((RR+RAL)**2-R0**2)/(RR+RAL)
-!  IDL : serial number of DL
+!  DL, IDL : distance between two points for graphics, and the number of them
+      DL=XL/NLDIV
       IDL=0
 
-!  IM : radial grid point turned back at magnetic axis
-   10 IF(I > 0) THEN
-         IM=I+IB-1
-      ELSE
-         IF(ABS(I) <= NRMAX) THEN
-            IM=IB+ABS(I)-1
-         ELSEIF(ABS(I) <= 2*NRMAX) THEN
-            IM=IB-ABS(I)+2*NRMAX
+!  IM : radial grid point of current NB deposition position
+      LEG=1
+      IM=NRMAX
+
+      DO
+!  RG1, RG2 : outer and inner edge of the grid point at the height of the chord
+         RG1=SQRT(MAX((RG(IM)*RA)**2-VY**2,0.D0))
+         IF(IM > IB) THEN
+            RG2=SQRT(MAX((RG(IM-1)*RA)**2-VY**2,0.D0))
          ELSE
-            IM=IB+ABS(I)-2*NRMAX-1
+            RG2=0.D0 ! the chord's height is in this grid point
          ENDIF
-      ENDIF
-
-!      WRITE(6,'(3(1X,I4),3F15.7)') IB,I,IM,SUML,DL,XL
-
-!      IF(I.NE.0.AND.(IM.GE.1.AND.IM.LE.NRMAX)) THEN
-      IF(I /= 0 .AND. (IM >= IB .AND. IM <= NRMAX)) THEN
-
-      P1SUM = 0.D0
-      RG1=(RG(IM  )*RA)**2-VY**2
-      IF(IM > 1) THEN
-         RG2=(RG(IM-1)*RA)**2-VY**2
-      ELSE
-         RG2=0.D0 ! inner edge of the first cell is the magnetic axis
-      ENDIF
-      IF(RG2 < 0.D0) RG2=0.D0 ! Turn-around point
-      IF(I > 0) THEN
-         RADIUS1 = RR+SQRT(RG1) ! First LFS
-      ELSE
-         IF(ABS(I) <= NRMAX) THEN
-            RADIUS1 = RR-SQRT(RG2) ! First HFS
-         ELSEIF(ABS(I) <= 2*NRMAX) THEN
-            RADIUS1 = RR-SQRT(RG2) ! Second HFS after turn-around
+!  RE : major radius at which the chord leaves the grid point
+         SELECT CASE(LEG)
+         CASE(1)
+            RE=RR+RG2
+         CASE(2)
+            RE=RR-RG1
+         CASE(3)
+            RE=RR-RG2
+         CASE DEFAULT
+            RE=RR+RG1
+         END SELECT
+!  SE : distance from injection point to there, or to the tangent point if that comes first
+         LTURN=(LEG <= 2 .AND. RE <= R0)
+         IF(LTURN) THEN
+            SE=XT
+         ELSEIF(LEG <= 2) THEN
+            SE=XT-SQRT(RE**2-R0**2)
          ELSE
-            RADIUS1 = RR+SQRT(RG1) ! Second LFS after turn-around
+            SE=XT+SQRT(MAX(RE**2-R0**2,0.D0))
          ENDIF
-      ENDIF
-      IF(I == -3*NRMAX) THEN ! Shine-through
-         NLMAX(J)=IDL ! Maximum number of points in the eye direction of NB
-         RETURN
-      ENDIF
 
-      ! Plasma parameters
-      DEX = RN(IM,1)*1.D1
-      TEX = RT(IM,1)
-      DCX = ANC(IM)*1.D1
-      DFX = ANFE(IM)*1.D1
-      DOX = 0.D0
-      ZCX = PZC(IM)
-      ZFX = PZFE(IM)
-      ZOX = 8.D0
+         ! Plasma parameters
+         DEX = RN(IM,1)*1.D1
+         TEX = RT(IM,1)
+         DCX = ANC(IM)*1.D1
+         DFX = ANFE(IM)*1.D1
+         DOX = 0.D0
+         ZCX = PZC(IM)
+         ZFX = PZFE(IM)
+         ZOX = 8.D0
 
-!  Accumulate P1 inside one grid (P1 denotes the deposition power at each region)
- 20   IF(SUML+DL >= XL) DL=XL-SUML ! Shine-through
-      IDL=IDL+1
-      GBL (IDL)  =GUCLIP(SUML)
-      GBAN(IDL,J)=GUCLIP(ANL)
+         ! Calculate beam stopping cross-section
+         ! (the fit takes the energy per nucleon; PNBENG is the ion's, species 2 as in TRAJNB)
+         CALL TRBSCS(DEX,TEX,PNBENG/PA(2),DCX,DFX,DOX,ZCX,ZFX,ZOX,SGM)
 
-      ! Calculate beam stopping cross-section
-      ! (the fit takes the energy per nucleon; PNBENG is the ion's, species 2 as in TRAJNB)
-      CALL TRBSCS(DEX,TEX,PNBENG/PA(2),DCX,DFX,DOX,ZCX,ZFX,ZOX,SGM)
+!  XMU : inverse of the mean free path [1/m]
+         XMU=(DEX*0.1D0)*SGM
+         IF(XMU < 0.D0) XMU=0.D0
+!  P1 : what the chord loses in the grid point
+         P1=ANL*(1.D0-EXP(-XMU*(SE-SUML)))
 
-      P1=(DEX*0.1D0)*SGM*ANL*DL
-      GBP1(IDL,J)=GUCLIP(P1)
-      IF(P1 < 0.D0) P1=0.D0
-      IF(ANL > ANL0*1.D-3) THEN ! Beam intensity still remains.
-         KL=1
-      ELSE ! All the power is absorbed in a plasma.
-         P1=ANL
-         KL=0
-      ENDIF
-
-      SUML=SUML+DL
-!  inside the torus
-      IF(SUML < XL) THEN
-         IF(KL == 1) THEN
-            DRG=SQRT(RG1)-SQRT(RG2)
-            ! RADIUSG: Tangential NBI radius where NB existed at one step past.
-            RADIUSG=SQRT( (SUML-DL)**2 +(RR+RAL)*(RR+RAL-2.D0*(SUML-DL)*COST))
-            GBR (IDL,J)=GUCLIP(RADIUSG)
-            GBRH(IDL,J)=GUCLIP(ABS((RADIUSG-RR)/RAL))
-            ! RADIUS2: Tangential NBI radius where NB currently exists.
-            RADIUS2=SQRT(SUML**2+(RR+RAL)*(RR+RAL-2.D0*SUML*COST))
-!            write(6,'(2I4,5F13.7)') I,IM,ABS(RADIUS1-RADIUS2),DRG -ABS(RADIUS1-RADIUS2),RADIUS2-R0,RADIUS1,RADIUS2
-!            write(6,'(2I4,5F13.7)') I,IM,DRG-ABS(RADIUS1-RADIUS2),RADIUS1,RADIUS2,RADIUS2-R0,SUML
-!            write(6,'(2I4,5F13.7)') I,IM,ANL,P1,P1SUM,DRG-ABS(RADIUS1-RADIUS2),RADIUS2-R0
-!            write(6,'(2I4,5F13.7)') I,IM,DRG-ABS(RADIUS1-RADIUS2),RADIUS1,RADIUS2,SUML,RADIUS2-R0
-!            write(6,'(2I4,3F13.7)') I,IM,RG1,RG2,DRG
-            IF(RADIUS2-R0 > 1.D-6) THEN
-               IF(DRG-ABS(RADIUS1-RADIUS2) > 1.D-6) THEN
-!  inside the grid
-                  ANL=ANL-P1
-                  P1SUM=P1SUM+P1
-                  GOTO 20
-               ELSE
-!  run off the grid
-                  P1=P1SUM
-                  IDL=IDL-1
-                  SUML=SUML-DL
-               ENDIF
-            ELSE
-!  innermost grid
-               ANL=ANL-P1
-               P1=P1SUM
-               KL=2
-            ENDIF
-         ENDIF
-      ENDIF
+!  for graphics: the points of the chord in the grid point
+         DO WHILE(IDL < NLDIV .AND. IDL*DL < SE)
+            IDL=IDL+1
+            ANLS  =ANL*EXP(-XMU*((IDL-1)*DL-SUML))
+            RADIUS=SQRT(R0**2+(XT-(IDL-1)*DL)**2)
+            GBL (IDL)  =GUCLIP((IDL-1)*DL)
+            GBAN(IDL,J)=GUCLIP(ANLS)
+            GBP1(IDL,J)=GUCLIP(XMU*ANLS*DL)
+            GBR (IDL,J)=GUCLIP(RADIUS)
+            GBRH(IDL,J)=GUCLIP(ABS((RADIUS-RR)/RAL))
+         ENDDO
 
 !  NB source flux (Half mesh)
-      SNB(IM) = SNB(IM)+P1/(DVRHO(IM)*DR)
-!!$      IF(IM.GT.1) SNB(IM-1) = SNB(IM-1)+0.25D0*P1/(DVRHO(IM-1)*DR)
-!!$      IF(IM.GT.1.AND.IM.LT.NRMAX) THEN
-!!$         SNB(IM  ) = SNB(IM  )+0.5D0 *P1/(DVRHO(IM  )*DR)
-!!$      ELSEIF(IM.EQ.1.OR.IM.EQ.NRMAX) THEN
-!!$         SNB(IM  ) = SNB(IM  )+       P1/(DVRHO(IM  )*DR)
-!!$      ENDIF
-!!$      IF(IM.LT.NRMAX) SNB(IM+1) = SNB(IM+1)+0.25D0*P1/(DVRHO(IM+1)*DR)
-
+         SNB(IM)=SNB(IM)+P1/(DVRHO(IM)*DR)
 !  for graphics
-      IF(I > 0) THEN
-         GPNB(IM        ,J)=GUCLIP(P1/(DVRHO(IM)*DR)*1.D20*PNBENG*RKEV)
-      ELSEIF(I < -1 .AND. I >= -NRMAX) THEN
-         GPNB(IM+  NRMAX,J)=GUCLIP(P1/(DVRHO(IM)*DR)*1.D20*PNBENG*RKEV)
-      ELSEIF(I <= -NRMAX-1 .AND. I >= -2*NRMAX) THEN
-         GPNB(IM+2*NRMAX,J)=GUCLIP(P1/(DVRHO(IM)*DR)*1.D20*PNBENG*RKEV)
-      ELSE
-         GPNB(IM+3*NRMAX,J)=GUCLIP(P1/(DVRHO(IM)*DR)*1.D20*PNBENG*RKEV)
-      ENDIF
+         GPNB(IM+(LEG-1)*NRMAX,J)=GUCLIP(P1/(DVRHO(IM)*DR)*1.D20*PNBENG*RKEV)
 
-!      WRITE(6,'(4(1X,I4),4F15.7)') J,I,KL,IM,SUML,DL,ANL,P1
-      IF(KL == 0) THEN !  below the lower limits of intensity
-         NLMAX(J)=IDL-1
-         RETURN
-      ELSE IF(KL == 2) THEN !  inversion of the label number because of innermost grid
-         IF(I > 0) THEN
-            I=-2*NRMAX-ABS(I)
+         ANL=ANL-P1
+         SUML=SE
+
+!  the next grid point
+         IF(LTURN) THEN
+            LEG=5-LEG   ! the same one on the way back
+         ELSEIF(LEG == 1 .OR. LEG == 3) THEN
+            IF(IM > IB) THEN
+               IM=IM-1
+            ELSE
+               LEG=LEG+1 ! the same one behind the innermost point
+            ENDIF
          ELSE
-            I=-2*(NRMAX-ABS(I))+I
-            IF(ABS(I) < NRMAX) I=I-NRMAX
+            IF(IM == NRMAX) EXIT ! outside the torus
+            IM=IM+1
          ENDIF
-         GOTO 10
-      ENDIF
+      ENDDO
+      NLMAX(J)=IDL ! Maximum number of points in the eye direction of NB
 
-      ENDIF
-
-      IF(XL-(SUML+DL) > 1.D-6) THEN
-!  inside the torus
-         I=I-1
-      ELSE
-!  outside the torus
-         NLMAX(J)=IDL-1
-         RETURN
-      ENDIF
-
-      GOTO 10
-
+      RETURN
       END SUBROUTINE TRNBPB
 
 !     ***********************************************************

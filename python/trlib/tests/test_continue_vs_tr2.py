@@ -18,7 +18,7 @@ The ``MODELG`` 3 cases are ``tr_iter01``'s (``fixtures/tr_iter01_params.py``, ``
 ``RIPE`` need ``MODELG`` 9 (under ``MODELG`` 3 the current profile comes from ``eqdata``): the ITER geometry of RESULTS
 section 5, with ``eqparm`` RB 2.1 and NSGMAX 128 (``eq:RB`` and ``eq:NSGMAX`` for the library).
 
-The last test documents where ``tr2``'s ``C`` is not a continuation: with NCLASS (``MDNCLS`` 1) its first step after
+``test_with_nclass_tr2_s_c_is_not_a_continuation`` documents where ``tr2``'s ``C`` is not one: with NCLASS (``MDNCLS`` 1) its first step after
 the cut takes the classical resistivity (``NT`` = 0 there, ``tr/trcoef_resistivity.f90:123``), and ``tr_continue``,
 which counts on, equals one call instead.
 
@@ -271,3 +271,21 @@ def test_with_nclass_tr2_s_c_is_not_a_continuation():
             (tmp / f"{tag}.json").write_text(json.dumps(json.loads((tmp / tag / "out.json").read_text())["state"]))
         assert _compare(tmp / "one.json", tmp / "cut.json", "1e-10").returncode == 0
         assert _compare(_dump_json(tmp / "tr2", 100, 100), tmp / "cut.json", "1e-6").returncode != 0
+
+
+@pytest.mark.parametrize("chords, refused", [(1, False), (10, False), (11, True), (0, True)])
+def test_tr2_refuses_more_chords_than_its_arrays_hold(chords, refused):
+    """Not a comparison: here because this file runs where there is a tr2. ``NRNBMAX``, the number of the pencil beam's
+    chords in each direction, is a name of tr2's namelist only. ``RTG`` holds 10, and 11 wrote past it (task-web-client
+    #412). A refused value is put back to 10, and the run after it is the default one."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        d = Path(tmpdir)
+        (d / "tr.in").write_text(f"   MDLNB=3\n   PNBTOT=10.0\n   NRNBMAX={chords}\n   NTMAX=2\nr\nq\n")
+        proc = _start_tr2(d)
+        try:
+            assert proc.wait(timeout=DEADLINE) == 0, (d / "out.txt").read_text()[-2000:]
+        finally:
+            _reap([proc])
+        out = (d / "out.txt").read_text()
+        assert ("ILLEGAL NRNBMAX" in out) == refused, out[-2000:]
+        assert (d / "tr_regress.dat").exists()

@@ -1,8 +1,8 @@
 """The pencil-beam NBI, ``MDLNB`` 3 and 4 with ``PNBTOT`` above 0 (``tr/trpnb.f90``; task-web-client #261).
 
-``TRNBIB`` sends ``NRNBMAX**2`` chords (10 by 10) through circular flux surfaces, ``TRNBPB`` follows one chord in 500
-steps and books what it loses to the mesh points, and ``TRBSCS`` is the stopping cross-section of Janev, Boley and Post,
-Nucl. Fusion 29 (1989) 2125: eq. (24) for a hydrogen plasma, eq. (25) for its impurities.
+``TRNBIB`` sends ``NRNBMAX**2`` chords (10 by 10) through circular flux surfaces, ``TRNBPB`` follows one chord from mesh
+point to mesh point and books what it loses in each, and ``TRBSCS`` is the stopping cross-section of Janev, Boley and
+Post, Nucl. Fusion 29 (1989) 2125: eq. (24) for a hydrogen plasma, eq. (25) for its impurities.
 
 What was wrong:
 
@@ -14,9 +14,12 @@ What was wrong:
 * ``TRBSCS`` declared the coefficients of eq. (25), listed in the order of a (3,2,2) array, as (2,3,2), and summed them
   so: eight of the twelve multiplied the wrong powers.
 * ``TRNBPB`` gave ``TRBSCS`` the energy of the beam ion where the fit takes the energy per nucleon.
+* ``TRNBPB`` followed a chord in 500 steps and booked a step that crosses into the next mesh point to that one as a
+  whole. Behind the chord's innermost point it measured from the wrong edge of the mesh point, and it did not book what
+  the chord loses in its last mesh point and in the step at the tangent point (task-web-client #412).
 
-The checks are the paper's formula evaluated here, the closed form of the attenuation in a uniform plasma, and the
-energy balance; no recorded numbers. One test per case (``parametrize``, never ``subTest``: under ``--forked`` a failing
+The checks are the paper's formula evaluated here, the closed form of the attenuation in a uniform plasma, an integration
+along the same chords in steps of their own, and the energy balance; no recorded numbers. One test per case (``parametrize``, never ``subTest``: under ``--forked`` a failing
 ``subTest`` is reported as passed). One ``NRMAX`` per process.
 """
 from __future__ import annotations
@@ -36,6 +39,7 @@ if str(PYTHON_ROOT) not in sys.path:
 
 from trlib import Trlib  # noqa: E402
 from trlib import _ffi as _tr_ffi  # noqa: E402
+from trlib.errors import TrlibRunError  # noqa: E402
 
 pytestmark = [
     pytest.mark.forked,
@@ -200,16 +204,137 @@ def _absorbed_in_a_uniform_plasma(mu: float) -> float:
 
 @pytest.mark.parametrize("energy, density", [(200.0, 0.3), (600.0, 0.3), (2000.0, 0.8)])
 def test_a_uniform_plasma_absorbs_by_the_beams_energy_per_nucleon(energy, density):
-    """Deuterium of ``energy`` keV is energy/2 per nucleon. With the ion's energy in the fit the absorbed part is 8 to
-    23 % lower. The 3 % are TRNBPB's own: 500 steps a chord, and it does not book what a chord loses to its last mesh
-    point and in the step at the tangent point. The total only: by mesh point it is further off (parameters.md)."""
+    """Deuterium of ``energy`` keV is energy/2 per nucleon. With the ion's energy in the fit the absorbed part is 7 to
+    22 % lower. In a uniform plasma the mesh makes no difference: the closed form to rounding (#412)."""
     with Trlib() as tr:
         _set(tr, {**BEAM, "PNBENG": energy})
         tr.run(1)
         _uniform(tr, density, 2.0)
         absorbed = _deposit(tr).sum() / POWER
     mu = density * _sigma(energy / 2.0, 10.0 * density, 2.0, {})
-    assert absorbed == pytest.approx(_absorbed_in_a_uniform_plasma(mu), rel=0.03)
+    assert absorbed == pytest.approx(_absorbed_in_a_uniform_plasma(mu), rel=1e-10)
+
+
+# ------------------------------------------------ where it absorbs it (#412)
+
+def _along_the_chords(params: dict, density, temperature, pieces: int = 20000):
+    """The part of the power each mesh point absorbs, by an integration in ``pieces`` steps along each of the 10 by 10
+    chords: a step belongs to the mesh point its middle is in. A chord that meets the inner wall ends there."""
+    rr, ra, rtg, rw = params["RR"], params["RA"], params["PNBRTG"], params["PNBRW"]
+    vw, n, nr = 0.5, 10, len(density)
+    mu = np.array([d * _sigma(params["PNBENG"] / 2.0, 10.0 * d, t, {}) for d, t in zip(density, temperature)])
+    w = np.array([math.exp(-3.0 * (2.0 * ((k + 1) / (n + 1) - 0.5)) ** 2) for k in range(n)])
+    w /= w.sum()
+    power = np.zeros(nr)
+    for i in range(n):
+        z = -vw + (i + 0.5) * 2.0 * vw / n
+        half = math.sqrt(ra ** 2 - z ** 2)
+        for j in range(n):
+            r0 = rtg - rw + (j + 0.5) * 2.0 * rw / n
+            tangent = math.sqrt((rr + half) ** 2 - r0 ** 2)
+            end = 2.0 * tangent if r0 >= rr - half else tangent - math.sqrt((rr - half) ** 2 - r0 ** 2)
+            s = (np.arange(pieces) + 0.5) * end / pieces
+            rho = np.hypot(np.hypot(r0, tangent - s) - rr, z) / ra
+            point = np.minimum((rho * nr).astype(int), nr - 1)
+            left = np.exp(-np.concatenate([[0.0], np.cumsum(mu[point])]) * end / pieces)
+            power += w[i] * w[j] * np.bincount(point, left[:-1] - left[1:], nr)
+    return power
+
+
+SMALL = {"RR": 3.0, "RA": 1.2, "PNBRTG": 3.0, "PNBRW": 0.5, "PNBENG": 80.0}     # tr_init's
+LARGE = {"RR": 6.2, "RA": 2.0, "PNBRTG": 5.3, "PNBRW": 0.3, "PNBENG": 1000.0}
+WHERE = {
+    "the defaults, 50 points": (SMALL, 50, 0.5),
+    "the defaults, 100 points": (SMALL, 100, 0.5),                              # a mesh point is as long as a step was
+    "shines through, 10 points": ({**SMALL, "PNBENG": 2000.0}, 10, 0.3),
+    "shines through, 50 points": ({**SMALL, "PNBENG": 2000.0}, 50, 0.3),
+    "a chord height on a mesh edge": ({**SMALL, "PNBENG": 2000.0}, 40, 0.3),    # 0.45 m is 15 of 40 points
+    "tangent on the high-field side": ({**SMALL, "PNBRTG": 2.2, "PNBRW": 0.2, "PNBENG": 2000.0}, 50, 0.3),
+    "ends at the inner wall": ({**SMALL, "PNBRTG": 1.2, "PNBRW": 0.3, "PNBENG": 2000.0}, 50, 0.3),
+    "grazes the edge": ({**LARGE, "PNBRTG": 8.14, "PNBRW": 0.001, "PNBENG": 200.0}, 20, 0.3),
+    "ITER size, 1 MeV": (LARGE, 50, 1.0),
+}
+
+
+@pytest.mark.parametrize("case", WHERE)
+def test_each_mesh_point_gets_what_the_chords_lose_in_it(case):
+    """Not the total alone: with 500 steps a chord the outermost point got 8 to 29 % too little in the first two cases and
+    the last, and the grazing beam lost a third of its absorbed power. What is left is the reference's step."""
+    beam, points, density = WHERE[case]
+    with Trlib() as tr:
+        _set(tr, {**beam, "MDLNB": 3, "PNBTOT": POWER, "NRMAX": points})
+        tr.run(0)
+        _uniform(tr, density, 2.0)
+        booked = _deposit(tr) / POWER
+    wanted = _along_the_chords(beam, np.full(points, density), np.full(points, 2.0))
+    assert booked.sum() == pytest.approx(wanted.sum(), rel=1e-5)
+    assert np.abs(booked - wanted).max() < 2e-3 * wanted.max()
+
+
+def test_a_plasma_with_profiles():
+    """The same on profiles: the density falls to a tenth, the temperature from 20 to 1 keV."""
+    rho = (np.arange(50) + 0.5) / 50
+    density, temperature = 0.9 * (1.0 - rho ** 2) + 0.1, 19.0 * (1.0 - rho ** 2) + 1.0
+    with Trlib() as tr:
+        _set(tr, {**LARGE, "MDLNB": 3, "PNBTOT": POWER, "NRMAX": 50})
+        tr.run(0)
+        _view(tr, "rn", 50)[:], _view(tr, "rt", 50)[:] = density, temperature
+        booked = _deposit(tr) / POWER
+    wanted = _along_the_chords(LARGE, density, temperature)
+    assert booked.sum() == pytest.approx(wanted.sum(), rel=1e-4)
+    assert np.abs(booked - wanted).max() < 2e-3 * wanted.max()
+
+
+def test_the_arrays_for_graphics():
+    """``GPNB`` holds the power density of a chord of each tangency radius by its way through the plasma: in from the
+    low-field side, out behind the innermost point, back in behind the tangent point, and out. A chord overwrites those
+    of the heights before it, so the last height, 0.45 m, is what the mesh points it crosses hold. Each way is compared
+    with the chord cut at the tangent point and at ``RR``. The other arrays
+    are along the chord, at 500 points: the intensity, the loss, the major radius, its distance from the axis over the
+    half-width at the height, and the path."""
+    beam, points = {**SMALL, "PNBENG": 2000.0}, 50
+    with Trlib() as tr:
+        _set(tr, {**beam, "MDLNB": 3, "PNBTOT": POWER})
+        tr.run(0)
+        _uniform(tr, 0.3, 2.0)
+        _deposit(tr)
+        volume = _view(tr, "dvrho", points) / points
+        base = ctypes.c_void_p.in_dll(tr._lib, "__trcomm_profile_MOD_gpnb").value
+        gpnb = np.ctypeslib.as_array((ctypes.c_float * (40 * points)).from_address(base)).reshape(10, 4, points)
+        power = gpnb * volume / (POWER * 1e6)
+        last = np.ctypeslib.as_array((ctypes.c_int * 10).in_dll(tr._lib, "__trcomm_profile_MOD_nlmax")).copy()
+        gban, gbp1, gbr, gbrh = (
+            np.ctypeslib.as_array((ctypes.c_float * 10010).in_dll(tr._lib, f"__trcomm_profile_MOD_{name}")).reshape(10, 1001)
+            .copy() for name in ("gban", "gbp1", "gbr", "gbrh"))
+        gbl = np.ctypeslib.as_array((ctypes.c_float * 1001).in_dll(tr._lib, "__trcomm_profile_MOD_gbl")).copy()
+    mu = 0.3 * _sigma(1000.0, 3.0, 2.0, {})
+    w = np.array([math.exp(-3.0 * (2.0 * ((k + 1) / 11 - 0.5)) ** 2) for k in range(10)])
+    w /= w.sum()
+    entering = POWER * 1e6 / (2000.0 * 1.602176634e-16) / 1e20            # beam particles, 1e20 1/s
+    half = math.sqrt(1.2 ** 2 - 0.45 ** 2)
+    for j, r0 in enumerate(2.5 + (np.arange(10) + 0.5) * 0.1):
+        tangent = math.sqrt((3.0 + half) ** 2 - r0 ** 2)
+        inner = math.sqrt(9.0 - r0 ** 2) if r0 < 3.0 else 0.0           # from the innermost point to the tangent point
+        left = np.exp(-mu * np.array([0.0, tangent - inner, tangent, tangent + inner, 2.0 * tangent]))
+        first = int(math.hypot(max(r0 - 3.0, 0.0), 0.45) / (1.2 / points))  # the innermost mesh point of the chord
+        assert power[j, :, first:].sum(axis=1) == pytest.approx(w[9] * w[j] * (left[:-1] - left[1:]), rel=1e-5, abs=1e-12)
+        assert last[j] == 500
+        along = 2.0 * tangent * np.arange(500) / 500
+        major = np.hypot(r0, tangent - along)
+        intensity = w[9] * w[j] * entering * np.exp(-mu * along)
+        assert gban[j, :500] == pytest.approx(intensity, rel=1e-5)
+        assert gbp1[j, :500] == pytest.approx(mu * intensity * 2.0 * tangent / 500, rel=1e-5)
+        assert gbr[j, :500] == pytest.approx(major, rel=1e-5)
+        assert gbrh[j, :500] == pytest.approx(abs(major - 3.0) / half, rel=1e-5, abs=1e-5)
+    assert gbl[:500] == pytest.approx(along, rel=1e-5)                        # of the last tangency radius
+
+
+def test_a_tangency_radius_outside_the_plasma_fails_the_run():
+    """It is not refused before the run (parameters.md); a beam that misses must not pass as one that heats nothing."""
+    with Trlib() as tr:
+        _set(tr, {**BEAM, "PNBRTG": 10.0})
+        with pytest.raises(TrlibRunError):
+            tr.run(1)
 
 
 def test_the_same_energy_per_nucleon_is_absorbed_alike():

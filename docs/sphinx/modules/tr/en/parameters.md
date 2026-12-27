@@ -501,14 +501,11 @@ Gaussian distribution centred at radius `PNBR0` with width `PNBRW`.
 With `MDLNB` 3 and 4 the beam is 10 by 10 chords through circular flux surfaces of radius `RA`, and the plasma stops it by
 the cross-section of Janev, Boley and Post (Nucl. Fusion 29 (1989) 2125), with the carbon and iron of `MDLIMP`. The fit
 takes the energy per nucleon, `PNBENG / PA[2]`, and is stated for 100 to 10⁴ keV; the default beam, 40 keV per nucleon, is
-below it. `PNBT` is the absorbed power, and `PNBTOT - PNBT` what shines through and what the chord's bookkeeping leaves
-out: what a chord loses in the mesh point it ends in. That was up to about 0.5, 1.4 and 4 % of `PNBTOT` with 50, 20 and
-10 mesh points (it can be slightly below 0), but 11 % (50) and 25 % (20) for a beam that crosses the outermost centimetres
-only. Behind its innermost point a chord is booked about one mesh point off. Where much of the beam passes that point, the
-last two mesh points had up to 45 % less than they should, and those next to the innermost up to 40 to 70 % more or 35 %
-less. The chords lie at up to 0.45 m above and below the midplane, and those higher than `RA` are left out. Each tangency
-radius has to be inside the plasma at the chord's height: `PNBRTG + 0.9 PNBRW < RR + sqrt(RA² - 0.45²)` for `RA` above
-0.45 m. Beyond it the run ends in NaN.
+below it. `PNBT` is the absorbed power, and `PNBTOT - PNBT` what shines through or misses the plasma. The plasma is uniform
+in a mesh point, and each mesh point gets what the chords lose on their way through it: the absorbed part does not depend
+on the mesh in a uniform plasma. The chords lie at up to 0.45 m above and below the midplane, and those higher than `RA`
+are left out. Each tangency radius has to be inside the plasma at the chord's height:
+`PNBRTG + 0.9 PNBRW < RR + sqrt(RA² - 0.45²)` for `RA` above 0.45 m. Beyond it the run ends in NaN.
 
 ## 10. ICRF (Ion Cyclotron Range of Frequencies)
 

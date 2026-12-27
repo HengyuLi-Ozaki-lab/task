@@ -466,7 +466,8 @@ CONTAINS
 !        PNBCD  : CURRENT DRIVE FACTOR
 !                 0: off
 !                 0 to 1: ratio of v_parallel to v
-!        NRNBMAX: number of division of NB profile      
+!        NRNBMAX: number of division of NB profile (1 to 10;
+!                 the graphics of the chords need 10)
 !        MDLNB  : NBI MODEL TYPE
 !                    0:OFF
 !                    1:GAUSSIAN (NO PARTICLE SOURCE)
