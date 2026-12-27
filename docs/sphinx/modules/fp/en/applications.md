@@ -114,7 +114,8 @@ Done: timefp=..., RNT[0][0]=..., RTT[0][0]=..., retries=1
 `fp`'s `run()` is a nonlinear Fokker-Planck solver with `EPSFP` (the
 convergence threshold) and `LMAXFP` (the iteration limit). When the time
 step `DELT` is too large, the per-step change is too big and the
-iteration fails to converge within `LMAXFP`. Halving `DELT` rescues most
+iteration fails to converge within `LMAXFP`. That alone raises no error:
+`fp.warnings()` says how many steps it happened to. Halving `DELT` rescues most
 cases. If the cause is an extremely coarse velocity-space mesh
 (`NPMAX`/`NTHMAX`), refine the mesh instead.
 ```

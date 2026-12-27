@@ -10,6 +10,17 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- **TR and FP: a run says how many of its steps, and of its equilibrium solves, did not converge** (task-web-client
+  #249, #213; `tr_last_warning`, `fp_last_warning`, `tot_last_warning`; `warnings()` of `Trlib`, `Fplib` and `Tot`;
+  `WARNINGS` in the state of `tr_mcp`, `fp_mcp` and `tot_mcp`). TR takes a time step at `LMAXTR` iterations whether
+  `EPSLTR` is met or not, FP after the last pass `LMAXFP` allows whether `EPSFP` is met or not, and with `MODELG` 9 TR goes
+  on with an equilibrium that ended at `NLPMAX`; none of them left a trace in the result. One sentence each now gives the
+  number, the first and the last of them, the limit and the criterion, and for the equilibrium and FP the largest last
+  change; the end of `tr_loop` and `fp_loop` writes it to the log (`WW tr_loop: ...`), in `tr2` and `fp` too. The run
+  goes on as before and no result changes: 27 cases give the same 10321 numbers to the last bit. Of the TR cases with
+  the defaults of `LMAXTR` and `EPSLTR`, five had every step counted (`MDLKAI` 60, 63, 140 and 150 on an ITER-size case,
+  and the TST-2 case of task-web). `tr_state_t` and `fp_state_t` are unchanged.
+
 - **EQU library: a run says what is wrong with a result it does not refuse** (`equ_last_warning`, `Equ.warnings()`,
   `EquState.warnings`, `WARNINGS` in `equ_mcp`'s state; task-web-client #397, #399, #400). One sentence each, `[]` for a
   clean run: `ISEP` asks for an X point and none was found; the current is more than 2 % off `TCUR`; `NSUMAX` is above the
