@@ -791,6 +791,14 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- **TR: carbon's radiation above 100 keV has a value** (`TRRPC` in `tr/tradat.f90`, k-yoshimi/task#489). Above an electron
+  temperature of 100 keV the function used a variable that nothing had set. What came out depended on the build: on macOS
+  about 25 times too much at `-O0`, with nothing said, and 5e20 times at `-O3`, where the run stopped in its first step.
+  The fit for 20 to 100 keV goes on now, as iron's does (`TRRPFE`); whether it should is asked in k-yoshimi/task#634.
+  Results change with carbon (`MDLIMP` 1 to 4 and `PNC`) and an electron temperature above 100 keV: TR's defaults with 1 %
+  carbon and `DT` 1 ms, started at 120 keV, radiate 0.32 MW in lines after the first step, for 2.8 MW before (`-O0`).
+  Without carbon the rate is multiplied by 0, and the `-O0` and `-O3` builds give the same numbers as before. A build that
+  starts variables as NaN (`-finit-real=snan`) ended such a run as `NONFINITE`; it goes on now.
 - **TR: the pencil beam, `MDLNB` 3 and 4, books its power in the mesh points that absorb it** (`TRNBPB` in `tr/trpnb.f90`,
   task-web-client #412). It followed a chord in 500 steps and gave a step across the edge of a mesh point to the next one as
   a whole; behind the chord's innermost point it measured from the wrong edge, and it did not book what the chord loses in
