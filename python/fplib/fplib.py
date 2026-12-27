@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import ctypes
 import weakref
-from typing import Optional
+from typing import List, Optional
 
 from . import _ffi
 from .errors import (
@@ -253,6 +253,26 @@ class Fplib:
         rc = self._lib.fp_get_state(ctypes.byref(c))
         raise_for_rc("fp_get_state", rc)
         return FpState.from_c(c)
+
+    def warnings(self) -> List[str]:
+        """What the run accepted without convergence; ``[]`` when every time step converged.
+
+        One sentence when steps did not meet ``EPSFP`` in the ``LMAXFP`` + 1 passes allowed: how many of how many, the
+        first and the last of them, and the largest change of a last pass (``DEPS``). It stops no run.
+        It is of the profiles :meth:`get_state` gives, counted from their preparation over every :meth:`run` since.
+        Older builds without ``fp_last_warning`` raise :class:`FplibError`.
+        """
+        if self._closed:
+            raise FplibError("warnings on closed Fplib")
+        try:
+            fn = self._lib.fp_last_warning
+        except AttributeError as exc:
+            raise FplibError(
+                "libfpapi.so does not export fp_last_warning; rebuild the shared library."
+            ) from exc
+        buf = ctypes.create_string_buffer(_ffi.FP_WARNING_LEN)
+        raise_for_rc("fp_last_warning", fn(buf, len(buf)))
+        return buf.value.decode("ascii", "replace").splitlines()
 
     def get_distribution(self, nsa: int = 1) -> "FpDistribution":  # noqa: F821
         """The distribution function of kinetic species ``nsa`` (1-origin): FP's ``FNS``,

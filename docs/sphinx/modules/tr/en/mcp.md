@@ -374,6 +374,12 @@ A failed `run` puts the library's failure record in the error string:
 way (`NONFINITE`, nt 0) where they used to return a state with non-finite scalars. In a state or a history a number that is not finite is `null`, and `nonfinite` names it. A name `eq:NAME` in `set_param`
 goes to EQ's registry (`describe_parameters` says so in its `eq_names` line); `eq:RR`, `eq:RA`, `eq:RKAP`, `eq:RDLT`, `eq:BB`, `eq:RIP`, `eq:KNAMEQ` and `eq:KNAMEQ2` are refused (set TR's own; `RIPS` and `RIPE` for `eq:RIP`), and so is every `eq:` name after the process's first preparation attempt (until the pinned bpsd has k-yoshimi/bpsd#7). That guard closes only the direct route: under `MODELG` 9 any input that moves EQ's plasma grid (TR's `RA`, `RR` and other device inputs, `MODELG`, the `eq:` names, the drift between `NTEQIT` re-solves) needs a bpsd with k-yoshimi/bpsd#7, and TOT's `eq:` dispatcher is not guarded. Under `MODELG` 3, 5 and 8 EQ's `NRMAX` is TR's `NRMAX` + 1, `NTHMAX` is 64 and `NSUMAX` is 0.
 
+`WARNINGS` in a state lists what the run accepted without convergence, one sentence each: the time steps that did not
+meet `EPSLTR` within `LMAXTR` iterations and, with `MODELG` 9, the equilibrium solves that did not meet `eq:EPSEQ` within
+`eq:NLPMAX`. It is
+empty when everything converged. Neither is an error, and the results then depend on the limit: compare a run with a larger
+`LMAXTR` or a smaller `DT`, for the equilibrium with a larger `eq:NLPMAX`.
+
 For details, see §8 FAQ of `python/mcp-servers/tr_mcp/README.md`.
 
 ## References

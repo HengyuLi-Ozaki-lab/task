@@ -8,8 +8,9 @@
 
 ## エントリ層 (`tr_api.f90`)
 
-C から呼ばれる関数は **8 つ**: 標準の 5 関数 + `tr_set_param_str` (文字列用)
-+ `tr_validate` (PR #172 の事前検証) + `tr_last_error` (直近の失敗の記録).
+C から呼ばれる主な関数は, 標準の 5 関数 + `tr_set_param_str` (文字列用)
++ `tr_validate` (PR #172 の事前検証) + `tr_last_error` (直近の失敗の記録)
++ `tr_last_warning` (収束せずに続行した計算の記録).
 
 | C シンボル | Fortran 側 | 行数 (目安) | 役割 |
 |---|---|---|---|
@@ -21,6 +22,7 @@ C から呼ばれる関数は **8 つ**: 標準の 5 関数 + `tr_set_param_str`
 | `tr_finalize`      | `tr_api_finalize`      | ~10 | `DEALLOCATE_TRCOMM` + `g_*` フラグリセット |
 | `tr_validate`      | `tr_api_validate`      | ~50 | 登録パラメータの値域 + `KNAMEQ` ファイル存在チェック |
 | `tr_last_error`    | `tr_api_last_error`    | ~10 | 直近の `tr_run` の最初の失敗 (種別, Fortran コード, `nt=.. t=.. s: 詳細`). `trfailure.f90` による |
+| `tr_last_warning`  | `tr_api_last_warning`  | ~20 | `LMAXTR` 回以内に `EPSLTR` を満たさなかった時間ステップと, `MODELG` 9 で `NLPMAX` 回以内に `EPSEQ` を満たさなかった平衡計算 (1 行ずつ). `trfailure.f90` による |
 
 すべて `BIND(C, NAME="tr_xxx")` で C ABI シンボルを固定しています.
 Fortran 側の名前が `tr_api_*` なのは, 既存の `SUBROUTINE tr_init`

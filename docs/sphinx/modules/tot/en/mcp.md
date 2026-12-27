@@ -91,6 +91,10 @@ what differentiates it from the other modules' servers.
 because the library still holds the values of the calculation before. A number that is not finite is `null`, and `nonfinite`
 names it. A `run` that fails or is refused puts TR's record in the error string, as in `tr_mcp`:
 `[failure: kind=EQ_FAILED code=102 nt=600 time=12 s; <detail>]`. `run_pipeline` follows the same rules for `tr`.
+`WARNINGS` lists what TR accepted without convergence: the time steps that did not meet `tr:EPSLTR` within `tr:LMAXTR`
+iterations and, with `tr:MODELG` 9, the equilibrium solves that did not meet `eq:EPSEQ` within `eq:NLPMAX`; it is empty
+when everything converged. In what `run_pipeline` returns, each step of `tr` and `fp` in `_steps` has `WARNINGS`,
+counted from the module's preparation, so over an earlier step of the same module too.
 
 `continue_run` takes the control parameters set since the last `run` or `continue_run` (`tr:RIPE`, `tr:PNBTOT`, `tr:PICTOT`,
 `tr:PECTOT`, `tr:PLHTOT`, `tr:NTEQIT`, `tr:TPRST`) at its first step, and `NT`, `T` and the history go on. Every other `tr:` name

@@ -60,6 +60,8 @@ FP_ERR_INVALID = 1
 FP_ERR_NOT_INIT = 2
 FP_ERR_CALC_FAILED = 3
 FP_ERR_NOT_IMPL = 4
+# fp_last_warning's text: at most FP_UNCONVERGED_LEN (256, fp/fploop.f90) characters, and its NUL.
+FP_WARNING_LEN = 257
 
 
 # ---------------------------------------------------------------------
@@ -189,7 +191,7 @@ def _default_lib_path() -> Path:
 
 
 def _apply_prototypes(lib: ctypes.CDLL) -> ctypes.CDLL:
-    """Attach argtypes / restype to the exported C ABI functions (the 6 entry points, the layout queries and the distribution functions; 13 symbols in all)."""
+    """Attach argtypes / restype to the exported C ABI functions (the 6 entry points, the layout queries and the distribution functions; 13 symbols, and fp_last_warning where the library has it)."""
     lib.fp_init.restype = ctypes.c_int
     lib.fp_init.argtypes = []
 
@@ -208,6 +210,10 @@ def _apply_prototypes(lib: ctypes.CDLL) -> ctypes.CDLL:
 
     lib.fp_finalize.restype = ctypes.c_int
     lib.fp_finalize.argtypes = []
+
+    if hasattr(lib, "fp_last_warning"):  # not in a library built before task-web-client #249
+        lib.fp_last_warning.restype = ctypes.c_int
+        lib.fp_last_warning.argtypes = [ctypes.c_char_p, ctypes.c_int]
     return lib
 
 

@@ -491,7 +491,7 @@ $(OBJDIR)/fpcont.o : fpcont.f90 fpcomm.f90
 $(OBJDIR)/fpfout.o : fpfout.f90 fpcomm.f90
 $(OBJDIR)/fpgout.o : fpfout.f90 fpcont.f90 fpgsub.f90 fpgout.f90 fpcomm.f90
 $(OBJDIR)/fpfile.o : fplib.f90 fpprep.f90 fpreadeg.f90 fpreadsv.f90 \
-                     fpfile.f90 fpnfrr.f90 fpcomm.f90
+                     fpfile.f90 fpnfrr.f90 fpcomm.f90 $(OBJDIR)/fploop.o
 $(OBJDIR)/fpsave.o : fpexec.f90 fpreadeg.f90 fpsave.f90 fpcomm.f90
 $(OBJDIR)/fpwrin.o : fpwrin.f90 fpcomm.f90
 $(OBJDIR)/fpwmin.o : fpwrin.f90 fpcomm.f90

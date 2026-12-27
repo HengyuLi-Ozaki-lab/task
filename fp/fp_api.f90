@@ -45,7 +45,8 @@ MODULE fp_api
   USE obinit,            ONLY: ob_init
   USE fpinit,            ONLY: fpinit_fortran => fp_init
   USE fpprep,            ONLY: fp_prep
-  USE fploop,            ONLY: fp_loop
+  USE fploop,            ONLY: fp_loop, fp_unconverged_clear, fp_unconverged_text, &
+                               FP_UNCONVERGED_LEN
   USE libmtx,            ONLY: mtx_initialize, mtx_finalize
   IMPLICIT NONE
   PRIVATE
@@ -72,6 +73,8 @@ MODULE fp_api
 
   ! #246: layout query, callable before fp_init.
   PUBLIC :: fp_api_state_abi_version, fp_api_state_size
+  ! task-web-client #249: the time steps that ended without convergence.
+  PUBLIC :: fp_api_last_warning
   ! task-web-client #232: the distribution function, its grid and
   ! normalisation, and the layout query of their record.
   PUBLIC :: fp_api_fns_info_abi_version, fp_api_fns_info_size, &
@@ -262,6 +265,7 @@ CONTAINS
     ! from tot's "fp:" dispatcher alike (#253), and a changed count
     ! means re-prep.
     IF (.NOT. g_prepared .OR. g_prep_generation /= fp_param_generation()) THEN
+       CALL fp_unconverged_clear      ! the count is of the case prepared here
        CALL fp_prep(prep_ierr)
        IF (prep_ierr /= 0) THEN
           ierr = FP_ERR_CALC_FAILED
@@ -415,6 +419,39 @@ CONTAINS
 
     ierr = FP_OK
   END FUNCTION fp_api_get_state
+
+  !-------------------------------------------------------------------
+  ! fp_last_warning : what the run accepted without convergence, in one
+  ! sentence: the time steps that did not meet EPSFP in the LMAXFP + 1
+  ! passes allowed (task-web-client #249). "" when all
+  ! converged. They are of the profiles fp_get_state gives: counted from
+  ! the preparation, over every fp_run since; a parameter set after the run,
+  ! a refused run and fp_finalize leave them, as they leave the profiles.
+  !-------------------------------------------------------------------
+  FUNCTION fp_api_last_warning(buf, buflen) RESULT(ierr) &
+           BIND(C, NAME="fp_last_warning")
+    CHARACTER(KIND=C_CHAR), DIMENSION(*), INTENT(INOUT) :: buf
+    INTEGER(C_INT), VALUE, INTENT(IN) :: buflen
+    INTEGER(C_INT) :: ierr
+    CHARACTER(LEN=FP_UNCONVERGED_LEN) :: text
+    INTEGER :: i, n
+
+    IF (.NOT. g_initialized) THEN
+       ierr = FP_ERR_NOT_INIT
+       RETURN
+    END IF
+    IF (buflen < 1) THEN
+       ierr = FP_ERR_INVALID
+       RETURN
+    END IF
+    CALL fp_unconverged_text(text)
+    n = MIN(LEN_TRIM(text), buflen - 1)
+    DO i = 1, n
+       buf(i) = text(i:i)
+    END DO
+    buf(n + 1) = C_NULL_CHAR
+    ierr = FP_OK
+  END FUNCTION fp_api_last_warning
 
   !-------------------------------------------------------------------
   ! fp_finalize : clear the lifecycle flags.

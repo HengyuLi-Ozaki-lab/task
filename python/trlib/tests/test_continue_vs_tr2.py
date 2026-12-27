@@ -289,3 +289,41 @@ def test_tr2_refuses_more_chords_than_its_arrays_hold(chords, refused):
         out = (d / "out.txt").read_text()
         assert ("ILLEGAL NRNBMAX" in out) == refused, out[-2000:]
         assert (d / "tr_regress.dat").exists()
+
+
+def _loop_lines(deck: str, files=()) -> list:
+    """The lines "WW tr_loop: " that tr2 prints for a deck (task-web-client #249, #213)."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        d = Path(tmpdir)
+        (d / "tr.in").write_text(deck)
+        for name, text in files:
+            (d / name).write_text(text)
+        proc = _start_tr2(d)
+        try:
+            assert proc.wait(timeout=DEADLINE) == 0, (d / "out.txt").read_text()[-2000:]
+        finally:
+            _reap([proc])
+        return [line[12:] for line in (d / "out.txt").read_text().splitlines() if line.startswith("WW tr_loop: ")]
+
+
+def test_tr2_s_c_goes_on_counting_and_its_r_starts_again():
+    assert _loop_lines("   LMAXTR=1\n   NTMAX=3\nr\n   NTMAX=2\nc\nr\nq\n") == [
+        f"{n} of {n} time steps ended without meeting EPSLTR = 1.00E-03 (LMAXTR = 1, first: step 1, last: step {n})"
+        for n in (3, 5, 2)]
+
+
+def test_tr2_says_when_the_limit_was_changed_between_the_steps():
+    # tr2's C takes any input as it is. The sentence has room for one limit: the last one's.
+    assert _loop_lines("   LMAXTR=1\n   NTMAX=3\nr\n   LMAXTR=2\nc\nq\n")[-1] == (
+        "6 of 6 time steps ended without meeting EPSLTR = 1.00E-03 (LMAXTR = 2, first: step 1, last: step 6; "
+        "limit and criterion of the last of them)")
+
+
+def test_a_load_that_fails_leaves_tr2_s_count():
+    # The case is still there after "l" of a file that does not exist, and "c" goes on with it.
+    assert _loop_lines("   LMAXTR=1\n   NTMAX=3\nr\nl\nno-such-file\nc\nq\n")[-1].startswith("6 of 6 time steps ")
+
+
+def test_steps_that_are_not_finite_did_not_converge():
+    # RIPS 0 makes q infinite: the library ends such a run, tr2 goes on with NaN, which no comparison finds too large.
+    assert _loop_lines("   RIPS=0.0\n   RIPE=0.0\n   NTMAX=4\nr\nq\n")[-1].startswith("4 of 4 time steps ")

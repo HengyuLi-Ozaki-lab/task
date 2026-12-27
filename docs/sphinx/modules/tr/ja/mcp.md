@@ -345,6 +345,11 @@ MCP サーバの標準エラー出力が LLM クライアントに渡ります.
 従来は非有限のスカラーを持つ状態を返していましたが, 今は同じ形 (`NONFINITE`, nt 0) で失敗します. 状態や履歴の中の非有限の値は `null` になり, その名前が `nonfinite` に入ります. `set_param` の名前
 `eq:NAME` は EQ のレジストリに渡されます (`describe_parameters` の `eq_names` 行に記載). `eq:RR`, `eq:RA`, `eq:RKAP`, `eq:RDLT`, `eq:BB`, `eq:RIP`, `eq:KNAMEQ`, `eq:KNAMEQ2` は拒否されます (TR 自身の名前を設定してください. `eq:RIP` は `RIPS` と `RIPE`). また, プロセスの最初の準備の試行の後は, すべての `eq:` 名が拒否されます (固定された bpsd が k-yoshimi/bpsd#7 を持つまで). このガードは直接の経路だけを塞ぎます: `MODELG` 9 では, EQ のプラズマ格子を動かす入力 (TR の `RA`, `RR` などの装置入力, `MODELG`, `eq:` 名, `NTEQIT` 再計算間のずれ) はすべて k-yoshimi/bpsd#7 を持つ bpsd を必要とし, TOT の `eq:` ディスパッチャはガードされません. `MODELG` 3, 5, 8 では EQ の `NRMAX` は TR の `NRMAX` + 1, `NTHMAX` は 64, `NSUMAX` は 0 です.
 
+状態の `WARNINGS` は, 収束しないまま続行した計算を 1 文ずつ示します: `LMAXTR` 回以内に `EPSLTR` を満たさなかった
+時間ステップと, `MODELG` 9 では `eq:NLPMAX` 回以内に `eq:EPSEQ` を満たさなかった平衡計算です. すべて収束していれば空です. どちらもエラーではなく,
+結果は反復の上限に依存します. `LMAXTR` を増やした走行や `DT` を小さくした走行 (平衡計算では `eq:NLPMAX` を
+増やした走行) と比べてください.
+
 詳細は `python/mcp-servers/tr_mcp/README.md` の §8 FAQ を参照してください.
 
 ## 参考資料

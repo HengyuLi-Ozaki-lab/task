@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import ctypes
 import weakref
-from typing import TYPE_CHECKING, Any, Iterable, Mapping, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Iterable, List, Mapping, Optional, Tuple, Union
 
 from . import _ffi
 from .errors import (
@@ -395,6 +395,21 @@ class Tot:
         e = _ffi.TotDiagEntry()
         fn(ctypes.byref(e))
         return TrFailure.from_entry(e.param, e.code, e.msg, _ffi.TOT_DIAG_MSG_LEN)
+
+    def warnings(self) -> List[str]:
+        """What the run accepted without convergence, one sentence each; ``[]`` when everything converged
+        (``tot_last_warning``). ``tot`` runs TR alone, so it is ``Trlib.warnings`` through ``tot``."""
+        if self._closed:
+            raise TotlibError("warnings on closed Tot")
+        try:
+            fn = self._lib.tot_last_warning
+        except AttributeError as exc:
+            raise TotlibError(
+                "libtotapi.so does not export tot_last_warning; rebuild the shared library."
+            ) from exc
+        buf = ctypes.create_string_buffer(_ffi.TOT_WARNING_LEN)
+        raise_for_rc("tot_last_warning", fn(buf, len(buf)))
+        return buf.value.decode("ascii", "replace").splitlines()
 
     def get_state(self) -> TotState:
         """Copy the current TOT state into a :class:`TotState`.

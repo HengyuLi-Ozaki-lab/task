@@ -85,6 +85,9 @@ by `eq_mcp`'s `save` tool, for example). Set `MODELG=3` and `KNAMEQ` before
 | `describe_state_schema` | Return-value schema | none |
 | `run_and_get_state` | One-shot run | `params`, `ntmax` |
 
+`WARNINGS` in a state says how many time steps did not meet `EPSFP` in the `LMAXFP` + 1 passes allowed; it is
+empty when every step converged. It is no error, and the results then can depend on the limit.
+
 ## Usage examples
 
 ### Example 1: NBI fast-ion distribution

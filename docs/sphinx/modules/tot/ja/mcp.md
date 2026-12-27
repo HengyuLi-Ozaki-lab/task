@@ -88,6 +88,9 @@ claude mcp add task-tot \
 設定した後, 0 ステップの `run` の後は `T` だけ (最初の準備が成功する前は空) を返します: ライブラリに前の計算の値が残っているため
 です. 非有限の値は `null` になり, その名前が `nonfinite` に入ります. 失敗または拒否された `run` は, `tr_mcp` と同じく TR の記録を
 エラー文字列に入れます: `[failure: kind=EQ_FAILED code=102 nt=600 time=12 s; <詳細>]`. `run_pipeline` の `tr` も同じ規則です.
+`WARNINGS` は TR が収束しないまま続行した計算を示します: `tr:LMAXTR` 回以内に `tr:EPSLTR` を満たさなかった時間ステップと,
+`tr:MODELG` 9 では `eq:NLPMAX` 回以内に `eq:EPSEQ` を満たさなかった平衡計算です. すべて収束していれば空です. `run_pipeline` の戻り値では, `_steps` の `tr` と `fp` の
+各ステップが `WARNINGS` を持ちます (モジュールの準備からの累計なので, 同じモジュールの前のステップも含みます).
 
 `continue_run` は前回の `run` / `continue_run` 以降に設定した制御パラメータ (`tr:RIPE`, `tr:PNBTOT`, `tr:PICTOT`, `tr:PECTOT`,
 `tr:PLHTOT`, `tr:NTEQIT`, `tr:TPRST`) を最初のステップから反映し, `NT`・`T`・履歴は続きます. ほかの `tr:` 名は構造パラメータで,

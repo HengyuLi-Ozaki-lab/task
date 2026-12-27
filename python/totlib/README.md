@@ -220,6 +220,15 @@ but their `*_run` is not invoked from `tot_api_run` (the per-module
 state is reachable via the per-module wrappers — `from trlib import
 Trlib` etc. — or via the L-7a `TotPipeline` orchestrator).
 
+### `Tot.warnings() -> list[str]`
+
+What the run accepted without convergence (`tot_last_warning`), `[]`
+when everything converged. `tot` runs TR alone, so it is
+`Trlib.warnings()`: the time steps that did not meet `tr:EPSLTR` within
+`tr:LMAXTR` iterations and, with `tr:MODELG` 9, the equilibrium solves
+that did not meet `eq:EPSEQ` within `eq:NLPMAX`.
+`tot_mcp` returns it as `WARNINGS`.
+
 ### `Tot.close() -> None`
 
 Idempotent. The context manager calls this automatically.

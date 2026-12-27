@@ -166,6 +166,21 @@ Snapshot current FPCOMM scalars and `[0:nsamax][0:nrmax]` profile
 arrays into an `FpState` dataclass. Trailing padding (up to
 `FP_MAX_NSAMAX=8` / `FP_MAX_NRMAX=100`) is ignored.
 
+### `Fplib.warnings() -> list[str]`
+
+What the run accepted without convergence (`fp_last_warning`), `[]` when
+every time step converged. A step ends at the first pass whose change
+is at most `EPSFP`, or after `LMAXFP` + 1 passes whether it is or not.
+The sentence counts the steps that did not meet `EPSFP`:
+`2 of 4 time steps ended without meeting EPSFP = 1.00E-09 (LMAXFP = 0,
+first: step 1, last: step 2, largest last DEPS: 5.62E-04)`. `DEPS` is
+the squared relative change of the distribution function in one pass.
+With `LMAXFP` 0 the one pass is compared with the step before, and
+`DEPS` is how much the step changed. A step whose `DEPS` is not a
+number counts too. The count is of the profiles
+`get_state()` gives, over every `run()` since their preparation.
+`fp_mcp` returns it as `WARNINGS`.
+
 ### `Fplib.get_distribution(nsa=1) -> FpDistribution`
 
 The distribution function `FNS` of kinetic species `nsa` (1-origin), with

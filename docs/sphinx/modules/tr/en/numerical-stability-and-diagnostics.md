@@ -73,19 +73,37 @@ differ.
 
 Each time step runs an inner iteration that converges toward
 `EPSLTR` (relative residual threshold). The convergence checks
-live at `tr/trexec.f90:113-129` (per species, per radial
+live at `tr/trexec.f90:111-138` (per species, per radial
 cell). The exit-on-iteration-budget guard sits at
-`tr/trexec.f90:139-142`: when the iteration counter reaches
-`LMAXTR` the loop exits *without* setting `IERR` and *without*
-writing a console diagnostic, so the run **silently continues**
-with whatever residual was reached. There is no per-step flag
-to detect saturation; the only signal is whether profile-level
-diagnostics (e.g. drift in `WPT` or `Q0`, see below) start to
-look unphysical.
+`tr/trexec.f90:143`: when the iteration counter reaches
+`LMAXTR` the loop exits *without* setting `IERR`, and the run
+**continues** with whatever residual was reached. It says so
+afterwards: `Trlib.warnings()` (C: `tr_last_warning`; `WARNINGS`
+in what `tr_mcp`'s `get_state` returns) gives the number of steps
+that did not meet `EPSLTR` with the first and the last of them, and
+the end of
+`tr_loop` writes the same line to the log:
 
-Defaults are `EPSLTR = 0.001` and `LMAXTR = 10`, which is
-conservative. If you suspect that runs are saturating `LMAXTR`,
-the lightweight check is to raise `LMAXTR` and re-run: if
+```
+WW tr_loop: 29 of 100 time steps ended without meeting EPSLTR = 1.00E-03 (LMAXTR = 10, first: step 32, last: step 60)
+```
+
+An empty list means that every step met `EPSLTR`. The count runs
+from the preparation of the case over every `run` and
+`continue_run`. With `LMAXTR = 1` the one iteration is compared
+with the step before, so a step is counted when it changed the
+plasma by more than `EPSLTR`, whatever its error. Under `MODELG = 9` a second line
+counts the equilibrium solves that ended after `eq:NLPMAX`
+iterations without meeting `eq:EPSEQ`, with the largest last
+change of psi; the start's equilibrium counts as one, after
+step 0.
+
+Defaults are `EPSLTR = 0.001` and `LMAXTR = 10`. A few counted
+steps at the start of a run are common, since the start profiles
+relax quickly. With the transport models whose diffusivity
+follows the gradients steeply (`MDLKAI` 60, 63, 140 and 150 on
+an ITER-size case with `DT = 0.05`) every step was counted. The
+check is to raise `LMAXTR` or to halve `DT` and re-run: if
 results change, the previous setting was insufficient. Only
 loosen `EPSLTR` if profile-level diagnostics confirm that the
 residual is local (e.g. confined to one species or one radial

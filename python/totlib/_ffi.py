@@ -123,6 +123,8 @@ class TotStateC(ctypes.Structure):
 # ---------------------------------------------------------------------
 TOT_DIAG_PARAM_LEN = 64
 TOT_DIAG_MSG_LEN = 128
+# tot_last_warning's text is TR's: at most TR_UNCONVERGED_LEN (640, tr/trfailure.f90) characters, and its NUL.
+TOT_WARNING_LEN = 641
 
 
 class TotDiagEntry(ctypes.Structure):
@@ -197,6 +199,13 @@ def _apply_prototypes(lib: ctypes.CDLL) -> ctypes.CDLL:
         lib.tot_last_error.restype = ctypes.c_int
         lib.tot_last_error.argtypes = [ctypes.POINTER(TotDiagEntry)]
     except AttributeError:  # pragma: no cover - only on builds before tot_last_error
+        pass
+
+    # What a run accepted without convergence (task-web-client #249, #213); best-effort as above.
+    try:
+        lib.tot_last_warning.restype = ctypes.c_int
+        lib.tot_last_warning.argtypes = [ctypes.c_char_p, ctypes.c_int]
+    except AttributeError:  # pragma: no cover - only on builds before tot_last_warning
         pass
 
     lib.tot_set_param.restype = ctypes.c_int

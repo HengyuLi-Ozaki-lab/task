@@ -331,6 +331,18 @@ STATE_SCHEMA: Dict[str, Any] = {
                 },
             },
         },
+        "WARNINGS": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": (
+                "what the run accepted without convergence, one sentence each, [] when everything converged: the time "
+                "steps that did not meet EPSLTR within tr:LMAXTR iterations and, with MODELG 9, the equilibrium solves that did "
+                "not meet EPSEQ within NLPMAX, how many of how many and which was the first and the last. The run goes on "
+                "after them, so the results depend on the limit; a larger LMAXTR (or eq:NLPMAX), or a smaller DT, may "
+                "meet the criterion. They are of the case the profile is of, from its preparation on. "
+                "Absent with a library that cannot say"
+            ),
+        },
         "nonfinite": NONFINITE_SCHEMA,
     },
     "required": ["presence", "NT", "NRMAX", "NSMAX", "scalars", "profile"],
@@ -714,6 +726,10 @@ def _state_dict(tot: Tot) -> Dict[str, Any]:
     (:meth:`ResultFlags.current`), a number that is not finite as ``None`` and named in ``nonfinite``."""
     out = tot.get_state().to_dict()
     out["scalars"] = STATE.current(out["scalars"])
+    try:
+        out["WARNINGS"] = tot.warnings()
+    except TotlibError:  # a library built before tot_last_warning: no key, since [] says that everything converged
+        pass
     return json_safe(out)
 
 
@@ -836,7 +852,8 @@ def handle_run_pipeline(
     Returns:
         dict: PipelineResult.to_dict() — flat per-module final scalars
         plus a "_steps" timeline of every step that ran. tr's scalars are T only when the step computed no result
-        (ntmax 0), as in tr_mcp; a number that is not finite is None, and "nonfinite" names it.
+        (ntmax 0), as in tr_mcp; a number that is not finite is None, and "nonfinite" names it. A step of tr or fp in
+        "_steps" has its WARNINGS (TotPipeline's PipelineStep.warnings).
     """
     global PIPELINE_STATE
 
@@ -1078,6 +1095,9 @@ def build_server() -> Any:
             plus a "_steps" timeline of every step that ran. tr's scalars
             are T only after a step of ntmax 0 (it computes no result). A
             number that is not finite is null, and "nonfinite" names it.
+            "WARNINGS" of a tr or fp step in "_steps" says what the module
+            accepted without convergence since its preparation (an earlier
+            step of the same module included), [] when everything converged.
         """
         return handle_run_pipeline(steps=steps, params=params)
 

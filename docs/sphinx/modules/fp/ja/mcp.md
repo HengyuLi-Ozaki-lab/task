@@ -84,6 +84,9 @@ claude mcp add task-fp \
 | `describe_state_schema` | 戻り値 schema | なし |
 | `run_and_get_state` | 一括実行 | `params`, `ntmax` |
 
+状態の `WARNINGS` は, `LMAXFP` + 1 回以内の反復で `EPSFP` を満たさなかった時間ステップの数を示します. すべてのステップが
+収束していれば空です. エラーではありませんが, 結果は反復の上限に依存することがあります.
+
 ## 使い方の例
 
 ### 例 1: NBI 高速イオンの分布計算

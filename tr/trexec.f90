@@ -2,7 +2,7 @@
 
 MODULE trexec
 
-  USE trfailure, ONLY: tr_failure_record, TRF_TR_CHECK, tr_library_mode, tr_eval_nt_row, tr_eval_row_added, &
+  USE trfailure, ONLY: tr_failure_record, TRF_TR_CHECK, tr_step_converged, tr_library_mode, tr_eval_nt_row, tr_eval_row_added, &
                        tr_eval_globals_done
   PRIVATE
   PUBLIC tr_exec,tr_eval,tr_coef_decide,tr_eval_take_back_row,tr_eval_globals_of_failed_step
@@ -305,6 +305,12 @@ CONTAINS
       CALL TRCALC(IERR)
       IF(IERR.NE.0) RETURN
       END DO converge_loop
+
+!     The step goes on also when it ended at LMAXTR; tr_loop counts it (tr/trfailure.f90). The check above finds nothing
+!     too large in values that are not finite: they did not converge.
+      tr_step_converged = ICONV.EQ.1 .AND. ALL(ABS(X(1:NEQRMAX*NRMAX)).LE.HUGE(1.D0)) &
+                          .AND. ALL(ABS(Y(1:NFM,1:NRMAX)).LE.HUGE(1.D0))
+      IF(MDTC.NE.0) tr_step_converged = tr_step_converged .AND. ALL(ABS(Z(1:NSMAX,1:NRMAX)).LE.HUGE(1.D0))
 
       T=T+DT
       VSEC=VSEC+VLOOP*DT

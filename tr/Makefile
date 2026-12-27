@@ -410,6 +410,8 @@ $(OBJDIR_PIC)/trcoef_adhoc.o        : $(OBJDIR_PIC)/trcoll.o
 $(OBJDIR_PIC)/trexec.o              : $(OBJDIR_PIC)/trlib.o $(OBJDIR_PIC)/trfailure.o
 $(OBJDIR_PIC)/trloop.o              : $(OBJDIR_PIC)/trfailure.o $(OBJDIR_PIC)/trexec.o
 $(OBJDIR_PIC)/trmetric.o            : $(OBJDIR_PIC)/trfailure.o
+$(OBJDIR_PIC)/trprep.o              : $(OBJDIR_PIC)/trfailure.o
+$(OBJDIR_PIC)/trfile.o              : $(OBJDIR_PIC)/trfailure.o
 $(OBJDIR_PIC)/tr_api.o              : $(OBJDIR_PIC)/trfailure.o
 $(OBJDIR_PIC)/trpnb.o               : $(OBJDIR_PIC)/trlib.o
 $(OBJDIR_PIC)/trpnf.o               : $(OBJDIR_PIC)/trlib.o
@@ -647,7 +649,8 @@ $(OBJDIR)/trprep.o : trprep.f90 trcomm.f90 trcom1.f90 \
 $(OBJDIR)/trprof.o : trprof.f90 trcomm.f90 trcom1.f90 trcoef_resistivity.f90
 $(OBJDIR)/trfailure.o : trfailure.f90
 $(OBJDIR)/trmetric.o : trmetric.f90 trcomm.f90 trcom1.f90 $(OBJDIR)/trfailure.o
-$(OBJDIR)/trfile.o : trfile.f90 trcomm.f90 trcom1.f90
+$(OBJDIR)/trprep.o : $(OBJDIR)/trfailure.o
+$(OBJDIR)/trfile.o : trfile.f90 trcomm.f90 trcom1.f90 $(OBJDIR)/trfailure.o
 $(OBJDIR)/trbpsd.o : trbpsd.f90 trcomm.f90
 $(OBJDIR)/tradat.o : tradat.f90 trcomm.f90
 $(OBJDIR)/trufile.o : trufile.f90 trcomm.f90 trcom1.f90
