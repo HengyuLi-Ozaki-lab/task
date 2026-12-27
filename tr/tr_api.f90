@@ -68,7 +68,8 @@ MODULE tr_api
   PUBLIC :: tr_api_init, tr_api_run, tr_api_get_state, tr_api_history_get, &
             tr_api_set_param, tr_api_set_param_str, tr_api_finalize, tr_api_history_name, &
             tr_api_validate, tr_api_history_length, tr_api_history_full, tr_api_history_count, &
-            tr_check_bpsd_pull, tr_api_last_error, tr_api_last_warning, tr_api_scalar_count, tr_api_scalar_name, tr_api_get_scalar, &
+            tr_check_bpsd_pull, tr_api_last_error, tr_api_last_warning, &
+            tr_api_scalar_count, tr_api_scalar_name, tr_api_get_scalar, &
             tr_api_continue, tr_api_param_class, tr_api_eq_set_refused_in_case, tr_api_has_own_eq, &
             tr_api_own_eq_set, tr_api_own_eq_set_str
 
