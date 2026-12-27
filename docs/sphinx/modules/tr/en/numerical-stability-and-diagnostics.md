@@ -79,8 +79,9 @@ cell). The exit-on-iteration-budget guard sits at
 `LMAXTR` the loop exits *without* setting `IERR`, and the run
 **continues** with whatever residual was reached. It says so
 afterwards: `Trlib.warnings()` (C: `tr_last_warning`; `WARNINGS`
-in what `tr_mcp`'s `get_state` returns) gives the number of such
-steps with the first and the last of them, and the end of
+in what `tr_mcp`'s `get_state` returns) gives the number of steps
+that did not meet `EPSLTR` with the first and the last of them, and
+the end of
 `tr_loop` writes the same line to the log:
 
 ```

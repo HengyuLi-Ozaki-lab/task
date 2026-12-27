@@ -39,7 +39,7 @@ class StableFpRunner:
     def __init__(self, *, max_retries: int = 5, delt_floor: float = 1.0e-6):
         self._fp = Fplib()
         self._fp.__enter__()
-        self.delt = 1.0e-3
+        self.delt = 1.0e-2             # DELT's default
         self.max_retries = max_retries
         self.delt_floor = delt_floor
         self.retries = 0

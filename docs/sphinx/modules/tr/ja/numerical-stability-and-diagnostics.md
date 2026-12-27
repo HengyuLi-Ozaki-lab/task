@@ -72,8 +72,8 @@ ms 以下の `DT` が必要になるのはまれですが, ソース駆動の
 ループを **`IERR` を立てずに** 抜け, 最終的に到達した残差のまま
 走行は **続行** します. そのことは走行後に分かります:
 `Trlib.warnings()` (C では `tr_last_warning`, `tr_mcp` の
-`get_state` では `WARNINGS`) がそのようなステップの数と最初・
-最後のステップを返し, `tr_loop` の終わりに同じ行がログに出ます:
+`get_state` では `WARNINGS`) が `EPSLTR` を満たさなかったステップの
+数と最初・最後のステップを返し, `tr_loop` の終わりに同じ行がログに出ます:
 
 ```
 WW tr_loop: 29 of 100 time steps ended without meeting EPSLTR = 1.00E-03 (LMAXTR = 10, first: step 32, last: step 60)

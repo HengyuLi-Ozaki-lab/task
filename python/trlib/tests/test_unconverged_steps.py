@@ -118,17 +118,21 @@ def test_a_refused_run_leaves_the_warnings_of_the_state(tr):
     assert tr.warnings() == before and len(before) == 1
 
 
-def test_a_step_the_run_did_not_keep_is_not_counted(tr):
-    # A step of 100 s ends the run in a negative temperature, found after the step's last iteration.
+@pytest.mark.parametrize("dt", [100.0, 1000.0])
+def test_a_step_the_run_did_not_keep_is_not_counted(tr, dt):
+    # A step this long ends the run after the step's last iteration: a negative temperature (nt: the steps kept) or a
+    # value that is not finite (nt: the step that failed). Which of the two comes first at 100 s is not the same on a
+    # build that starts every variable as NaN.
     tr.set_param("LMAXTR", 4)
-    tr.set_param("DT", 100.0)
+    tr.set_param("DT", dt)
     with pytest.raises(TrlibRunError):
         tr.run(40)
     failure = tr.last_error()
-    assert failure.kind == "TR_CHECK" and failure.nt > 0
+    assert failure.kind in ("TR_CHECK", "NONFINITE")
+    kept = failure.nt - (failure.kind == "NONFINITE")
     (text,) = tr.warnings()
     n, of, _eps, _limit, first, last = STEPS.fullmatch(text).groups()
-    assert int(of) == int(last) == failure.nt
+    assert int(of) == int(last) == kept > 0
 
 
 def test_a_criterion_with_an_exponent_of_three_digits(tr):
