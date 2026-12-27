@@ -21,6 +21,7 @@ CONTAINS
                         tr_rip_eq, tr_eq_init
       USE equnit, ONLY: eq_parm,eq_prof,eq_calc,eq_load
       USE plvmec, ONLY: pl_vmec
+      USE trfailure, ONLY: tr_eq_solve_ended
       implicit none
       integer, intent(out):: ierr
       character(len=80):: line
@@ -131,6 +132,7 @@ CONTAINS
             call tr_qscale_failure(ierr,niter_qscale,'no agreement within 1e-3')
             return
          endif
+         call tr_eq_solve_ended      ! the last solve: the equilibrium handed over
 !        Init done: hand over the converged (Ip=RIPS) equilibrium. From here
 !        the transport owns psi_p (RDP) and the q-solver honors it.
          tr_eq_init=.false.

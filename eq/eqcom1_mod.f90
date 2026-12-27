@@ -97,5 +97,12 @@ MODULE eqcom1_mod
   !     it; EQLOOP sets it and puts it back to 0 on every way out, and
   !     EQAXIS reads it for its message (task-web-client #188).
   INTEGER :: EQ_NLOOP = 0
+  !   EQ_AT_NLPMAX: the last EQLOOP used up NLPMAX without meeting EPSEQ
+  !     (its IERR=100). eq_calc goes on after that and returns 0, so TR
+  !     reads it here (tr/trfailure.f90, task-web-client #213).
+  !   EQ_LAST_SUML: the relative change of psi in EQLOOP's last iteration,
+  !     which it compares with EPSEQ.
+  LOGICAL :: EQ_AT_NLPMAX = .FALSE.
+  REAL(8) :: EQ_LAST_SUML = 0.D0
 
 END MODULE eqcom1_mod

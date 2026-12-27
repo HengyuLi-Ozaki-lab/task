@@ -2,7 +2,7 @@
 
 MODULE trexec
 
-  USE trfailure, ONLY: tr_failure_record, TRF_TR_CHECK, tr_library_mode, tr_eval_nt_row, tr_eval_row_added, &
+  USE trfailure, ONLY: tr_failure_record, TRF_TR_CHECK, tr_step_ended, tr_library_mode, tr_eval_nt_row, tr_eval_row_added, &
                        tr_eval_globals_done
   PRIVATE
   PUBLIC tr_exec,tr_eval,tr_coef_decide,tr_eval_take_back_row,tr_eval_globals_of_failed_step
@@ -305,6 +305,9 @@ CONTAINS
       CALL TRCALC(IERR)
       IF(IERR.NE.0) RETURN
       END DO converge_loop
+
+!     The step is accepted, also one that ended at LMAXTR: it is counted (tr/trfailure.f90).
+      CALL tr_step_ended(ICONV.EQ.1,LMAXTR,EPSLTR)
 
       T=T+DT
       VSEC=VSEC+VLOOP*DT

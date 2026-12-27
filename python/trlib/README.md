@@ -135,6 +135,23 @@ characters, so a long reason is cut there.
 `tr_mcp` puts the record in the error string of a failed `run`: `... [failure: kind=EQ_FAILED code=102 nt=600
 time=12 s; <detail>]`.
 
+## Warnings: `tr_last_warning`, `Trlib.warnings()`
+
+A run that did not fail can still have accepted steps that did not converge. `Trlib.warnings()` says so, one sentence
+each, `[]` when everything converged:
+
+- `29 of 100 time steps ended at LMAXTR = 10 without meeting EPSLTR = 1.00E-03 (first: step 32, last: step 60)`: a time
+  step is taken at `LMAXTR` iterations whether `EPSLTR` is met or not. With `LMAXTR` 1 the one iteration is compared with
+  the step before.
+- `4 of 5 equilibrium solves of MODELG 9 ended at NLPMAX = 100 without meeting EPSEQ = 1.00E-06 (first: after step 50,
+  last: after step 200; largest last change of psi: 4.10E-03)`: the start's equilibrium counts as one, after step 0 (the
+  last solve of the scaling to `RIPS`), then one every `NTEQIT` steps.
+
+They are of the case `get_state` gives, counted from its preparation over every `run` and `continue_run` since. A
+`set_param` after the run and a refused run leave them (the limits named are the run's); a failed preparation has none.
+The end of every loop writes the same lines to unit 6, after `WW tr_loop: `. `tr_mcp`'s `get_state` and
+`run_and_get_state` return them as `WARNINGS`. No result changes by them, and neither stops a run.
+
 ### Changes of behaviour
 
 - Library mode only: `MODELG` 0, 4 or 25, and `RIPS = 0`, used to return RC 0 with about ten non-finite scalars; they now fail with

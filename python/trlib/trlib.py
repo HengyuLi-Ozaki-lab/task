@@ -340,6 +340,28 @@ class Trlib:
         fn(ctypes.byref(e))
         return TrFailure.from_entry(e.param, e.code, e.msg, _ffi.TR_DIAG_MSG_LEN)
 
+    def warnings(self) -> List[str]:
+        """What the run accepted without convergence, one sentence each; ``[]`` when everything converged.
+
+        The time steps that ended at ``LMAXTR`` iterations without meeting ``EPSLTR`` and, with ``MODELG`` 9, the
+        equilibrium solves that ended at ``NLPMAX`` without meeting ``EPSEQ``: how many of how many, and the first and
+        the last of them. Neither stops a run. They are of the case :meth:`get_state` gives, counted from its
+        preparation over every :meth:`run` and :meth:`continue_run` since. Older builds without ``tr_last_warning``
+        raise :class:`TrlibError`.
+        """
+        if self._closed:
+            raise TrlibError("warnings on closed Trlib")
+        try:
+            fn = self._lib.tr_last_warning
+        except AttributeError as exc:
+            raise TrlibError(
+                "libtrapi.so does not export tr_last_warning; "
+                "rebuild the shared library."
+            ) from exc
+        buf = ctypes.create_string_buffer(_ffi.TR_WARNING_LEN)
+        raise_for_ierr("tr_last_warning", fn(buf, len(buf)))
+        return buf.value.decode("ascii", "replace").splitlines()
+
     def get_state(self) -> TrState:
         """Copy the current simulation state into a :class:`TrState`."""
         if self._closed:

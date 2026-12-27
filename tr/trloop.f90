@@ -123,6 +123,7 @@ CONTAINS
                ELSE
                   call eq_calc
                ENDIF
+               call tr_eq_solve_ended      ! one that ended at NLPMAX is no failure: it is counted
                call tr_bpsd_get(IERR)
                if(ierr.ne.0) return
 !              Re-prepare transport coefficients on the updated metric
@@ -152,7 +153,8 @@ CONTAINS
 
       IF(NT.LT.NTMAX) GOTO 1000
 
- 9000 IF(MDLUF.EQ.1.OR.MDLUF.EQ.3) THEN
+ 9000 CALL tr_unconverged_log('tr_loop')
+      IF(MDLUF.EQ.1.OR.MDLUF.EQ.3) THEN
          RIPS=RIP
          RIPE=RIP
       ELSE

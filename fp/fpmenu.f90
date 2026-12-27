@@ -54,6 +54,7 @@
          IF(nrank.EQ.0) CALL CPU_TIME(cputime1)
          IF(KID.EQ.'R') THEN
             CALL OPEN_EVOLVE_DATA_OUTPUT
+            CALL fp_unconverged_clear
             CALL fp_prep(ierr)
             IF(ierr.ne.0) GO TO 1
          ELSEIF(KID.eq.'C')THEN
@@ -98,6 +99,7 @@
 !         END IF
       ELSEIF (KID.EQ.'Y') THEN
          TIMEFP=0.D0
+         CALL fp_unconverged_clear
          CALL fp_prep(ierr)
          IF(ierr.ne.0) GO TO 1
          CALL fp_coef(0)
@@ -111,6 +113,7 @@
          CALL mtx_barrier
       ELSEIF (KID.EQ.'L') THEN
          CALL OPEN_EVOLVE_DATA_OUTPUT
+         CALL fp_unconverged_clear
          CALL FP_PRE_LOAD(ierr)
          IF(ierr.NE.0) GO TO 1
          if(nrank.eq.0) CALL fp_load2

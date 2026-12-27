@@ -282,6 +282,18 @@ STATE_SCHEMA: Dict[str, Any] = {
                 },
             },
         },
+        "WARNINGS": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": (
+                "what the run accepted without convergence, [] when every time step converged: one sentence with the "
+                "number of steps that ended after the last pass LMAXFP allows (LMAXFP + 1 passes) with a change above "
+                "EPSFP, the first and the last of them, and the largest change of a last pass (DEPS, the squared relative "
+                "change of the distribution function). The run goes on after them, so the results can depend on the "
+                "limit; with LMAXFP 0 the one pass is compared with the step before and the sentence says that the step "
+                "was not checked. It is of the run the profiles are of. Absent with a library that cannot say"
+            ),
+        },
     },
     "required": [
         "NRMAX", "NSAMAX", "NPMAX", "NTHMAX", "NTG2", "TIMEFP",
@@ -539,10 +551,20 @@ def handle_run(ntmax: int = 1) -> str:
         raise _wrap_fplib_error(exc) from exc
 
 
+def _state_dict(fp: Fplib) -> Dict[str, Any]:
+    """The state as the tools return it: ``to_dict()`` (which the baselines compare) with the run's ``WARNINGS``."""
+    out = fp.get_state().to_dict()
+    try:
+        out["WARNINGS"] = fp.warnings()
+    except FplibError:  # a library built before fp_last_warning: no key, since [] says that everything converged
+        pass
+    return out
+
+
 def handle_get_state() -> Dict[str, Any]:
     try:
         fp = STATE.ensure_open()
-        return fp.get_state().to_dict()
+        return _state_dict(fp)
     except Exception as exc:
         raise _wrap_fplib_error(exc) from exc
 
@@ -596,7 +618,7 @@ def handle_run_and_get_state(
         if params:
             _apply_bulk_params(fp, params)
         fp.run(int(ntmax))
-        return fp.get_state().to_dict()
+        return _state_dict(fp)
     except Exception as exc:
         raise _wrap_fplib_error(exc) from exc
 

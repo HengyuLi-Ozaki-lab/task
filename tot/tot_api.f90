@@ -73,7 +73,7 @@ MODULE tot_api
                     tr_api_finalize, tr_api_get_scalar, &
                     tr_api_history_length, tr_api_history_full, tr_api_history_count, &
                     tr_api_history_name, tr_api_history_get, &
-                    tr_api_continue, tr_api_eq_set_refused_in_case, tr_api_last_error
+                    tr_api_continue, tr_api_eq_set_refused_in_case, tr_api_last_error, tr_api_last_warning
   USE tr_state, ONLY: tr_state_c, tr_diag_entry_c
   USE trfailure, ONLY: tr_failure_clear
   USE ti_api, ONLY: ti_api_init,     ti_api_run,     ti_api_finalize
@@ -255,6 +255,24 @@ CONTAINS
     INTEGER(C_INT) :: ierr
     ierr = tr_api_last_error(e)
   END FUNCTION tot_api_last_error
+
+  !-------------------------------------------------------------------
+  ! tot_last_warning : what a run that did not fail accepted without
+  ! convergence, one sentence a line (task-web-client #249, #213). tot
+  ! runs TR alone, so it is TR's: tr_last_warning (tr/tr_api.f90).
+  !-------------------------------------------------------------------
+  FUNCTION tot_api_last_warning(buf, buflen) RESULT(ierr) BIND(C, NAME="tot_last_warning")
+    CHARACTER(KIND=C_CHAR), DIMENSION(*), INTENT(INOUT) :: buf
+    INTEGER(C_INT), VALUE, INTENT(IN) :: buflen
+    INTEGER(C_INT) :: ierr
+    IF (.NOT. g_initialized) THEN
+       ierr = TOT_ERR_NOT_INIT
+    ELSE IF (buflen < 1) THEN
+       ierr = TOT_ERR_INVALID
+    ELSE
+       ierr = code_of_tr(tr_api_last_warning(buf, buflen))
+    END IF
+  END FUNCTION tot_api_last_warning
 
   !-------------------------------------------------------------------
   ! tot_get_state : populate the C-visible state struct.

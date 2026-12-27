@@ -505,6 +505,8 @@
 !     relax back towards a full step while it decreases.
       OMEGA=1.D0
       SULMP=1.D30
+      EQ_AT_NLPMAX=.FALSE.
+      EQ_LAST_SUML=0.D0
 !
       DO NLOOP=1,NLPMAX
          EQ_NLOOP=NLOOP
@@ -528,6 +530,7 @@
             ENDDO
          ENDDO
          SUML=SQRT(SUM1/SUM0)
+         EQ_LAST_SUML=SUML
 !
 !        --- adapt the relaxation factor and damp the just-applied step ---
          IF(SUML.GT.SULMP) THEN
@@ -566,6 +569,7 @@
                  'SUML,R/ZAXIS,PSI0=',SUML,RAXIS,ZAXIS,PSI0,NLOOP
       ENDIF
       WRITE(6,*) 'XX EQLOOP: NLOOP exceeds NLPMAX'
+      EQ_AT_NLPMAX=.TRUE.
       IERR=100
 
       RETURN

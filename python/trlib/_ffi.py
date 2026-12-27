@@ -70,6 +70,8 @@ TR_ERR_NOT_IMPL = 4
 # ---------------------------------------------------------------------
 TR_DIAG_PARAM_LEN = 64
 TR_DIAG_MSG_LEN = 128
+# tr_last_warning's text: at most TR_UNCONVERGED_LEN (512, tr/trfailure.f90) characters, and its NUL.
+TR_WARNING_LEN = 513
 
 TR_DIAG_OUT_OF_RANGE           = 1
 TR_DIAG_INCONSISTENT_PAIR      = 2
@@ -237,6 +239,13 @@ def _apply_prototypes(lib: ctypes.CDLL) -> ctypes.CDLL:
         lib.tr_last_error.restype = ctypes.c_int
         lib.tr_last_error.argtypes = [ctypes.POINTER(TrDiagEntry)]
     except AttributeError:  # pragma: no cover - only on builds before tr_last_error
+        pass
+
+    # tr_last_warning: the steps and equilibrium solves a run accepted without convergence; best-effort as above.
+    try:
+        lib.tr_last_warning.restype = ctypes.c_int
+        lib.tr_last_warning.argtypes = [ctypes.c_char_p, ctypes.c_int]
+    except AttributeError:  # pragma: no cover - only on builds before tr_last_warning
         pass
 
     # Outputs by name (PR 2 of #96): the scalar table. Best-effort, as tr_last_error above: a library built

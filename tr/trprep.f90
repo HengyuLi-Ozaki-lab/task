@@ -18,9 +18,13 @@ CONTAINS
     USE tr_dump_state_mod, ONLY : tr_dump_state_if_requested
     USE libnf, ONLY : set_usigmav_nf, nf_reset_log
     USE trpnf_multi, ONLY : tr_prep_pnf
+    USE trfailure, ONLY : tr_unconverged_clear
     IMPLICIT NONE
     INTEGER,INTENT(OUT):: ierr
     INTEGER:: nf_ierr
+
+!     The count of the steps and solves that did not converge is of the case prepared here (tr/trfailure.f90).
+      CALL tr_unconverged_clear
 
 !     *** initialize fusion reaction (P1 Task 6) ***
 !

@@ -331,6 +331,18 @@ STATE_SCHEMA: Dict[str, Any] = {
                 },
             },
         },
+        "WARNINGS": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": (
+                "what the run accepted without convergence, one sentence each, [] when everything converged: the time "
+                "steps that ended at tr:LMAXTR iterations without meeting EPSLTR and, with MODELG 9, the equilibrium solves "
+                "that ended at NLPMAX without meeting EPSEQ, how many of how many and which was the first and the last. "
+                "The run goes on after them, so the results depend on the limit; a larger LMAXTR (or eq:NLPMAX), or a "
+                "smaller DT, may meet the criterion. They are of the case the profile is of, from its preparation on. "
+                "Absent with a library that cannot say"
+            ),
+        },
         "nonfinite": NONFINITE_SCHEMA,
     },
     "required": ["presence", "NT", "NRMAX", "NSMAX", "scalars", "profile"],
@@ -714,6 +726,10 @@ def _state_dict(tot: Tot) -> Dict[str, Any]:
     (:meth:`ResultFlags.current`), a number that is not finite as ``None`` and named in ``nonfinite``."""
     out = tot.get_state().to_dict()
     out["scalars"] = STATE.current(out["scalars"])
+    try:
+        out["WARNINGS"] = tot.warnings()
+    except TotlibError:  # a library built before tot_last_warning: no key, since [] says that everything converged
+        pass
     return json_safe(out)
 
 

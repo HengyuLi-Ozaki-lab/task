@@ -19,7 +19,57 @@
       use fpcalj
       use fpregress, only : fp_regress_dump_if_enabled
 
+!     The time steps since the last preparation that ended after the last pass LMAXFP allows without meeting EPSFP
+!     (task-web-client #249): how many (n) of how many (of), the first and the last of them, the limit and the criterion
+!     they had, and the largest change of their last pass (DEPS, with MODEL_DISRUPT 1 the electric field's if larger).
+!     FP_LOOP fills it on rank 0 and writes it to unit 6, whoever calls fp_prep clears it, and fp_api.f90 hands it out
+!     (fp_last_warning). It changes no result.
+      TYPE, PRIVATE :: fp_unconverged_t
+         INTEGER:: n=0, of=0, first=0, last=0, limit=0
+         REAL(rkind):: eps=0.D0, worst=0.D0
+      END TYPE fp_unconverged_t
+      TYPE(fp_unconverged_t), SAVE, PRIVATE:: unconverged
+      INTEGER, PARAMETER:: FP_UNCONVERGED_LEN=256
+
       contains
+
+!-----------------------------
+
+      SUBROUTINE fp_unconverged_clear
+      unconverged=fp_unconverged_t()
+      END SUBROUTINE fp_unconverged_clear
+
+      SUBROUTINE fp_step_ended(converged,change)
+      IMPLICIT NONE
+      LOGICAL, INTENT(IN):: converged
+      REAL(rkind), INTENT(IN):: change
+
+      unconverged%of=unconverged%of+1
+      IF(converged) RETURN
+      unconverged%n=unconverged%n+1
+      IF(unconverged%n.EQ.1) unconverged%first=unconverged%of
+      unconverged%last=unconverged%of
+      unconverged%limit=LMAXFP
+      unconverged%eps=EPSFP
+!     A change that is not a number stays.
+      IF(change.GT.unconverged%worst.OR.change.NE.change) unconverged%worst=change
+      END SUBROUTINE fp_step_ended
+
+!     One sentence, blank when every step converged.
+      SUBROUTINE fp_unconverged_text(text)
+      IMPLICIT NONE
+      CHARACTER(LEN=*), INTENT(OUT):: text
+      CHARACTER(LEN=10):: eps,worst
+
+      text=' '
+      IF(unconverged%n.EQ.0) RETURN
+      WRITE(eps,'(ES10.2)') unconverged%eps
+      WRITE(worst,'(ES10.2)') unconverged%worst
+      WRITE(text,'(I0,A,I0,A,I0,A,A,A,I0,A,I0,A,A,A)') unconverged%n,' of ',unconverged%of, &
+           ' time steps ended at LMAXFP = ',unconverged%limit,' without meeting EPSFP = ',TRIM(ADJUSTL(eps)), &
+           ' (first: step ',unconverged%first,', last: step ',unconverged%last, &
+           '; largest last DEPS: ',TRIM(ADJUSTL(worst)),')'
+      END SUBROUTINE fp_unconverged_text
 
 !-----------------------------
 
@@ -38,13 +88,16 @@
       real:: gut_loop1, gut_loop2, gut1, gut2, gut_conv3
       real:: sum_gut_ex, sum_gut_coef, gut_1step, sum_gut_conv
       REAL(rkind),dimension(NRMAX):: RJ_NIND_M
-      LOGICAL:: flag      
+      LOGICAL:: flag, converged
+      CHARACTER(LEN=FP_UNCONVERGED_LEN):: warning
 
 !     +++++ Time loop +++++
 
       DO NT=1,NTMAX
          N_IMPL=0
          DEPS=1.D0
+         DEPS_E2=0.D0
+         converged=.FALSE.
          DO NSA=NSASTART,NSAEND
             NS=NS_NSA(NSA)
             DO NR=NRSTARTW,NRENDWM ! local
@@ -96,6 +149,7 @@
 
             IF(NRANK.eq.0.and.DEPS.le.EPSFP.and.DEPS_E2.le.EPSFP)THEN
                N_IMPL=1+LMAXFP ! exit dowhile
+               converged=.TRUE.
             ENDIF
             CALL mtx_broadcast1_integer(N_IMPL)
 
@@ -144,6 +198,8 @@
             END IF
          END DO 
 !-------------------------------- END OF DOWHILE
+!        The step is accepted, converged or not: it is counted (rank 0 alone knows whether it converged).
+         IF(NRANK.eq.0) CALL fp_step_ended(converged,MERGE(DEPS_E2,DEPS,DEPS_E2.GT.DEPS))
 
          SUM_GUT_COEF= SUM_GUT_COEF + gut_coef3 - gut_loop1
 
@@ -246,6 +302,11 @@
       Enddo ! END OF NT LOOP
 
 !     +++++ end of time loop +++++
+
+      IF(NRANK.eq.0) THEN
+         CALL fp_unconverged_text(warning)
+         IF(LEN_TRIM(warning).GT.0) WRITE(6,'(A,A)') 'WW fp_loop: ',TRIM(warning)
+      END IF
 
       CALL GUTIME(gut1)
       CALL update_fns

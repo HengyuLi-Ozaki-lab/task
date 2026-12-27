@@ -123,6 +123,14 @@ typedef struct tot_diag_entry {
 int tot_last_error(tot_diag_entry_t* e);
 
 /*
+ * tot_last_warning : what a run that did not fail accepted without convergence, one sentence a line, at most buflen-1
+ * characters (511 hold them all); "" when everything converged. tot runs TR alone, so it is tr_last_warning's
+ * (tr/tr_api.h): the time steps that ended at LMAXTR and, with MODELG 9, the equilibrium solves that ended at NLPMAX.
+ * Returns 0; 2 before tot_init; 1 for buflen < 1.
+ */
+int tot_last_warning(char* buf, int buflen);
+
+/*
  * tot_continue : tr_continue (tr/tr_api.h) through tot: advance the prepared case nsteps more steps without
  * preparing again. The control parameters set since the last tot_run or tot_continue ("tr:" RIPE, PNBTOT, PICTOT,
  * PECTOT, PLHTOT, NTEQIT, TPRST) take effect at its first step; NT, T and the history go on. tot runs only TR, as

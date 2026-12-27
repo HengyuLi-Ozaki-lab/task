@@ -68,7 +68,7 @@ MODULE tr_api
   PUBLIC :: tr_api_init, tr_api_run, tr_api_get_state, tr_api_history_get, &
             tr_api_set_param, tr_api_set_param_str, tr_api_finalize, tr_api_history_name, &
             tr_api_validate, tr_api_history_length, tr_api_history_full, tr_api_history_count, &
-            tr_check_bpsd_pull, tr_api_last_error, tr_api_scalar_count, tr_api_scalar_name, tr_api_get_scalar, &
+            tr_check_bpsd_pull, tr_api_last_error, tr_api_last_warning, tr_api_scalar_count, tr_api_scalar_name, tr_api_get_scalar, &
             tr_api_continue, tr_api_param_class, tr_api_eq_set_refused_in_case, tr_api_has_own_eq, &
             tr_api_own_eq_set, tr_api_own_eq_set_str
 
@@ -1391,6 +1391,36 @@ CONTAINS
     e%code = INT(code, C_INT)
     ierr = TR_OK
   END FUNCTION tr_api_last_error
+
+  !-------------------------------------------------------------------
+  ! tr_last_warning : what a run that did not fail accepted without convergence, one sentence a line: the time steps
+  ! that ended at LMAXTR and, with MODELG 9, the equilibrium solves that ended at NLPMAX (task-web-client #249, #213).
+  ! "" when all converged. They are of the case tr_get_state gives: counted from its preparation, over every tr_run and
+  ! tr_continue since; a parameter set after the run or a refused run leaves them, a failed preparation has none.
+  !-------------------------------------------------------------------
+  FUNCTION tr_api_last_warning(buf, buflen) RESULT(ierr) BIND(C, NAME="tr_last_warning")
+    CHARACTER(KIND=C_CHAR), DIMENSION(*), INTENT(INOUT) :: buf
+    INTEGER(C_INT), VALUE, INTENT(IN) :: buflen
+    INTEGER(C_INT) :: ierr
+    CHARACTER(LEN=TR_UNCONVERGED_LEN) :: text
+    INTEGER :: i, n
+    IF (.NOT. g_initialized) THEN
+       ierr = TR_ERR_NOT_INIT
+       RETURN
+    END IF
+    IF (buflen < 1) THEN
+       ierr = TR_ERR_INVALID
+       RETURN
+    END IF
+    text = ' '
+    IF (g_prepared) CALL tr_unconverged_text(text)
+    n = MIN(LEN_TRIM(text), buflen - 1)
+    DO i = 1, n
+       buf(i) = text(i:i)
+    END DO
+    buf(n + 1) = C_NULL_CHAR
+    ierr = TR_OK
+  END FUNCTION tr_api_last_warning
 
   !-------------------------------------------------------------------
   ! eq_name_refused : true (and one line on unit 6) when an "eq:" name must not be set through TR.
