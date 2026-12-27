@@ -257,8 +257,8 @@ class Fplib:
     def warnings(self) -> List[str]:
         """What the run accepted without convergence; ``[]`` when every time step converged.
 
-        One sentence when steps ended after the last pass ``LMAXFP`` allows with a change above ``EPSFP``: how many of
-        how many, the first and the last of them, and the largest change of a last pass (``DEPS``). It stops no run.
+        One sentence when steps did not meet ``EPSFP`` in the ``LMAXFP`` + 1 passes allowed: how many of how many, the
+        first and the last of them, and the largest change of a last pass (``DEPS``). It stops no run.
         It is of the profiles :meth:`get_state` gives, counted from their preparation over every :meth:`run` since.
         Older builds without ``fp_last_warning`` raise :class:`FplibError`.
         """

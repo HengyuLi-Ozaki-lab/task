@@ -287,11 +287,11 @@ STATE_SCHEMA: Dict[str, Any] = {
             "items": {"type": "string"},
             "description": (
                 "what the run accepted without convergence, [] when every time step converged: one sentence with the "
-                "number of steps that ended after the last pass LMAXFP allows (LMAXFP + 1 passes) with a change above "
-                "EPSFP, the first and the last of them, and the largest change of a last pass (DEPS, the squared relative "
-                "change of the distribution function). The run goes on after them, so the results can depend on the "
+                "number of steps that did not meet EPSFP in the LMAXFP + 1 passes allowed, the first and the last of "
+                "them, and the largest change of a last pass (DEPS, the squared relative change of the distribution "
+                "function). The run goes on after them, so the results can depend on the "
                 "limit; with LMAXFP 0 the one pass is compared with the step before, and DEPS is how much the step "
-                "changed. A step whose distribution is not finite counts too, with DEPS NaN. It is of the run the "
+                "changed. A step whose DEPS is not a number counts too. It is of the run the "
                 "profiles are of. Absent with a library that cannot say"
             ),
         },

@@ -5,10 +5,10 @@
 ! The record holds the first failure of a run (a later one is its consequence). tr_api.f90
 ! clears it at the start of every tr_run and hands it out through tr_last_error.
 !
-! The second record is of what a run accepts without convergence (task-web-client #249, #213): the time steps tr_exec
-! ended at LMAXTR iterations and, with MODELG 9, the equilibrium solves EQ ended at NLPMAX. tr_prep and tr_load clear it,
-! tr_loop and tr_set_metric fill it, in tr2 too; tr_loop writes it to unit 6 and tr_api.f90 hands it out through
-! tr_last_warning. It changes no result.
+! The second record is of what a run accepts without convergence (task-web-client #249, #213): the time steps that
+! did not meet EPSLTR within LMAXTR iterations and, with MODELG 9, the equilibrium solves that did not meet EPSEQ within
+! NLPMAX. tr_prep and tr_load clear it, tr_loop and tr_set_metric fill it, in tr2 too; tr_loop writes it to unit 6 and
+! tr_api.f90 hands it out through tr_last_warning. It changes no result.
 MODULE trfailure
   USE bpsd_kinds, ONLY: rkind
   USE eqcom1_mod, ONLY: EQ_ERRMSG, EQ_AT_NLPMAX, EQ_LAST_SUML, NLPMAX, EPSEQ

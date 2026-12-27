@@ -336,10 +336,10 @@ STATE_SCHEMA: Dict[str, Any] = {
             "items": {"type": "string"},
             "description": (
                 "what the run accepted without convergence, one sentence each, [] when everything converged: the time "
-                "steps that ended at tr:LMAXTR iterations without meeting EPSLTR and, with MODELG 9, the equilibrium solves "
-                "that ended at NLPMAX without meeting EPSEQ, how many of how many and which was the first and the last. "
-                "The run goes on after them, so the results depend on the limit; a larger LMAXTR (or eq:NLPMAX), or a "
-                "smaller DT, may meet the criterion. They are of the case the profile is of, from its preparation on. "
+                "steps that did not meet EPSLTR within tr:LMAXTR iterations and, with MODELG 9, the equilibrium solves that did "
+                "not meet EPSEQ within NLPMAX, how many of how many and which was the first and the last. The run goes on "
+                "after them, so the results depend on the limit; a larger LMAXTR (or eq:NLPMAX), or a smaller DT, may "
+                "meet the criterion. They are of the case the profile is of, from its preparation on. "
                 "Absent with a library that cannot say"
             ),
         },
@@ -1095,8 +1095,9 @@ def build_server() -> Any:
             plus a "_steps" timeline of every step that ran. tr's scalars
             are T only after a step of ntmax 0 (it computes no result). A
             number that is not finite is null, and "nonfinite" names it.
-            "WARNINGS" of a tr or fp step in "_steps" says what it accepted
-            without convergence, [] when everything converged.
+            "WARNINGS" of a tr or fp step in "_steps" says what the module
+            accepted without convergence since its preparation (an earlier
+            step of the same module included), [] when everything converged.
         """
         return handle_run_pipeline(steps=steps, params=params)
 

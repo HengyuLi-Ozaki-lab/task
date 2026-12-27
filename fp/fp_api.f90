@@ -422,8 +422,8 @@ CONTAINS
 
   !-------------------------------------------------------------------
   ! fp_last_warning : what the run accepted without convergence, in one
-  ! sentence: the time steps that ended after the last pass LMAXFP allows
-  ! with a change above EPSFP (task-web-client #249). "" when all
+  ! sentence: the time steps that did not meet EPSFP in the LMAXFP + 1
+  ! passes allowed (task-web-client #249). "" when all
   ! converged. They are of the profiles fp_get_state gives: counted from
   ! the preparation, over every fp_run since; a parameter set after the run,
   ! a refused run and fp_finalize leave them, as they leave the profiles.

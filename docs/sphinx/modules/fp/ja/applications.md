@@ -15,8 +15,8 @@ LLM クライアントから自然言語で操作するシナリオは {doc}`mcp
 
 ## 1. 自動安定化ラッパー
 
-時間ステップが収束しなかった場合に時間刻み `DELT` を半分にして再試行する
-ラッパーです. このとき `run()` は例外を出さず, `warnings()` で分かります.
+時間ステップが収束しなかった場合に時間刻み `DELT` を半分, ステップ数を
+2 倍にして再試行するラッパーです. このとき `run()` は例外を出さず, `warnings()` で分かります.
 大規模パラメータスイープで
 一部の組合せが収束しない場合の受け皿に使えます.
 
@@ -25,7 +25,7 @@ from fplib import Fplib
 
 
 class StableFpRunner:
-    """`Fplib` を `with` で包み, 収束しない時間ステップがあれば DELT を半減して再試行する.
+    """`Fplib` を `with` で包み, 収束しない時間ステップがあれば DELT を半減, NTMAX を倍にして再試行する.
 
     Parameters
     ----------
@@ -67,6 +67,7 @@ class StableFpRunner:
                     f"DELT={self.delt} まで縮めても収束せず: {warnings[0]}"
                 )
             self.delt /= 2
+            ntmax *= 2                       # 最終時刻は同じ
             self._fp.set_param("DELT", self.delt)
             self.retries += 1
             print(

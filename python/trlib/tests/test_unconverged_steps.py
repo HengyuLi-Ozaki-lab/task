@@ -5,7 +5,7 @@ solve is accepted at ``NLPMAX`` iterations whether ``EPSEQ`` is met or not. Neit
 success and its results looked like any other's (task-web-client #249, #213). The run still goes on and its numbers are
 the same; ``tr_last_warning`` (``Trlib.warnings``) now gives the counts, one sentence for each of the two.
 
-One test per case, no ``subTest``. Skipped when ``libtrapi.so`` has not been built.
+One test per case (``--forked``: a process takes ``eq:`` names before its first run only). Skipped when ``libtrapi.so`` has not been built.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ PYTHON_ROOT = HERE.parents[2]
 REPO = HERE.parents[3]
 DEFAULT_SO = REPO / "tr" / "libtrapi.so"
 
-pytestmark = pytest.mark.skipif(not DEFAULT_SO.exists(), reason="libtrapi.so not built")
+pytestmark = [pytest.mark.forked, pytest.mark.skipif(not DEFAULT_SO.exists(), reason="libtrapi.so not built")]
 
 sys.path.insert(0, str(PYTHON_ROOT))
 from trlib import Trlib, _ffi  # noqa: E402

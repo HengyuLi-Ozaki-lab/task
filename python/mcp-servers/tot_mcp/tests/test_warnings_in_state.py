@@ -45,17 +45,19 @@ def test_a_library_that_cannot_say_has_no_such_key():
 
 def test_the_steps_of_a_pipeline_have_theirs():
     # The one tool of tot_mcp that runs FP. A module that has no such record (EQ) has no key.
-    for so in (Path(os.environ.get(v) or SO.parents[1] / d / f"lib{d}api.so")
-               for v, d in (("EQLIB_PATH", "eq"), ("TRLIB_PATH", "tr"), ("FPLIB_PATH", "fp"))):
-        if not so.exists():
-            pytest.skip(f"{so} not built")
-    steps = [{"module": "tr", "kwargs": {"ntmax": 3}}, {"module": "fp", "kwargs": {"ntmax": 2}},
+    if not os.environ.get("MONO_LIB_PATH"):      # the mono library has all three
+        for v, d in (("EQLIB_PATH", "eq"), ("TRLIB_PATH", "tr"), ("FPLIB_PATH", "fp")):
+            so = Path(os.environ.get(v) or SO.parents[1] / d / f"lib{d}api.so")
+            if not so.exists():
+                pytest.skip(f"{so} not built")
+    steps = [{"module": "tr", "kwargs": {"ntmax": 3}}, {"module": "fp", "kwargs": {"ntmax": 2}}, {"module": "fp", "kwargs": {"ntmax": 2}},
              {"module": "eq", "kwargs": {"mode": 0}}]      # last: the mono library checks what EQ hands to a TR after it
     out = srv.handle_run_pipeline(steps, {"tr:LMAXTR": 1, "fp:E0": 0.1, "fp:LMAXFP": 0})
-    tr, fp, eq = out["_steps"]
+    tr, fp, fp_again, eq = out["_steps"]
     assert "WARNINGS" not in eq
     assert len(tr["WARNINGS"]) == 1 and tr["WARNINGS"][0].startswith("3 of 3 time steps ended without meeting EPSLTR ")
     assert len(fp["WARNINGS"]) == 1 and fp["WARNINGS"][0].startswith("2 of 2 time steps ended without meeting EPSFP ")
+    assert fp_again["WARNINGS"][0].startswith("2 of 4 time steps ")      # from FP's preparation, not from this step on
 
 
 def test_the_schema_has_it():

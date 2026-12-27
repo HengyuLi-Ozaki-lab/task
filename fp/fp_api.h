@@ -116,7 +116,7 @@ int fp_finalize(void);
    last DEPS: <c>)".
    fp_loop ends a step at the first pass whose change is at most EPSFP, or after LMAXFP + 1 passes whether it is or not.
    DEPS is the change of one pass, the squared relative change of the distribution function (with MODEL_DISRUPT 1 the
-   electric field's change where that is larger); NaN when the distribution of a species is not finite. With LMAXFP 0 the
+   electric field's change where that is larger); NaN when a species' DEPS is not a number. With LMAXFP 0 the
    one pass is compared with the step before: DEPS is then how much the step changed, not how far it is from converged.
    The count is of the profiles fp_get_state gives: from their preparation, over every fp_run since. A set after the run,
    a refused run and fp_finalize leave it. The same line is on unit 6 at the end of fp_loop, after "WW fp_loop: ". Returns 0, FP_ERR_NOT_INIT before fp_init, FP_ERR_INVALID for buflen < 1. */

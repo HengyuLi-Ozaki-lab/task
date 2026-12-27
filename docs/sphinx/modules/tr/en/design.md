@@ -25,7 +25,7 @@ validation added in PR #172) + `tr_last_error` (the record of the last failure) 
 | `tr_finalize`      | `tr_api_finalize`      | ~10 | `DEALLOCATE_TRCOMM` + reset of `g_*` flags |
 | `tr_validate`      | `tr_api_validate`      | ~50 | Range checks for registered parameters + `KNAMEQ` file-existence check |
 | `tr_last_error`    | `tr_api_last_error`    | ~10 | The first failure of the last `tr_run` (kind, Fortran code, `nt=.. t=.. s: detail`), from `trfailure.f90` |
-| `tr_last_warning`  | `tr_api_last_warning`  | ~20 | The time steps that ended at `LMAXTR` and the `MODELG` 9 equilibrium solves that ended at `NLPMAX`, one sentence each, from `trfailure.f90` |
+| `tr_last_warning`  | `tr_api_last_warning`  | ~20 | The time steps that did not meet `EPSLTR` within `LMAXTR` iterations and the `MODELG` 9 equilibrium solves that did not meet `EPSEQ` within `NLPMAX`, one sentence each, from `trfailure.f90` |
 
 All are bound with `BIND(C, NAME="tr_xxx")` to fix the C ABI symbol
 name. The Fortran-side names use the `tr_api_*` prefix to avoid a

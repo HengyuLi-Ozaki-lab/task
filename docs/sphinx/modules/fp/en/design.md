@@ -17,7 +17,7 @@ The main C-callable functions (the same extended ABI as `eq`, and `fp_last_warni
 | `fp_set_param_str`  | `fp_api_set_param_str`  | String version (`KNAMEQ`) |
 | `fp_run`            | `fp_api_run`            | Time-stepping. 5D-grid discretisation + iterative solver |
 | `fp_get_state`      | `fp_api_get_state`      | Copies moment quantities into the C struct |
-| `fp_last_warning`   | `fp_api_last_warning`   | The time steps that ended after the last pass `LMAXFP` allows without meeting `EPSFP`, in one sentence |
+| `fp_last_warning`   | `fp_api_last_warning`   | The time steps that did not meet `EPSFP` in the `LMAXFP` + 1 passes allowed, in one sentence |
 | `fp_finalize`       | `fp_api_finalize`       | Releases the large arrays |
 
 ```{note}

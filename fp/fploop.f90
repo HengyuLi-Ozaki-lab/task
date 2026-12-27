@@ -459,14 +459,14 @@
 
       END SUBROUTINE solve_matrix_update_FNS0
 !------------------------------------
-!     finite: whether each species' own DEPS is (on rank 0). DEPS itself, their largest, does not say: MAX passes over a
-!     value that is not a number.
+!     finite: whether the DEPS of every species and radius partition is (on rank 0). Their largest does not say: MAX and
+!     MPI's MAXLOC pass over a value that is not a number.
       SUBROUTINE implicit_convergence_update_FNSP(NT,DEPS,finite)
 
       USE libmtx
       USE FPMPI
       IMPLICIT NONE
-      INTEGER:: NSA, NR, NP, NTH, ILOC1, NSW
+      INTEGER:: NSA, NR, NP, NTH, ILOC1, NSW, not_finite, not_finite_sum
       INTEGER,INTENT(IN):: NT
       integer,dimension(NSASTART:NSAEND):: ILOCL
       integer,dimension(NSAMAX):: ILOC
@@ -520,12 +520,16 @@
          DEPS1 = DEPSV(NSA)
          DEPS=MAX(DEPS,DEPS1)
       END DO
+      not_finite=COUNT(.NOT.(DEPSV.LE.HUGE(1.D0)))
       DEPS_MAX=0.D0
       CALL mtx_set_communicator(comm_nsa) 
       CALL mtx_reduce1_real8(DEPS,1,DEPS_MAX,ILOC1) ! MAX DEPS among NSA
+      CALL mtx_reduce1_integer(not_finite,3,not_finite_sum,ILOC1) ! SUM among NSA
       DEPS = DEPS_MAX
+      not_finite = not_finite_sum
       CALL mtx_set_communicator(comm_nr) 
       CALL mtx_reduce1_real8(DEPS,1,DEPS_MAX,ILOC1) ! MAX DEPS among NR
+      CALL mtx_reduce1_integer(not_finite,3,not_finite_sum,ILOC1) ! SUM among NR
       CALL mtx_reset_communicator
       DEPS = DEPS_MAX
 
@@ -537,7 +541,7 @@
       CALL mtx_gather_integer(ILOCL,nsw,ILOC) 
       CALL mtx_reset_communicator
       finite=.TRUE.
-      IF(NRANK.eq.0) finite=ALL(DEPS_MAXV(1:NSAMAX).LE.HUGE(1.D0))
+      IF(NRANK.eq.0) finite=not_finite_sum.EQ.0
 
       IF (MOD(NT,NTG1STEP).EQ.0) THEN
          IF(nrank.eq.0) THEN

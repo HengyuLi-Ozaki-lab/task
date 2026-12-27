@@ -16,17 +16,17 @@ language, see {doc}`mcp`.
 
 ## 1. Auto-stabilizing wrapper
 
-A wrapper that halves the time step `DELT` and runs again when a time step
-did not converge. `run()` raises nothing then: `warnings()` says it. Useful
-as a safety net in large parameter sweeps where some combinations refuse to
-converge.
+A wrapper that halves the time step `DELT`, doubles the number of steps
+and runs again when a time step did not converge. `run()` raises nothing
+then: `warnings()` says it. Useful as a safety net in large parameter sweeps
+where some combinations refuse to converge.
 
 ```python
 from fplib import Fplib
 
 
 class StableFpRunner:
-    """Wrap `Fplib` with a `with` block; halve DELT and retry when a time step did not converge.
+    """Wrap `Fplib` with a `with` block; halve DELT, double NTMAX and retry when a time step did not converge.
 
     Parameters
     ----------
@@ -68,6 +68,7 @@ class StableFpRunner:
                     f"Did not converge even after shrinking to DELT={self.delt}: {warnings[0]}"
                 )
             self.delt /= 2
+            ntmax *= 2                       # the same final time
             self._fp.set_param("DELT", self.delt)
             self.retries += 1
             print(

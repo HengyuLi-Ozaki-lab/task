@@ -108,8 +108,9 @@ class PipelineStep:
     module: str
     scalars: Dict[str, float]
     coupling_applied: List[str]
-    #: What the step accepted without convergence (``Trlib.warnings``, ``Fplib.warnings``; ``[]``: everything
-    #: converged); None for a module that keeps no such record, or a library built before it.
+    #: What tr or fp accepted without convergence (``Trlib.warnings``, ``Fplib.warnings``; ``[]``: everything
+    #: converged), counted from the module's preparation, so over an earlier step of the same module too; None for a
+    #: module that keeps no such record, or a library built before it.
     warnings: Optional[List[str]] = None
 
 

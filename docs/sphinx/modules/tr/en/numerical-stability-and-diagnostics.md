@@ -73,9 +73,9 @@ differ.
 
 Each time step runs an inner iteration that converges toward
 `EPSLTR` (relative residual threshold). The convergence checks
-live at `tr/trexec.f90:113-129` (per species, per radial
+live at `tr/trexec.f90:111-138` (per species, per radial
 cell). The exit-on-iteration-budget guard sits at
-`tr/trexec.f90:139-142`: when the iteration counter reaches
+`tr/trexec.f90:143`: when the iteration counter reaches
 `LMAXTR` the loop exits *without* setting `IERR`, and the run
 **continues** with whatever residual was reached. It says so
 afterwards: `Trlib.warnings()` (C: `tr_last_warning`; `WARNINGS`

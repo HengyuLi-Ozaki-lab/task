@@ -343,8 +343,8 @@ class Trlib:
     def warnings(self) -> List[str]:
         """What the run accepted without convergence, one sentence each; ``[]`` when everything converged.
 
-        The time steps that ended at ``LMAXTR`` iterations without meeting ``EPSLTR`` and, with ``MODELG`` 9, the
-        equilibrium solves that ended at ``NLPMAX`` without meeting ``EPSEQ``: how many of how many, and the first and
+        The time steps that did not meet ``EPSLTR`` within ``LMAXTR`` iterations and, with ``MODELG`` 9, the
+        equilibrium solves that did not meet ``EPSEQ`` within ``NLPMAX``: how many of how many, and the first and
         the last of them. Neither stops a run. They are of the case :meth:`get_state` gives, counted from its
         preparation over every :meth:`run` and :meth:`continue_run` since. Older builds without ``tr_last_warning``
         raise :class:`TrlibError`.

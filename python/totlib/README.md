@@ -224,8 +224,9 @@ Trlib` etc. — or via the L-7a `TotPipeline` orchestrator).
 
 What the run accepted without convergence (`tot_last_warning`), `[]`
 when everything converged. `tot` runs TR alone, so it is
-`Trlib.warnings()`: the time steps that ended at `tr:LMAXTR` and, with
-`tr:MODELG` 9, the equilibrium solves that ended at `eq:NLPMAX`.
+`Trlib.warnings()`: the time steps that did not meet `tr:EPSLTR` within
+`tr:LMAXTR` iterations and, with `tr:MODELG` 9, the equilibrium solves
+that did not meet `eq:EPSEQ` within `eq:NLPMAX`.
 `tot_mcp` returns it as `WARNINGS`.
 
 ### `Tot.close() -> None`
