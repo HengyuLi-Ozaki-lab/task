@@ -170,6 +170,9 @@
       REAL(rkind):: AC40=-2.476796D+01, AC41= 9.408181D+00, AC42=-9.657446D+00, &
                 AC43= 4.999161D+00, AC44=-1.237382D+00, AC45= 1.160610D-01
 
+!     The last fit is for 20 to 100 keV.  Above 100 keV it goes on, as in TRRPFE.
+!     Whether it should is asked in k-yoshimi/task#634.
+
       TEL = LOG10(TE)
       IF(TE.LE.3.D-3) THEN
          TEL=LOG10(3.D-3)
@@ -187,7 +190,7 @@
       ELSEIF(TE.LE.20.D0) THEN
          ARG=AC30+(AC31*TEL)+(AC32*TEL**2)+(AC33*TEL**3) &
                             +(AC34*TEL**4)+(AC35*TEL**5)
-      ELSEIF(TE.LE.1.D2) THEN
+      ELSE
          ARG=AC40+(AC41*TEL)+(AC42*TEL**2)+(AC43*TEL**3) &
                             +(AC44*TEL**4)+(AC45*TEL**5)
       ENDIF
