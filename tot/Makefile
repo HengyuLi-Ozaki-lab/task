@@ -144,7 +144,11 @@ $(LIB_MTX):
 	(cd ../pl; make noequlib.o)
 ../eq/libeq.a:
 	(cd ../eq; make libeq.a)
-../tr/libtr2.a:
+TR_SOURCES := $(wildcard ../tr/*.f90 ../tr/*.h)
+# The delegated TR targets depend on TR's sources (TR_SOURCES), so that a change there makes TR's own make
+# run (it decides what to rebuild): an existing libtr2.a, libtrapi.so or tr_api.o would otherwise stop it, and tot
+# would compile tot_api.f90 against an old tr_api.mod or link an old solver.
+../tr/libtr2.a: $(TR_SOURCES)
 	(cd ../tr; make libtr2.a)
 ../dp/libdp.a:
 	(cd ../dp; make libdp.a)
@@ -257,7 +261,8 @@ $(TOT_API_PARAM_BIN): $(TOT_API_PARAM_O) $(OBJ_API) $(TOT_STATIC_STUBS_OBJ) $(TO
 # Each per-module registry .o / api .o / state .o is built by the
 # owning module's Makefile (part of its SRCS_API target). Delegate so
 # that `make tot_api_check` from a clean tree is self-bootstrapping.
-../tr/obj/tr_param_registry.o:
+# tot_param_registry.f90 USEs tr_param_registry (tr_param_note_external_set): see TR_SOURCES above.
+../tr/obj/tr_param_registry.o: $(TR_SOURCES)
 	(cd ../tr; make obj/tr_param_registry.o)
 ../fp/obj/fp_param_registry.o:
 	(cd ../fp; make obj/fp_param_registry.o)
@@ -280,9 +285,10 @@ $(TOT_API_PARAM_BIN): $(TOT_API_PARAM_O) $(OBJ_API) $(TOT_STATIC_STUBS_OBJ) $(TO
 	(cd ../eq; make eq_api_common.o)
 ../eq/eq_api.o:
 	(cd ../eq; make eq_api.o)
-../tr/obj/tr_state.o:
+../tr/obj/tr_state.o: $(TR_SOURCES)
 	(cd ../tr; make obj/tr_state.o)
-../tr/obj/tr_api.o:
+# tot_api.f90 USEs tr_api's names (tr_get_scalar, tr_history_*): see TR_SOURCES above.
+../tr/obj/tr_api.o: $(TR_SOURCES)
 	(cd ../tr; make obj/tr_api.o)
 ../ti/ti_state.o:
 	(cd ../ti; make ti_state.o)
@@ -341,6 +347,7 @@ tot_state.o : tot_state.f90
 # insufficient: make may compile this file before the per-module
 # *_param_registry.o, leaving the USE statements unresolvable. List the
 # per-module .o files explicitly so make orders the build correctly.
+# tr_api.o: dispatch_eq asks it whether TR carries an EQ of its own.
 tot_param_registry.o : tot_param_registry.f90 \
                        ../tr/libtr2.a ../fp/libfp.a ../ti/libti.a \
                        ../wrx/libwr.a ../eq/libeq.a \
@@ -348,7 +355,8 @@ tot_param_registry.o : tot_param_registry.f90 \
                        ../fp/obj/fp_param_registry.o \
                        ../ti/ti_param_registry.o \
                        ../wrx/obj/wrx_param_registry.o \
-                       ../eq/eq_param_registry.o
+                       ../eq/eq_param_registry.o \
+                       ../tr/obj/tr_api.o
 # tot_api.o USEs eq_api / tr_api / ti_api / fp_api / wrx_api (in
 # addition to tot_state + tot_param_registry). The corresponding .mod
 # files are emitted by each module's *_api.o build, NOT by lib*.a.
@@ -472,7 +480,7 @@ $(OBJDIR_PIC)/tot_is_mono_mono.o   : tot_is_mono_mono.f90
 # Makefile — tot only needs the final .so.
 ../eq/libeqapi.so:
 	(cd ../eq; $(MAKE) libeqapi.so)
-../tr/libtrapi.so:
+../tr/libtrapi.so: $(TR_SOURCES)
 	(cd ../tr; $(MAKE) libtrapi.so)
 ../fp/libfpapi.so:
 	(cd ../fp; $(MAKE) libfpapi.so)

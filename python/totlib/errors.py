@@ -17,6 +17,11 @@ patterns can be shared. ``raise_for_rc`` (and the alias
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    from trlib.errors import TrFailure
+
 
 class TotlibError(Exception):
     """Base class for all totlib errors."""
@@ -35,7 +40,14 @@ class TotlibInvalidParamError(TotlibError):
     MUST disambiguate with a prefix such as ``"eq:RR"``, ``"tr:DT"``,
     ``"fp:NSMAX"``, ``"ti:RR"``, ``"wr:RFIN"``, or ``"wrx:RFIN"``.
     Bare ``"RR"`` is rejected by tot_param_registry.f90.
+
+    ``failure`` is TR's record of a refusal that has one: the ``REFUSED`` :class:`trlib.TrFailure` of a ``run`` or
+    ``continue_run`` that TR refused (as ``TrlibParamError.failure``); ``None`` for every other refusal.
     """
+
+    def __init__(self, *args, failure: Optional["TrFailure"] = None):
+        super().__init__(*args)
+        self.failure = failure
 
 
 class TotlibNotInitializedError(TotlibError):
@@ -43,7 +55,15 @@ class TotlibNotInitializedError(TotlibError):
 
 
 class TotlibCalculationFailedError(TotlibError):
-    """tot_run / tot_get_state returned non-zero (rc == 3)."""
+    """tot_run / tot_continue / tot_get_state returned non-zero (rc == 3).
+
+    ``failure`` is TR's record of what failed (a :class:`trlib.TrFailure`, from ``tot_last_error``), or ``None`` when
+    it was not read (a failure other than ``tot_run``'s or ``tot_continue``'s).
+    """
+
+    def __init__(self, *args, failure: Optional["TrFailure"] = None):
+        super().__init__(*args)
+        self.failure = failure
 
 
 class TotlibNotImplementedError(TotlibError):

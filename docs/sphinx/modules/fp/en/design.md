@@ -8,7 +8,7 @@ C-ABI entry layer (`fp_api.f90`) to produce `libfpapi.so`.
 
 ## Entry layer (`fp_api.f90`)
 
-There are **6** C-callable functions (the same extended ABI as `eq`).
+The main C-callable functions (the same extended ABI as `eq`, and `fp_last_warning`):
 
 | C symbol | Fortran side | Role |
 |---|---|---|
@@ -17,6 +17,7 @@ There are **6** C-callable functions (the same extended ABI as `eq`).
 | `fp_set_param_str`  | `fp_api_set_param_str`  | String version (`KNAMEQ`) |
 | `fp_run`            | `fp_api_run`            | Time-stepping. 5D-grid discretisation + iterative solver |
 | `fp_get_state`      | `fp_api_get_state`      | Copies moment quantities into the C struct |
+| `fp_last_warning`   | `fp_api_last_warning`   | The time steps that did not meet `EPSFP` in the `LMAXFP` + 1 passes allowed, in one sentence |
 | `fp_finalize`       | `fp_api_finalize`       | Releases the large arrays |
 
 ```{note}
@@ -29,7 +30,7 @@ Registers 55 `CASE` entries. The `fp`-specific groups are:
 
 - **5D grid dimensions**: `NRMAX`, `NPMAX`, `NTHMAX`, `NSAMAX`, `NSBMAX`
 - **Phase-space bounds**: `PMAX[i]` (per-species maximum momentum)
-- **Physics switches**: `MODELE` (relativistic mode), `MODELS`
+- **Physics switches**: `MODELR` (relativistic effects), `MODELS`
   (particle source), `MODELC` (collisions), `MODELW` (waves)
 
 `KNAMEQ` is set via `fp_param_set_str`. It is inherited from `pl_init`

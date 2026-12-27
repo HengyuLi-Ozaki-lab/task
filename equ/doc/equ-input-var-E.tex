@@ -63,13 +63,13 @@
     \ttype{iudsym} & I & 0 & &  up-down symmetry (1 for symmetric) \\
     \\
     \ttype{msfx} & I & 9 & & number of marker points \\
-    & & & & if positive, \ttype{rmaj}..\ttype{trig} are generated from \\
-    \ttype{rvac}, \ttype{zvac} \\
-    & & & & if negative, \ttype{rvac}, \ttype{zvac} are generated from
+    & & & & if positive, \ttype{rvac}, \ttype{zvac} are generated from
     \ttype{rmaj}..\ttype{trig} \\
+    & & & & if negative, \ttype{rmaj}..\ttype{trig} are generated from
+    \ttype{rvac}, \ttype{zvac} \\
     \ttype{rvac} & $R(0:\mttype{msfx})$ & & & $R$ coordinates of marker
     points \\
-    \ttype{zvac} & $Z(0:\mttype{msfx})$ & & & $R$ coordinates of marker
+    \ttype{zvac} & $Z(0:\mttype{msfx})$ & & & $Z$ coordinates of marker
     points \\
     \ttype{rmaj} & R & 3.05 & & optional: Major radius [$\unit{m}$] \\
     \ttype{rpla} & R & 0.9  & & optional: Minor radius [$\unit{m}$] \\
@@ -108,19 +108,19 @@
     & & & & negative: fixed coil current \\
     & & & & positive: adjustable \\
     \ttype{cvac} & R(0:13) & 0.0... & & surface flux \ttype{cvac}(0) and
-    coil current $[\unit{AT}]$ \\
-    \ttype{ncoil} & I(0:13) & 0,70... & & number of coil turn \\
-    \ttype{cvacst} & R(13) & & & coil current (initial value) $[\unit{AT}]$ \\
+    coil current $[\unit{MA\,turn}]$ \\
+    \ttype{ncoil} & I(0:13) & 0,70... & & number of filaments in the coil file \\
+    \ttype{cvacst} & R(13) & & & coil current (initial value) $[\unit{MA\,turn}]$ \\
     \ttype{cvacwg} & R(13) & & & weight of coil current \\
-    \ttype{cvact} & R(13) & & & time derivative of coil current $[\unit{AT/s}]$\\
+    \ttype{cvact} & R(13) & & & time derivative of coil current $[\unit{MA\,turn/s}]$\\
     \ttype{isep} & I & 2 & & type of X point for divertor \\
     & & & & \quad 0: no X point \\
     & & & & \quad 1: lower X point \\
-    & & & & \quad 2: outer X point (JFT-2a) \\
+    & & & & \quad 2: outer X point (JFT-2a), searched as 1 \\
     & & & & \quad 3: upper X point \\
-    & & & & \quad 4: inner X point \\
-    \ttype{dsep} & R & 0.001 & & separation between X point and \\
-    & & & & \quad LCMF (last-closed magnetic surface)
+    & & & & \quad 4: inner X point, searched as 1 \\
+    \ttype{dsep} & R & 0.001 & & part of the flux between X point and axis \\
+    & & & & \quad outside LCMF (last-closed magnetic surface)
   \end{tabular}
 \end{center}
 \end{document}

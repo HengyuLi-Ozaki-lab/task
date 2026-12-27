@@ -15,7 +15,7 @@ TR が読み込み得る支援データファイルの地図です — eqdata
 ## eqdata ファイル (EQDSK 系)
 
 `MODELG ∈ {3, 5, 8, 9}` で TR の BPSD 経由 equilibrium
-pull が走ります (`tr/trbpsd.f90:213`). この 4 値はすべて
+pull が走ります (`tr/trbpsd.f90:239`). この 4 値はすべて
 `eq` 側でも実際に外部 load を駆動しますが, 値ごとに loader
 ルーチンが異なります:
 
@@ -24,14 +24,14 @@ pull が走ります (`tr/trbpsd.f90:213`). この 4 値はすべて
 - `MODELG = 5` → `EQDSKR` (community EQDSK 形式)
 - `MODELG = 8` → `EQJAEAR`
 
-dispatch テーブルは `eq/eqfile.f90:108-115` にあります.
+dispatch テーブルは `eq/eqfile.f90:189-224` にあります.
 つまり `MODELG = 9` は no-op alias ではなく, `MODELG = 3`
 と同じ `EQRTSK` reader を実際に呼びます.
 
 パスは `KNAMEQ` (文字列パラメータ) で指定します. Python
 からの設定方法は {doc}`parameter-setting` 参照. ファイル
 自体は `eq` 側で読まれ, `tr` は結果の equilibrium / metric
-を BPSD broker 経由で pull するだけです (`tr/trbpsd.f90:213-245`
+を BPSD broker 経由で pull するだけです (`tr/trbpsd.f90:239-424`
 — geometry-aware な pull は `MODELG` で条件分岐).
 
 EQDSK format 自体の canonical な仕様は `eq` chapter および
@@ -52,15 +52,15 @@ EQDSK format 自体の canonical な仕様は `eq` chapter および
 TR は interpretive run の駆動入力として ufile を取り込めます.
 
 読み込みは `MDLUF` で制御 (default `0` = OFF; 非ゼロで
-有効化). default の確認は `tr/trinit.f90:641-648`.
+有効化). default の確認は `tr/trinit.f90:678-685`.
 `MDLUF` は `tr/tr_param_registry.f90` に登録されており,
 `tr.set_param("MDLUF", ...)` で実行時に設定できます.
 
 **ディレクトリパラメータ `KUFDIR` / `KUFDEV` / `KUFDCG`
 は namelist 専用です.** legacy `&trn` namelist 入力
-(`tr/trparm.f90:108-112`) には登場しますが,
+(`tr/trparm.f90:110-114`) には登場しますが,
 `tr/tr_param_registry.f90` には登録されておらず (registry
-側の "future additions" コメントは `:184-186`),
+側の "future additions" コメントは `:392-394`),
 `tr.set_param_str` 経由では設定できません. ufile dir を
 変えたいユーザは:
 

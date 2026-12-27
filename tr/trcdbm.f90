@@ -129,6 +129,12 @@ CONTAINS
     real(rkind),intent(in):: alpha ! Normalized pressure gradient
     real(rkind),intent(in):: curv  ! Magnetic curvature
     real(rkind):: fs1,fs2,sa
+!   The curvature branch fs2 = |curv|**1.5/shear**2 has no bound where the
+!   shear passes through 0. With curv = -(r/R)(1-1/q**2) it is the branch
+!   of q < 1 for alpha >= 0 and of q > 1 for alpha < 0. fs2 is taken up to
+!   fs2cap times the s-alpha branch fs1 and no further, and shear = 0
+!   divides nothing. The same as TRCOFS in trcoef.f90.
+    real(rkind),parameter:: fs2cap=100.D0
 
 
     IF(alpha.GE.0.D0) THEN
@@ -142,7 +148,11 @@ CONTAINS
        ENDIF
 
        IF(curv.GT.0.D0) THEN
-          fs2=SQRT(curv)**3/(shear*shear)
+          IF(shear*shear*fs2cap*fs1.GT.SQRT(curv)**3) THEN
+             fs2=SQRT(curv)**3/(shear*shear)
+          ELSE
+             fs2=fs2cap*fs1
+          ENDIF
        ELSE
           fs2=0.D0
        ENDIF
@@ -160,7 +170,11 @@ CONTAINS
           fs1=1.D0/SQRT(2.D0*(1.D0-2.D0*sa)*(1.D0-2.D0*sa+3.D0*sa*sa))
        ENDIF
        IF(curv.LT.0.D0) THEN
-          fs2=SQRT(-curv)**3/(shear*shear)
+          IF(shear*shear*fs2cap*fs1.GT.SQRT(-curv)**3) THEN
+             fs2=SQRT(-curv)**3/(shear*shear)
+          ELSE
+             fs2=fs2cap*fs1
+          ENDIF
        ELSE
           fs2=0.D0
        ENDIF

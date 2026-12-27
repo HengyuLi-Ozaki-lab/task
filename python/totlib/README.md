@@ -189,6 +189,26 @@ power deposition, fp → tr current source, etc.) lives in
 `totlib.TotPipeline` (L-7a, Python-side) instead of inside
 `libtotapi.so`.
 
+### `Tot.continue_run(nsteps: int) -> None`
+
+`tot_continue`: TR's `tr_continue` through `tot` (TOT runs only TR, as `run` does). The control parameters
+(`tr:RIPE`, `tr:PNBTOT`, `tr:PICTOT`, `tr:PECTOT`, `tr:PLHTOT`, `tr:NTEQIT`, `tr:TPRST`) set since the last `run` or
+`continue_run` take effect at its first step; `nt`, `T` and the history go on. Every other `tr:` name is structural: set
+after a preparation it makes `continue_run` refuse (`TotlibInvalidParamError`, the message says why and names the last
+such name), and the next `run` prepares again. An `eq:` set is refused itself (`TotlibInvalidParamError`)
+once TR has prepared the case, by a run that succeeded or failed: it would make the next `run` prepare again, and until
+the pinned bpsd has k-yoshimi/bpsd#7 an EQ grid change after a preparation corrupts memory (TR's own route refuses it
+too). Set `eq:` names before the case's first `run`; a new `Tot` (`tot_finalize`, `tot_init`) takes them again, which
+that bpsd still does not guard when the EQ grid changes. TR's refusal of every `eq:` name after the process's first
+preparation attempt (and of eight always) is not applied in `tot`. On the split build (`libtotapi.so` linking
+`libeqapi.so` and `libtrapi.so`, each with its own EQ) an `eq:` set goes to both, so it reaches the EQ that TR solves
+with, as on the mono image (`MONO_LIB_PATH`), which has one EQ (before task-web-client #223 it reached
+`libeqapi.so`'s only, seen on macOS). `eq:MDLEQW` 1 starts the solves of a `tr:MODELG` 9 run from the solve before (EQ's warm start:
+`python/eqlib/README.md`). There is no `Tot.param_class`:
+`Trlib.param_class` answers for the same names (`eq:` names are 0). `continue_run(0)` only checks; `run(0)` takes no step
+but the loop's exit sets `RIPS = RIPE`, so a ramp set before it is lost. `run` and `continue_run` check the count (0 to
+2**31 - 1) before the call. See `python/trlib/README.md`, "Continuing a run", for what it equals.
+
 ### `Tot.get_state() -> TotState`
 
 Snapshot current TOT state into a `TotState` dataclass. Profile arrays
@@ -199,6 +219,15 @@ L-6 the orchestrator aggregates the TR-authoritative slots; `ti_present`
 but their `*_run` is not invoked from `tot_api_run` (the per-module
 state is reachable via the per-module wrappers — `from trlib import
 Trlib` etc. — or via the L-7a `TotPipeline` orchestrator).
+
+### `Tot.warnings() -> list[str]`
+
+What the run accepted without convergence (`tot_last_warning`), `[]`
+when everything converged. `tot` runs TR alone, so it is
+`Trlib.warnings()`: the time steps that did not meet `tr:EPSLTR` within
+`tr:LMAXTR` iterations and, with `tr:MODELG` 9, the equilibrium solves
+that did not meet `eq:EPSEQ` within `eq:NLPMAX`.
+`tot_mcp` returns it as `WARNINGS`.
 
 ### `Tot.close() -> None`
 
@@ -270,10 +299,14 @@ Every `tot_*` return code maps to a concrete subclass of `TotlibError`:
 | rc | class | meaning |
 |---|---|---|
 | 0 | — | success |
-| 1 | `TotlibInvalidParamError` | invalid name (missing prefix / unknown namespace / unknown bare name) |
+| 1 | `TotlibInvalidParamError` | invalid name (missing prefix / unknown namespace / unknown bare name); `tot_run` or `tot_continue` refused by TR's checks (no step was taken). Until task-web-client #231 a refused `tot_run` returned 3 |
 | 2 | `TotlibNotInitializedError` | API call before `tot_init` |
-| 3 | `TotlibCalculationFailedError` | `tot_run` / `tot_get_state` failed |
+| 3 | `TotlibCalculationFailedError` | `tot_run` / `tot_continue` / `tot_get_state` failed |
 | 4 | `TotlibNotImplementedError` | stub return (L-3/L-4 `init` / `run` / `get_state` / `finalize`; none returns it since L-6) |
+
+`run` and `continue_run` put TR's record of what was refused or failed on the exception, as `.failure` (a
+`trlib.TrFailure`: kind, code, step, time, reason), and `Tot.last_error()` returns it (`tot_last_error`; kind `NONE`
+after a call that succeeded). The kinds are in `python/trlib/README.md`, "Failures".
 
 Spec-style aliases (`TotLibError`, `TotLibInvalidParam`,
 `TotLibNotInitialized`, `TotLibCalculationFailed`,

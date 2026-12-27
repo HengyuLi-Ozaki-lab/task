@@ -8,8 +8,7 @@ parameters: scalar, array, and **string**.
 ```python
 fp.set_params(RR=3.0, BB=3.0, NSMAX=1,
               NPMAX=50, NTHMAX=25, NRMAX=20,
-              DELT=0.001, NTMAX=100,
-              MODELE=1)
+              DELT=0.001, NTMAX=100)
 ```
 
 ## Method B — array elements (`set_param`)
@@ -54,8 +53,7 @@ fp.set_params(NSMAX=2, NSAMAX=2, NSBMAX=2,
 ### Wave-driven electron acceleration
 
 ```python
-fp.set_params(NSMAX=1,
-              MODELE=1,                     # electrons only
+fp.set_params(NSMAX=1,                      # species 1 alone: the electrons
               MODEL_WAVE=1,                 # wave drive ON
               PABS_LH=1.0)                  # LH absorbed power [MW]
 ```

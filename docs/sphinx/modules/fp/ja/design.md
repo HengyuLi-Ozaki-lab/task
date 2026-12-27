@@ -7,7 +7,7 @@
 
 ## エントリ層 (`fp_api.f90`)
 
-C から呼ばれる関数は **6 つ** (`eq` と同じ拡張 ABI).
+C から呼ばれる主な関数 (`eq` と同じ拡張 ABI, および `fp_last_warning`):
 
 | C シンボル | Fortran 側 | 役割 |
 |---|---|---|
@@ -16,6 +16,7 @@ C から呼ばれる関数は **6 つ** (`eq` と同じ拡張 ABI).
 | `fp_set_param_str`  | `fp_api_set_param_str`  | 文字列版 (`KNAMEQ`) |
 | `fp_run`            | `fp_api_run`            | 時間ステップ進行. 5D グリッドの離散化 + 反復ソルバ |
 | `fp_get_state`      | `fp_api_get_state`      | モーメント量を C 構造体にコピー |
+| `fp_last_warning`   | `fp_api_last_warning`   | `LMAXFP` + 1 回以内に `EPSFP` を満たさなかった時間ステップ (1 文) |
 | `fp_finalize`       | `fp_api_finalize`       | 大規模配列の解放 |
 
 ```{note}
@@ -28,7 +29,7 @@ C から呼ばれる関数は **6 つ** (`eq` と同じ拡張 ABI).
 
 - **5D グリッド寸法**: `NRMAX`, `NPMAX`, `NTHMAX`, `NSAMAX`, `NSBMAX`
 - **位相空間境界**: `PMAX[i]` (種別ごとの最大運動量)
-- **物理スイッチ**: `MODELE` (相対論モード), `MODELS` (粒子源), `MODELC`
+- **物理スイッチ**: `MODELR` (相対論効果), `MODELS` (粒子源), `MODELC`
   (衝突), `MODELW` (波動)
 
 `KNAMEQ` は `fp_param_set_str` で. 内部では `pl_init` から `KNAMEQ` を継承

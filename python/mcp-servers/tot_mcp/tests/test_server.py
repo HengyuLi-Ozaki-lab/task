@@ -308,6 +308,9 @@ class _MockTot:
     def run(self, ntmax: int) -> None:
         self.run_calls.append(int(ntmax))
 
+    def warnings(self) -> List[str]:
+        return ["3 of 4 time steps ended at the limit"]
+
     def get_state(self) -> Any:
         class _S:
             def to_dict(self_inner) -> Dict[str, Any]:
@@ -551,6 +554,7 @@ class TestHandlersWithMockedState(unittest.TestCase):
 
     def test_handle_get_state(self) -> None:
         out = srv.handle_get_state()
+        self.assertEqual(out["WARNINGS"], ["3 of 4 time steps ended at the limit"])
         self.assertIn("NT", out)
         self.assertIn("scalars", out)
         self.assertIn("presence", out)
@@ -658,7 +662,7 @@ class TestMainCliFlags(unittest.TestCase):
         rc = self._run_quiet(["--print-tools"])
         self.assertEqual(rc, 0)
 
-    def test_print_tools_lists_all_ten(self) -> None:
+    def test_print_tools_lists_all_eleven(self) -> None:
         import io
         import contextlib
 
@@ -666,12 +670,12 @@ class TestMainCliFlags(unittest.TestCase):
         with contextlib.redirect_stdout(buf):
             srv.main(["--print-tools"])
         listed = [line.strip() for line in buf.getvalue().splitlines() if line.strip()]
-        # 10 canonical tools (run_pipeline added in Phase 3), sorted alphabetically.
-        self.assertEqual(len(listed), 10)
+        # 11 canonical tools (run_pipeline added in Phase 3, continue_run in PR 3 of task-web-client#96), sorted alphabetically.
+        self.assertEqual(len(listed), 11)
         for tool in (
             "init", "set_param", "set_params", "run",
             "get_state", "finalize", "describe_parameters",
-            "describe_state_schema", "run_and_get_state", "run_pipeline",
+            "describe_state_schema", "run_and_get_state", "run_pipeline", "continue_run",
         ):
             self.assertIn(tool, listed)
 

@@ -47,7 +47,7 @@
 |---|---|---|---|
 | `tr:MDLNB = 1` (NBI ON) | `state.scalars["WPT"]` | ⊕↑ | 加熱パワー追加 (tr 内で計算) |
 | `wr:RF`, `wr:RPI` 設定 | `state.scalars["WPT"]` | ⊕↑ | レイトレース結果が tr に流れる |
-| `fp:MODEL_NBI = 1` (fp NBI 解析) | `state.scalars["AJT"]` (NB 駆動) | ⊕↑ | fp の Fokker-Planck 結果が tr に流れる |
+| `fp:MODEL_NBI = 1` (fp NBI 解析), `run_pipeline` の fp → tr 連携で | `Tot.get_scalar("tr:AJRFT")` (fp の駆動電流は `EXTERNAL_DRIVEN_I` として入る. 電流を指定した計算では総電流は `RIP` のまま) | ⊕↑ | fp の Fokker-Planck 結果が tr に流れる |
 
 ### 2.3 連携の有無で結果が変わる
 

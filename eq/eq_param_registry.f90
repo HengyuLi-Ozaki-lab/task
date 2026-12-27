@@ -30,7 +30,7 @@
 !        RGMIN, RGMAX, ZGMIN, ZGMAX, ZLIMP, ZLIMM, FRBIN
 !   E. integer mesh / model switches (eqcom1_mod + plcomm_parm)
 !        MODELG, MODELQ, MDLEQF, MDLEQC, MDLEQA, MDLEQX, MDLEQV,
-!        NPRINT, IDEBUG, MODEFR, MODEFW,
+!        MDLEQW, NPRINT, IDEBUG, MODEFR, MODEFW,
 !        NRMAX, NTHMAX, NSUMAX, NSGMAX, NTGMAX, NUGMAX,
 !        NRGMAX, NZGMAX, NPSMAX, NRVMAX, NTVMAX, NPFCMAX
 !   F. 1D arrays
@@ -59,6 +59,7 @@ MODULE eq_param_registry
        EPSEQ, NLPMAX, EPSNW, DELNW, NLPNW,                    &
        RGMIN, RGMAX, ZGMIN, ZGMAX, ZLIMP, ZLIMM, FRBIN,       &
        MDLEQF, MDLEQC, MDLEQA, MDLEQX, MDLEQV, NPRINT,        &
+       MDLEQW,                                                &
        NRMAX, NTHMAX, NSUMAX, NSGMAX, NTGMAX, NUGMAX,         &
        NRGMAX, NZGMAX, NPSMAX, NRVMAX, NTVMAX, NPFCMAX,       &
        PSIB, RIPFC, RPFC, ZPFC, WPFC,                         &
@@ -66,11 +67,11 @@ MODULE eq_param_registry
   IMPLICIT NONE
   PRIVATE
   PUBLIC :: eq_param_set
-  PUBLIC :: eq_param_generation
+  PUBLIC :: eq_param_generation, eq_param_registry_address
   PUBLIC :: eq_param_set_str
   PUBLIC :: parse_array_subscript_pub   ! exported for unit-test only
 
-  INTEGER, SAVE :: g_generation = 0
+  INTEGER, SAVE, TARGET :: g_generation = 0
 
 CONTAINS
 
@@ -92,6 +93,14 @@ CONTAINS
     INTEGER :: gen
     gen = g_generation
   END FUNCTION eq_param_generation
+
+  ! Where this copy of the registry is: the address of its counter. Two libraries of one process that each carry EQ give
+  ! two addresses, which is how TOT knows that TR solves with an EQ of its own (tot/tot_param_registry.f90).
+  FUNCTION eq_param_registry_address() RESULT(address)
+    USE, INTRINSIC :: ISO_C_BINDING, ONLY: C_INTPTR_T, C_LOC
+    INTEGER(C_INTPTR_T) :: address
+    address = TRANSFER(C_LOC(g_generation), address)
+  END FUNCTION eq_param_registry_address
 
   SUBROUTINE eq_param_set(name, value, ierr)
     CHARACTER(LEN=*), INTENT(IN)  :: name
@@ -125,9 +134,18 @@ CONTAINS
     INTEGER,          INTENT(OUT) :: ierr
     INTEGER :: idx
     CHARACTER(LEN=32) :: b
+    EXTERNAL :: EQWARM_DROP      ! eqcalc.f90: what a warm start keeps
 
     ierr = 0
     CALL parse_array_subscript(name, b, idx)
+
+    ! A value no parameter takes is refused before the name is looked
+    ! at: one that is not finite, and for an integer parameter one
+    ! beyond the default integer (value_refused, below).
+    IF (value_refused(b, value)) THEN
+       ierr = 1
+       RETURN
+    END IF
 
     SELECT CASE (TRIM(b))
     ! ===== A. device geometry scalars (plcomm_parm) ==================
@@ -205,13 +223,29 @@ CONTAINS
     CASE ("MODELG"); MODELG = INT(value)
     CASE ("MODELQ"); MODELQ = INT(value)
     CASE ("IDEBUG"); IDEBUG = INT(value)
-    CASE ("MODEFR"); MODEFR = INT(value)
+    ! MODEFR is FROPEN's MODEP for every load: 1 reads the file name from
+    ! standard input (unit 5, the stdio MCP servers' channel) and other
+    ! values are no mode (FROPEN's IERR 3), so only 0 is taken
+    ! (task-web-client #202).
+    CASE ("MODEFR"); IF (INT(value) /= 0) THEN; ierr = 1; ELSE; MODEFR = 0; END IF
     CASE ("MODEFW"); MODEFW = INT(value)
     CASE ("MDLEQF"); MDLEQF = INT(value)
     CASE ("MDLEQC"); MDLEQC = INT(value)
     CASE ("MDLEQA"); MDLEQA = INT(value)
     CASE ("MDLEQX"); MDLEQX = INT(value)
     CASE ("MDLEQV"); MDLEQV = INT(value)
+    ! MDLEQW says where EQCALC starts a solve from: 0 the cold start, 1
+    ! the last converged solve of the lifecycle (eqcalc.f90, eqwarm_mod).
+    ! Other values are no start and are refused here, as MODEFR's are, so
+    ! through every caller (eq_set_param, TR's and TOT's eq: names); a set
+    ! to 0 gives up what was kept (task-web-client #300).
+    CASE ("MDLEQW")
+       IF (INT(value) /= 0 .AND. INT(value) /= 1) THEN
+          ierr = 1
+       ELSE
+          MDLEQW = INT(value)
+          IF (MDLEQW == 0) CALL EQWARM_DROP
+       END IF
     CASE ("NPRINT"); NPRINT = INT(value)
     CASE ("NLPMAX"); NLPMAX = INT(value)
     CASE ("NLPNW");  NLPNW  = INT(value)
@@ -268,6 +302,92 @@ CONTAINS
   END SUBROUTINE eq_param_set_impl
 
   !-------------------------------------------------------------------
+  ! value_refused : .TRUE. for a value that the setter does not take.
+  !
+  !   - Not finite (NaN, +Infinity, -Infinity): for every name.
+  !   - For an integer parameter, a value outside -HUGE(0) .. HUGE(0).
+  !     INT() of a value beyond the default integer is
+  !     processor-dependent (measured with gfortran on arm64: the
+  !     nearest end of the integer range, and 0 for NaN), and what it
+  !     leaves is then a mesh count or a model switch. The bound is the
+  !     range every compiler converts alike: -HUGE(0) - 1 and the
+  !     fractions just above HUGE(0) are refused with the rest.
+  !   - For a mesh size, a value below its floor (mesh_floor), with a
+  !     line on unit 6.
+  !
+  ! This is asked when the value is set, not with the checks that are
+  ! made together before a run (issue #143): once converted, the value
+  ! that was given is gone, and no later check can tell a count that
+  ! was asked for from what the conversion left.
+  !
+  ! The names are the integer parameters of eq_param_set_impl above: a
+  ! new integer CASE there goes into this list too
+  ! (python/eqlib/tests/test_param_values.py holds the list to the
+  ! integer CASEs of the setter, read from this file, and to the names
+  ! the MCP server declares as integers).
+  !-------------------------------------------------------------------
+  FUNCTION value_refused(b, value) RESULT(refused)
+    USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
+    CHARACTER(LEN=*), INTENT(IN) :: b
+    REAL(rkind),      INTENT(IN) :: value
+    LOGICAL :: refused
+    INTEGER :: floor
+
+    refused = .NOT. ieee_is_finite(value)
+    IF (refused) RETURN
+    SELECT CASE (TRIM(b))
+    CASE ("MODELG", "MODELQ", "IDEBUG", "MODEFR", "MODEFW", &
+          "MDLEQF", "MDLEQC", "MDLEQA", "MDLEQX", "MDLEQV", &
+          "MDLEQW", &
+          "NPRINT", "NLPMAX", "NLPNW", "NRMAX", "NTHMAX", &
+          "NSUMAX", "NSGMAX", "NTGMAX", "NUGMAX", "NRGMAX", &
+          "NZGMAX", "NPSMAX", "NRVMAX", "NTVMAX", "NPFCMAX")
+       refused = ABS(value) > REAL(HUGE(0), rkind)
+    END SELECT
+    IF (refused) RETURN
+    floor = mesh_floor(b)
+    IF (floor < 0) RETURN
+    refused = INT(value) < floor
+    IF (refused) WRITE(6, '(3A,I0,A,I0)') 'XX eq_param_set: ', TRIM(b), ' = ', INT(value), &
+         ' refused: EQ needs at least ', floor
+  END FUNCTION value_refused
+
+  !-------------------------------------------------------------------
+  ! mesh_floor : the smallest value of a mesh size that an EQ solve can
+  ! work with (task-web-client #230), or -1 for a name without one.
+  !
+  ! The maxima are checked where the sizes are used (eq_validate, TR's
+  ! eq_mesh_violation). A value below the floor is refused when it is set,
+  ! whoever sets it: eq_set_param, TR's and TOT's eq: names. Measured at
+  ! a4dbad37, one process per value, EQ's defaults solved alone and TR
+  ! under MODELG 9: below a floor every one of those runs ended the
+  ! process on an array bound (NPSMAX and NRVMAX 1 in SPL1D, NRGMAX and
+  ! NZGMAX 1 in SPL2D, NSGMAX 1 in BANDRD, NTGMAX 1 and NRMAX 0 in EQ's
+  ! own arrays, NTVMAX 0 in EQMAGS's, NTHMAX and NSUMAX -1 in EQCALF),
+  ! or failed (NRGMAX, NZGMAX and NTGMAX 2, NTVMAX 1 to 3, NRMAX 3,
+  ! NTHMAX 0 for EQ alone), or returned NaN as a success (NRMAX 2 for EQ
+  ! alone). At a floor at least one of the two ran: EQ alone needs NRMAX 5 and NTHMAX
+  ! 3 on its defaults, and a shaped plasma can need more of any of them.
+  ! A loaded file is not solved: eq_run(1) with MODELG 3 ran with NRMAX 2
+  ! and 3, and those are refused all the same (q on the axis 0.2 % and
+  ! the edge's toroidal flux 7 to 11 % off NRMAX 50's).
+  ! NUGMAX has none: the solve does not read it.
+  !-------------------------------------------------------------------
+  FUNCTION mesh_floor(b) RESULT(floor)
+    CHARACTER(LEN=*), INTENT(IN) :: b
+    INTEGER :: floor
+
+    SELECT CASE (TRIM(b))
+    CASE ("NSGMAX", "NPSMAX", "NRVMAX");  floor = 2
+    CASE ("NTGMAX", "NRGMAX", "NZGMAX");  floor = 3
+    CASE ("NTVMAX", "NRMAX");             floor = 4
+    CASE ("NTHMAX");                      floor = 1
+    CASE ("NSUMAX");                      floor = 0
+    CASE DEFAULT;                         floor = -1
+    END SELECT
+  END FUNCTION mesh_floor
+
+  !-------------------------------------------------------------------
   ! eq_param_set_str : string-valued parameter setter.
   !
   ! Covers the file-name parameters (KNAMEQ and friends) that live
@@ -281,6 +401,13 @@ CONTAINS
     INTEGER :: ierr
 
     ierr = 0
+    ! A value longer than the variable is refused, not cut
+    ! (the seven names are all CHARACTER(LEN=80)): the first 80 characters of a
+    ! longer path are another file's name.
+    IF (LEN_TRIM(value) > LEN(KNAMEQ)) THEN
+       ierr = 1
+       RETURN
+    END IF
     SELECT CASE (TRIM(ADJUSTL(name)))
     CASE ("KNAMEQ");  KNAMEQ  = TRIM(value)
     CASE ("KNAMEQ2"); KNAMEQ2 = TRIM(value)
@@ -302,33 +429,52 @@ CONTAINS
   !   "PSIB[5]"  -> base="PSIB",  idx=5
   !   "RIPFC[3]" -> base="RIPFC", idx=3   (1-origin for everything
   !                                        except PSIB)
-  !   malformed  -> base=<full>,  idx=-1  (caller returns ierr=1)
+  !   malformed  -> base=" ",     idx=-1  (no CASE matches a blank
+  !                                        name: the caller returns
+  !                                        ierr=1, for a scalar too)
   !
   ! NOTE: idx defaults to -1 (not 0) when no subscript is present so
   ! that 0-origin arrays like PSIB correctly reject bare "PSIB" — if
   ! the default were 0, `eq_set_param("PSIB", v)` would silently write
   ! PSIB(0) instead of failing.
+  !
+  ! Malformed: one bracket without the other, an empty subscript, text
+  ! after the closing bracket, a subscript that is not an unsigned
+  ! whole number of at most nine digits, with or without blanks around
+  ! it ("[zz]", "[ ]", "[1,2]",
+  ! "[2 3]", "[/]": the list-directed READ that was here took several
+  ! of these, and a failed READ left base = NAME, which set a scalar,
+  ! whose CASE never looks at idx), and a name that does not fit into
+  ! BASE (cut short, "RR" followed by blanks and anything else was the
+  ! name "RR").
   !-------------------------------------------------------------------
   SUBROUTINE parse_array_subscript(full_name, base, idx)
     CHARACTER(LEN=*), INTENT(IN)  :: full_name
     CHARACTER(LEN=*), INTENT(OUT) :: base
     INTEGER,          INTENT(OUT) :: idx
-    INTEGER :: lb, rb, ios
+    INTEGER :: lb, rb, n, i, k
+    CHARACTER(LEN=LEN(full_name)) :: sub
     base = ' '
-    idx  = -1
+    idx  = -1                         ! malformed, until shown otherwise
     lb = INDEX(full_name, '[')
     rb = INDEX(full_name, ']')
     IF (lb == 0 .AND. rb == 0) THEN
+       IF (LEN_TRIM(ADJUSTL(full_name)) > LEN(base)) RETURN
        base = TRIM(ADJUSTL(full_name))
        RETURN
     END IF
-    IF (lb == 0 .OR. rb == 0 .OR. rb <= lb + 1) THEN
-       base = TRIM(ADJUSTL(full_name))   ! malformed; caller returns ierr=1
-       RETURN
-    END IF
+    IF (lb == 0 .OR. rb == 0 .OR. rb <= lb + 1) RETURN
+    IF (rb /= LEN_TRIM(full_name) .OR. lb - 1 > LEN(base)) RETURN
+    sub = ADJUSTL(full_name(lb+1:rb-1))
+    n = LEN_TRIM(sub)
+    IF (n == 0 .OR. n > 9) RETURN     ! nine digits fit a default integer
+    IF (VERIFY(sub(1:n), '0123456789') /= 0) RETURN
+    k = 0
+    DO i = 1, n
+       k = 10 * k + (IACHAR(sub(i:i)) - IACHAR('0'))
+    END DO
+    idx  = k
     base = full_name(1:lb-1)
-    READ(full_name(lb+1:rb-1), *, IOSTAT=ios) idx
-    IF (ios /= 0) idx = -1
   END SUBROUTINE parse_array_subscript
 
   !-------------------------------------------------------------------

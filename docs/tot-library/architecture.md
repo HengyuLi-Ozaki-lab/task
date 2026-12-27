@@ -106,7 +106,7 @@ Return codes (`enum tot_error`):
 | code | meaning | Python exception |
 |---|---|---|
 | 0 | OK | — |
-| 1 | invalid name (incl. missing/unknown namespace prefix) | `TotlibInvalidParamError` |
+| 1 | invalid name (incl. missing/unknown namespace prefix); `tot_run` or `tot_continue` refused by TR's checks | `TotlibInvalidParamError` |
 | 2 | not initialized | `TotlibNotInitializedError` |
 | 3 | calculation failed (`tot_run` / `tot_get_state`) | `TotlibCalculationFailedError` |
 | 4 | not implemented (the L-3/L-4 stubs of `init`/`run`/`get_state`/`finalize`; none returns it since L-6) | `TotlibNotImplementedError` |

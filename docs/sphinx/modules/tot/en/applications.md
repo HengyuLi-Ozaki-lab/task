@@ -103,7 +103,7 @@ calculation** for ntmax steps. The failure-handling pattern matches
 
 ```python
 from totlib import Tot
-from totlib.errors import TotlibCalculationFailedError
+from totlib.errors import TotlibCalculationFailedError, TotlibInvalidParamError
 
 
 def transport_step(tot: Tot, *, ntmax: int = 100) -> dict:
@@ -119,7 +119,7 @@ def transport_step(tot: Tot, *, ntmax: int = 100) -> dict:
             "TAUE1": state.scalars["TAUE1"],
             "Q0":    state.scalars["Q0"],
         }
-    except TotlibCalculationFailedError as e:
+    except (TotlibInvalidParamError, TotlibCalculationFailedError) as e:   # refused, or failed
         return {"error": repr(e)}
 
 

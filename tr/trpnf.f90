@@ -10,13 +10,14 @@
            AME, AMM, ANC, ANFE, MDLNF, NRMAX, PA, PBIN, PFCL, &
            PFIN, PI, PNBENG, PNF, PZ, PZC, PZFE, RKEV, &
            RN, RNF, RT, RTF, RW, SNF, TAUF, rkind
+      USE trlib, ONLY : COULOG, HY
       IMPLICIT NONE
 !      INCLUDE 'trcomm.inc'
       REAL(rkind)   :: &
            AMA, AMD, AMT, ANE, EC, HYF, P1, PTNT, SS, SSB, TAUS, &
            TD, TE, TT, VC3, VCA3, VCD3, VCR, VCT3, VF, WF, ZEFFM
       INTEGER:: NR
-      REAL(rkind)   :: SIGMAM, COULOG, SIGMAB, HY   !FUNCTION
+      REAL(rkind)   :: SIGMAM, SIGMAB   !FUNCTION
 
 
       AMD=PA(2)*AMM
@@ -189,12 +190,13 @@
            AME, AMM, MDLNF, NRMAX, PA, PFCL, &
            PFIN, PI, PNF, PZ, RKEV, &
            RN, RNF, RT, RTF, RW, SNF, TAUF, rkind
+      USE trlib, ONLY : COULOG, HY
       IMPLICIT NONE
       REAL(rkind)   :: &
            AMA, AMD, AMHe3, ANE, HYF, P1, SS, TAUS, &
            TD, TE, THe3, VC3, VCA3, VCD3, VCR, VCHe3, VF, WF
       INTEGER:: NR
-      REAL(rkind)   :: SIGMADHe3, COULOG, HY   !FUNCTION
+      REAL(rkind)   :: SIGMADHe3   !FUNCTION
 
       AMD=  PA(2)*AMM
       AMHe3=PA(3)*AMM
@@ -206,13 +208,11 @@
          TE   = RT(NR,1)
          TD   = RT(NR,2)
          THe3 = RT(NR,3)
-         write(6,*) NR,TE,TD,THe3
          SS = SIGMADHe3(TD,THe3)
          SNF(NR) = SS*RN(NR,2)*RN(NR,3)*1.D20
-         PNF(NR) = SNF(NR)*(3.5D3+14.7D3)*RKEV*1.D20  ! proton energy added
+         PNF(NR) = SNF(NR)*(3.6D3+14.7D3)*RKEV*1.D20  ! proton energy added
                                                       ! for simplicity
          IF(MOD(MDLNF,2).EQ.0) SNF(NR) = 0.D0
-         WRITE(6,*) NR,PNF(NR)
       ENDDO
 
       DO NR=1,NRMAX
@@ -239,7 +239,6 @@
          PFCL(NR,2)=(VCD3 /VC3)*HYF*PFIN(NR)
          PFCL(NR,3)=(VCHe3/VC3)*HYF*PFIN(NR)
          PFCL(NR,4)=(VCA3 /VC3)*HYF*PFIN(NR)
-         WRITE(6,*) NR,PFCL(NR,1)
       ENDDO
 
       RETURN
@@ -271,7 +270,7 @@
          
          DO NX=1,10
             RENGL(NX)=LOG(RENG(NX))
-            RRATE(NX)=LOG(RRATEL(NX))
+            RRATEL(NX)=LOG(RRATE(NX))
          ENDDO
          CALL SPL1D(RENGL,RRATEL,DIFF,URRATE,10,0,IERR)
          IF(IERR.NE.0) WRITE(6,*) 'XX SIGMADHe3: SPL1D: IERR=',IERR

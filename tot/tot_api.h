@@ -100,7 +100,53 @@ typedef struct {
 } tot_state_t;
 
 int tot_init(void);
+/*
+ * tot_run : tr_run (tr/tr_api.h) through tot. Returns 0; 1 (TOT_ERR_INVALID) when tr_run refuses the inputs or the
+ * count (no step was taken); 2 before tot_init; 3 (TOT_ERR_CALC_FAILED) when the preparation or the loop fails.
+ * tot_last_error gives the record for 1 and 3, and NONE for 0 and 2. Before task-web-client #231 a refusal returned 3.
+ */
 int tot_run(int ntmax);
+
+/*
+ * tot_last_error : the first failure of the last tot_run or tot_continue. tot runs TR alone, so the record is
+ * tr_last_error's (tr/tr_api.h), in the same layout: param the kind (NONE, EQ_FAILED, NONFINITE, TR_CHECK,
+ * PREP_FAILED, OTHER, REFUSED), code the Fortran status, msg "nt=<step> t=<time> s: <what failed>", cut at 127
+ * characters. Returns 0 always.
+ */
+#define TOT_DIAG_PARAM_LEN 64
+#define TOT_DIAG_MSG_LEN   128
+typedef struct tot_diag_entry {
+    char param[TOT_DIAG_PARAM_LEN];
+    int  code;
+    char msg[TOT_DIAG_MSG_LEN];
+} tot_diag_entry_t;
+int tot_last_error(tot_diag_entry_t* e);
+
+/*
+ * tot_last_warning : what the run accepted without convergence, one sentence a line, at most buflen-1 characters (640
+ * hold them all); "" when everything converged. tot runs TR alone, so it is tr_last_warning's (tr/tr_api.h): the time
+ * steps that did not meet EPSLTR and, with MODELG 9, the equilibrium solves that did not meet EPSEQ.
+ * Returns 0; 2 before tot_init; 1 for buflen < 1.
+ */
+int tot_last_warning(char* buf, int buflen);
+
+/*
+ * tot_continue : tr_continue (tr/tr_api.h) through tot: advance the prepared case nsteps more steps without
+ * preparing again. The control parameters set since the last tot_run or tot_continue ("tr:" RIPE, PNBTOT, PICTOT,
+ * PECTOT, PLHTOT, NTEQIT, TPRST) take effect at its first step; NT, T and the history go on. tot runs only TR, as
+ * tot_run does. tot_set_param and tot_set_param_str refuse an "eq:" name (TOT_ERR_INVALID, an XX line) once TR has
+ * prepared the case, by a tot_run that succeeded or failed: it would make the next tot_run prepare again, and until the
+ * pinned bpsd has k-yoshimi/bpsd#7 an EQ grid change after a preparation corrupts memory. Before a preparation, and in a
+ * new case after tot_finalize and tot_init, the eq dispatcher tells TR (as tr_set_param does). TR's refusal of every
+ * eq: name after the process's first preparation attempt (and of eight names always: eq_name_refused, tr/tr_api.f90)
+ * is not applied in tot. On the split build libeqapi.so and libtrapi.so each carry an EQ, and an eq: set goes to both,
+ * so that it reaches the one tot_run solves, as on the mono image (before task-web-client #223 it reached
+ * libeqapi.so's only, seen on macOS).
+ * Returns 0; 1 (TOT_ERR_INVALID) when tr_continue refuses (no step was taken; a negative count too); 2 before tot_init; 3
+ * when the loop fails. tot_last_error gives the record for 1 and 3.
+ * tot has no parameter-class query: use tr_param_class ("eq:" names are 0) through trlib.
+ */
+int tot_continue(int nsteps);
 /*
  * tot_set_param / tot_set_param_str : namespaced parameter dispatch.
  *
@@ -111,7 +157,8 @@ int tot_run(int ntmax);
  *   tot_set_param("tr:DT",  0.01);
  *   tot_set_param("fp:NSMAX", 2);
  *   tot_set_param("wrx:RF", 170.0);
- * A name without ':' is rejected with TOT_ERR_INVALID.
+ * A name without ':' is rejected with TOT_ERR_INVALID. An "eq:" name is refused (TOT_ERR_INVALID, an XX line) once TR
+ * has prepared the case: see tot_continue above.
  *
  * tot_set_param_str handles CHARACTER variables (e.g. KNAMEQ). Only
  * the `tr:` namespace is backed by a string setter in L-3; the other
@@ -152,6 +199,26 @@ size_t tot_state_size(void);
  * image. See L-7b-ii Phase 2b spec §3-§5.
  */
 int tot_is_mono(void);
+
+/*
+ * tot_get_scalar : one of TR's named global results by "tr:<NAME>" (PR 2 of #96); the names and units are
+ * tr_scalar_name's (tr/tr_api.h). Delegates to tr_get_scalar with the prefix removed.
+ * Returns 0, 1 (no "tr:" prefix or unknown name) or 2 (tot_init not called).
+ */
+int tot_get_scalar(const char* name, double* value);
+
+/*
+ * The run's history by name through tot (Task 5b of #96): tr_history_* (tr/tr_api.h) with a "tr:" prefix on every
+ * name. tot_history_length / tot_history_full are 0 before tot_init. tot_history_count: the number of columns.
+ * tot_history_name: the i-th as "tr:<NAME>" (1, past either end or a buffer too short). tot_history_get: the first
+ * min(n, rows) rows of "tr:<NAME>" into buf, *got set; 1 for another prefix, an unknown name or n < 0, 2 before
+ * tot_init.
+ */
+int tot_history_length(void);
+int tot_history_full(void);
+int tot_history_count(void);
+int tot_history_name(int i, char* buf, int buflen);
+int tot_history_get(const char* name, double* buf, int n, int* got);
 
 #ifdef __cplusplus
 }

@@ -18,10 +18,11 @@
      &                   AVDW, AVK, AVKDW, AVKNC, AVNC, BB, BP, CDH, CDP, CHP, CNH, CNN, CNP, CSPRS, EPSRHO, EZOH, MDDIAG,  &
      &                   MDDW, MDEDGE, MDLAD, MDLAVK, MDNCLS, NREDGE, NRMAX, NSLMAX, NSM, PA, PN, PNSS, PROFN1, PROFN2, PTS,&
      &                   PZ, QP, RA, RHOG, RKEV, RN, RM, RR, RT, ZEFF, rkind
+      USE trcoll, ONLY : FTAUE, FTAUI
       IMPLICIT NONE
       INTEGER:: NR, NS, NS1, NA, NB
       REAL(rkind)   :: ANA, ANDX, ANE, ANED, ANI, ANT, BPL, CFNCI, CFNCNC, CFNCNH, CFNHI, CFNHNC, CFNHNH, DPROF, EDCM, EPS, EPSS,&
-     &             EZOHL, FTAUE, FTAUI, H, PROF, PROF0, PROF1, PROF2, QPL, RHOE2, RK11E, RK13E, RK23E, RK3D, RNUD, RNUE, RX, &
+     &             EZOHL, H, PROF, PROF0, PROF1, PROF2, QPL, RHOE2, RK11E, RK13E, RK23E, RK3D, RNUD, RNUE, RX, &
      &             SGMNI, SGMNN, SUMA, SUMB, TAUD, TAUE, TD, TE, VNC, VNH, VNI, VTD, VTE, ZEFFL
       REAL(rkind),DIMENSION(2):: ACOEF
       REAL(rkind),DIMENSION(5):: BCOEF
@@ -215,9 +216,11 @@
 
 !     ***** NET PARTICLE PINCH *****
 
-      DO NS=1,NSLMAX
-         DO NR=1,NRMAX
-            IF(MDEDGE.EQ.1.AND.NR.GE.NREDGE) CDP=CSPRS
+!     The radius outside, the species inside: CDP is CSPRS from NREDGE outwards and is put back after the loop.
+!     With the species outside, the ions' pass started at NR=1 with the CSPRS the electrons' pass had left.
+      DO NR=1,NRMAX
+         IF(MDEDGE.EQ.1.AND.NR.GE.NREDGE) CDP=CSPRS
+         DO NS=1,NSLMAX
             AD(NR,NS)=CNP*ADNC(NR,NS)+CDP*ADDW(NR,NS)
             AV(NR,NS)=CNP*AVNC(NR,NS)+CDP*AVDW(NR,NS)
          ENDDO

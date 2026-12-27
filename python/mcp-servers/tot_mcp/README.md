@@ -121,9 +121,10 @@ python -m tot_mcp.server --help
 python -m tot_mcp.server --print-tools
 ```
 
-以下の 10 ツールが並びます。
+以下の 11 ツールが並びます。
 
 ```
+continue_run
 describe_parameters
 describe_state_schema
 finalize
@@ -271,12 +272,17 @@ LLM は `describe_parameters` を呼び、`parameters["eq"]` を抽出して返�
 | `set_param` | 単一パラメータ設定 | `name` (必ず `<ns>:<bare>`), `value` |
 | `set_params` | まとめて設定 (scalar / list / dict / 文字列。文字列は `tr:` と `eq:` のみ) | `params` (キーは必ず namespaced) |
 | `run` | 時間ステップ進行 | `ntmax` (default=1) |
+| `continue_run` | 準備済みの計算を再準備せずに `nsteps` ステップ続ける (`tot_continue`) | `nsteps` |
 | `get_state` | 現在の状態取得 | なし |
 | `finalize` | リソース解放 | なし |
 | `describe_parameters` | 名前空間ごとのパラメータ一覧・型・説明 | なし |
 | `describe_state_schema` | `get_state` の JSON schema | なし |
 | `run_and_get_state` | init + set + run + get_state を一括 | `params`, `ntmax` |
 | `run_pipeline` | 複数モジュールを連結したスカラーカップリング実行 (L-7a) | `steps`, `params` |
+
+> `continue_run` は TR の `tr_continue` を呼びます: 前回の `run` / `continue_run` 以降に設定した制御パラメータ (`tr:RIPE`, `tr:PNBTOT`, `tr:PICTOT`, `tr:PECTOT`, `tr:PLHTOT`, `tr:NTEQIT`, `tr:TPRST`) は最初のステップから効き, `NT`・`T`・履歴は続きます. ほかの `tr:` 名は構造パラメータで, 準備後に設定すると `continue_run` が拒否され (メッセージに TR の記録と名前が入ります), 次の `run` が再準備します. `eq:` 名は TR がケースを準備した後は設定そのものが拒否されます (k-yoshimi/bpsd#7 より前の bpsd では準備後の EQ グリッドの変更がメモリを壊すため. 最初の `run` の前に設定してください). `run(0)` はステップを進めませんが `RIPS = RIPE` になり, 事前に設定した電流ランプが失われます (動作確認に使わないでください). `continue_run(0)` は検査だけです. 詳細は `python/trlib/README.md` の "Continuing a run".
+
+> `get_state` の `scalars` は, 1 ステップ以上の `run` / `continue_run` の後にだけ全部返ります。`init` の後や, `tr:` / `eq:` の名前を設定した後, 0 ステップの `run` の後は `T` だけ (最初の準備が成功する前は空) です: ライブラリの中には前の計算の値が残っているためです。非有限の値は `null` になり, その名前が `nonfinite` に入ります。`tr_mcp` と同じ規則で, `run_pipeline` の `tr` のスカラーも同じです。
 
 > L-6 以降、`init` / `finalize` は eq・tr・ti・fp・wr を立ち上げ / 終了し、`run` は TR の時間発展を進め、`get_state` は TR の値を返します (L-3〜L-5 ではスタブで `TOT_ERR_NOT_IMPL` を返していました)。モジュール間の結合は `run_pipeline` (7.1) が受け持ちます。
 
@@ -289,7 +295,7 @@ LLM は `describe_parameters` を呼び、`parameters["eq"]` を抽出して返�
 - `steps`: 実行するステップのリスト。各要素は `{"module": "<name>", "kwargs": {...}}` 形式の dict。`module` 名は `fp` / `tr` / `eq` / `wr` / `wrx` / `ti` のいずれか。
 - `params` (省略可): 走らせる前にまとめてセットするパラメータ。`{"<module>:<param>": value, ...}` 形式 (例: `{"fp:NSAMAX": 2, "tr:RR": 6.2}`)。
 
-**戻り値:** `dict` — モジュール名をキーに各ステップの最終 scalar が並び、`_steps` キーに全ステップ (`module` / `scalars` / `coupling_applied`) のタイムラインが入ります。
+**戻り値:** `dict` — モジュール名をキーに各ステップの最終 scalar が並び、`_steps` キーに全ステップ (`module` / `scalars` / `coupling_applied`、`tr` と `fp` は `WARNINGS` も) のタイムラインが入ります。
 
 **現在登録されているカップリング規則 (L-7a):**
 
@@ -384,6 +390,7 @@ export PYTHONPATH=/absolute/path/to/task/python:$PYTHONPATH
 ### Q6. `calculation failed: ...` と返ってきました
 
 - 入力値の整合性が崩れていないかご確認ください（特に `tr:NSMAX`, `tr:PN`, `tr:PT`, `tr:DT`）。
+- エラー文字列の末尾の `[failure: kind=... code=... nt=... time=... s; ...]` が TR の記録です (何が, どのステップで失敗したか)。`kind` の意味は `python/trlib/README.md` の "Failures" にあります。TR の検査で拒否された `run` は `invalid parameter: ...` (`kind=REFUSED`) になり, 理由が入ります。
 - `finalize` してから `init` し直すとクリーンな状態に戻せます。
 
 ### Q7. 複数のサーバプロセスを同時起動できますか

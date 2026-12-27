@@ -110,6 +110,16 @@ from totlib import (  # noqa: E402
 from totlib._ffi import TOT_NAMESPACES  # noqa: E402
 from totlib.errors import TotPipelineCouplingError, TotPipelineRunError  # noqa: E402
 
+# TR runs inside tot: what tr_mcp says about TR's results, tot_mcp says the same way.
+from trlib.reporting import (  # noqa: E402
+    NONFINITE_SCHEMA,
+    NUMBER_OR_NULL,
+    ResultFlags,
+    WriteTracker,
+    failure_suffix,
+    json_safe,
+)
+
 # The fd isolation shared by the stdio servers; it lives beside the wrapper,
 # in ``<repo>/python/``.
 import _fd_isolation  # noqa: E402
@@ -165,6 +175,7 @@ _EQ_INLINE_REGISTRY: Dict[str, Dict[str, Any]] = {
     "MODELQ":  {"type": "int",   "group": "models",   "description": "q-profile model selector"},
     "MDLEQF":  {"type": "int",   "group": "models",   "description": "equilibrium-from-file selector"},
     "MDLEQC":  {"type": "int",   "group": "models",   "description": "equilibrium calculation selector"},
+    "MDLEQW":  {"type": "int",   "group": "models",   "description": "start of an equilibrium solve: 0 (default) cold, 1 from the last converged solve of the lifecycle on the same mesh and boundary; the fraction of a value is dropped first (0.5 is 0, 1.5 is 1) and a value whose integer part is not 0 or 1 is refused. For tr:MODELG 9, which solves again every tr:NTEQIT steps (on the mono image, where eq: names reach the EQ that TR solves with)"},
     "NRMAX":   {"type": "int",   "group": "grid",     "description": "number of radial grid points"},
     "NTHMAX":  {"type": "int",   "group": "grid",     "description": "number of poloidal grid points"},
     "NSUMAX":  {"type": "int",   "group": "grid",     "description": "number of equilibrium surfaces"},
@@ -298,9 +309,13 @@ STATE_SCHEMA: Dict[str, Any] = {
             "description": (
                 "14 integrated plasma scalars (T, WPT, AJT, Q0, BETA0, "
                 "BETAP0, BETAA, BETAN, TAUE1, TAUE2, ZEFF0, ALI, RQ1, "
-                "AJRFT)"
+                "AJRFT), as tr_mcp gives them: T only until a run or continue_run of one step or more since the "
+                "handle was opened or a tr: or eq: parameter was written (a run of 0 steps computes no result: the "
+                "library still holds the run before's), nothing before the handle's first successful preparation. "
+                "After a failure on a negative temperature, on a state that is not finite or of an equilibrium solve in "
+                "the loop they are the failed step's (tr_mcp's describe_state_schema says more)"
             ),
-            "additionalProperties": {"type": "number"},
+            "additionalProperties": {"type": NUMBER_OR_NULL},
         },
         "profile": {
             "type": "array",
@@ -309,13 +324,26 @@ STATE_SCHEMA: Dict[str, Any] = {
                 "type": "object",
                 "properties": {
                     "NR": {"type": "integer", "description": "1-origin radial index"},
-                    "RN": {"type": "array", "items": {"type": "number"}, "description": "density per species (length NSMAX)"},
-                    "RT": {"type": "array", "items": {"type": "number"}, "description": "temperature per species"},
-                    "AJ": {"type": "number", "description": "current density"},
-                    "QP": {"type": "number", "description": "safety factor"},
+                    "RN": {"type": "array", "items": {"type": NUMBER_OR_NULL}, "description": "density per species (length NSMAX)"},
+                    "RT": {"type": "array", "items": {"type": NUMBER_OR_NULL}, "description": "temperature per species"},
+                    "AJ": {"type": NUMBER_OR_NULL, "description": "current density"},
+                    "QP": {"type": NUMBER_OR_NULL, "description": "safety factor"},
                 },
             },
         },
+        "WARNINGS": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": (
+                "what the run accepted without convergence, one sentence each, [] when everything converged: the time "
+                "steps that did not meet EPSLTR within tr:LMAXTR iterations and, with MODELG 9, the equilibrium solves that did "
+                "not meet EPSEQ within NLPMAX, how many of how many and which was the first and the last. The run goes on "
+                "after them, so the results depend on the limit; a larger LMAXTR (or eq:NLPMAX), or a smaller DT, may "
+                "meet the criterion. They are of the case the profile is of, from its preparation on. "
+                "Absent with a library that cannot say"
+            ),
+        },
+        "nonfinite": NONFINITE_SCHEMA,
     },
     "required": ["presence", "NT", "NRMAX", "NSMAX", "scalars", "profile"],
 }
@@ -324,22 +352,32 @@ STATE_SCHEMA: Dict[str, Any] = {
 # =====================================================================
 # Server state (process-wide singleton).
 # =====================================================================
-class _ServerState:
-    """Holds the single live :class:`Tot` instance for this server."""
+class _ServerState(ResultFlags):
+    """Holds the single live :class:`Tot` instance for this server, and whether TR's global results are its own
+    (:class:`trlib.reporting.ResultFlags`: ``evaluated``, ``prepared``), as ``tr_mcp`` does."""
 
     def __init__(self) -> None:
+        super().__init__(TotlibCalculationFailedError)
         self.tot: Optional[Tot] = None
 
     def ensure_open(self) -> Tot:
         """Return the live handle, opening one if needed."""
         if self.tot is None or self.tot.closed:
             self.tot = Tot()
+            self.reset()
         return self.tot
 
     def close(self) -> None:
         if self.tot is not None and not self.tot.closed:
             self.tot.close()
         self.tot = None
+        self.reset()
+
+
+def _bears_on_tr(name: str) -> bool:
+    """Whether a namespaced parameter changes TR's configuration: TR's own and its equilibrium's. tot runs only TR, so
+    a set for another module leaves its results valid."""
+    return name.partition(":")[0] in ("tr", "eq")
 
 
 STATE = _ServerState()
@@ -591,10 +629,12 @@ def _wrap_totlib_error(exc: Exception) -> "ToolError":  # noqa: F821
         msg = f"invalid parameter: {text}" if hint is None else (
             f"invalid parameter: {text.rstrip('.')}. Hint: {hint}."
         )
+        msg += failure_suffix(exc.failure, text)     # a refused run or continue_run carries TR's record
     elif isinstance(exc, TotlibNotInitializedError):
         msg = f"library not initialized (call init first): {exc}"
     elif isinstance(exc, TotlibCalculationFailedError):
         msg = f"calculation failed: {exc}"
+        msg += failure_suffix(exc.failure, str(exc))
     elif isinstance(exc, TotlibNotImplementedError):
         msg = (
             f"not implemented in this libtotapi.so build: {exc}"
@@ -611,6 +651,8 @@ def _wrap_totlib_error(exc: Exception) -> "ToolError":  # noqa: F821
             f"failure. Partial results are accessible via the __cause__ chain. "
             f"Original error: {exc}"
         )
+        # The step's own exception carries TR's record when the step was tr's.
+        msg += failure_suffix(getattr(exc.__cause__, "failure", None), str(exc))
     elif isinstance(exc, TotlibInitError):
         msg = f"tot_init failed: {exc}"
     elif isinstance(exc, TotlibError):
@@ -651,11 +693,11 @@ def handle_set_param(name: str, value: Union[float, int, str]) -> str:
             f"use set_params with a {{name: array|dict}} mapping instead"
         )
     try:
-        tot = STATE.ensure_open()
+        writes = WriteTracker(STATE.ensure_open(), STATE, _bears_on_tr)
         if isinstance(value, str):
-            tot.set_param_str(name, value)
+            writes.set_param_str(name, value)
         else:
-            tot.set_param(name, float(value))
+            writes.set_param(name, float(value))
         return f"set {name} = {value}"
     except Exception as exc:
         raise _wrap_totlib_error(exc) from exc
@@ -667,26 +709,53 @@ def handle_set_params(params: Dict[str, SupportedValue]) -> str:
             f"set_params expects a dict; got {type(params).__name__}"
         )
     try:
-        tot = STATE.ensure_open()
-        applied = _apply_bulk_params(tot, params)
+        writes = WriteTracker(STATE.ensure_open(), STATE, _bears_on_tr)
+        applied = _apply_bulk_params(writes, params)  # type: ignore[arg-type]
         return f"set {len(applied)} parameter(s): {applied}"
     except Exception as exc:
         raise _wrap_totlib_error(exc) from exc
 
 
+def _run(tot: Tot, nsteps: int) -> None:
+    with STATE.running(tot, nsteps):
+        tot.run(nsteps)
+
+
+def _state_dict(tot: Tot) -> Dict[str, Any]:
+    """The state as the tools return it: ``to_dict()`` with the scalars that are the current case's
+    (:meth:`ResultFlags.current`), a number that is not finite as ``None`` and named in ``nonfinite``."""
+    out = tot.get_state().to_dict()
+    out["scalars"] = STATE.current(out["scalars"])
+    try:
+        out["WARNINGS"] = tot.warnings()
+    except TotlibError:  # a library built before tot_last_warning: no key, since [] says that everything converged
+        pass
+    return json_safe(out)
+
+
 def handle_run(ntmax: int = 1) -> str:
     try:
         tot = STATE.ensure_open()
-        tot.run(int(ntmax))
+        _run(tot, int(ntmax))
         return f"advanced {ntmax} time step(s)"
+    except Exception as exc:
+        raise _wrap_totlib_error(exc) from exc
+
+
+def handle_continue_run(nsteps: int = 1) -> str:
+    try:
+        tot = STATE.ensure_open()
+        count = int(nsteps)
+        with STATE.continuing(tot, count):
+            tot.continue_run(count)
+        return f"continued {nsteps} time step(s)"
     except Exception as exc:
         raise _wrap_totlib_error(exc) from exc
 
 
 def handle_get_state() -> Dict[str, Any]:
     try:
-        tot = STATE.ensure_open()
-        return tot.get_state().to_dict()
+        return _state_dict(STATE.ensure_open())
     except Exception as exc:
         raise _wrap_totlib_error(exc) from exc
 
@@ -758,8 +827,8 @@ def handle_run_and_get_state(
         tot = STATE.ensure_open()
         if params:
             _apply_bulk_params(tot, params)
-        tot.run(int(ntmax))
-        return tot.get_state().to_dict()
+        _run(tot, int(ntmax))
+        return _state_dict(tot)
     except Exception as exc:
         raise _wrap_totlib_error(exc) from exc
 
@@ -782,7 +851,9 @@ def handle_run_pipeline(
 
     Returns:
         dict: PipelineResult.to_dict() — flat per-module final scalars
-        plus a "_steps" timeline of every step that ran.
+        plus a "_steps" timeline of every step that ran. tr's scalars are T only when the step computed no result
+        (ntmax 0), as in tr_mcp; a number that is not finite is None, and "nonfinite" names it. A step of tr or fp in
+        "_steps" has its WARNINGS (TotPipeline's PipelineStep.warnings).
     """
     global PIPELINE_STATE
 
@@ -802,7 +873,7 @@ def handle_run_pipeline(
         if params:
             for k, v in params.items():
                 PIPELINE_STATE.set_param(k, v)
-        return PIPELINE_STATE.run_pipeline(normalized).to_dict()
+        return json_safe(PIPELINE_STATE.run_pipeline(normalized).to_dict())
     except Exception as exc:
         # Mid-run failure: tear down the half-initialised pipeline so the
         # next invocation (and any concurrent legacy-tool call) starts
@@ -819,7 +890,7 @@ def handle_run_pipeline(
 # above are the unit-testable surface either way.
 # =====================================================================
 def build_server() -> Any:
-    """Build and return a FastMCP server instance with the 10 tot tools."""
+    """Build and return a FastMCP server instance with the 11 tot tools."""
     if not MCP_AVAILABLE:
         raise RuntimeError(
             "Python MCP SDK (`mcp`) is not installed. "
@@ -909,11 +980,32 @@ def build_server() -> Any:
     def run(ntmax: int = 1) -> str:
         """Advance the integrated simulation by ``ntmax`` time steps.
 
-        ``ntmax=0`` is a valid no-op (useful as a smoke test).
+        ``ntmax=0`` prepares (when a parameter was set) and takes no step, but the
+        loop's exit still sets RIPS = RIPE: ``run(0)`` after a ramp set (RIPE)
+        loses the ramp, and RIP stays where it was (the ``tr_run(0)`` note in
+        ``tr/tr_api.h``). It is a no-op only when nothing is pending: do not use
+        it as a smoke test between a set and a run. ``continue_run(0)`` only
+        checks and keeps the sets pending.
         ``tot_run`` advances the TR-authoritative loop; coupling between
         modules is `run_pipeline`'s.
         """
         return handle_run(ntmax)
+
+    @mcp.tool()
+    def continue_run(nsteps: int = 1) -> str:
+        """Advance the prepared case ``nsteps`` more steps without preparing again (``tot_continue``).
+
+        Like ``tr_mcp``'s ``continue_run``: the control parameters (``tr:RIPE``,
+        ``tr:PNBTOT``, ``tr:PICTOT``, ``tr:PECTOT``, ``tr:PLHTOT``, ``tr:NTEQIT``,
+        ``tr:TPRST``) set since the last ``run`` or ``continue_run`` take effect at
+        its first step; ``NT``, ``T`` and the history go on. Every other ``tr:``
+        name is structural: set after a preparation it makes ``continue_run``
+        refuse, naming it (``run`` prepares again). An ``eq:`` set is refused
+        itself once TR has prepared the case (bpsd before k-yoshimi/bpsd#7): set
+        ``eq:`` names before the first ``run``. Refused too before a ``run`` and
+        after a failed run. ``continue_run(0)`` only checks.
+        """
+        return handle_continue_run(nsteps)
 
     @mcp.tool()
     def get_state() -> Dict[str, Any]:
@@ -1000,7 +1092,12 @@ def build_server() -> Any:
 
         Returns:
             dict: PipelineResult.to_dict() — flat per-module final scalars
-            plus a "_steps" timeline of every step that ran.
+            plus a "_steps" timeline of every step that ran. tr's scalars
+            are T only after a step of ntmax 0 (it computes no result). A
+            number that is not finite is null, and "nonfinite" names it.
+            "WARNINGS" of a tr or fp step in "_steps" says what the module
+            accepted without convergence since its preparation (an earlier
+            step of the same module included), [] when everything converged.
         """
         return handle_run_pipeline(steps=steps, params=params)
 
@@ -1043,6 +1140,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 "set_param",
                 "set_params",
                 "run",
+                "continue_run",
                 "get_state",
                 "finalize",
                 "describe_parameters",
