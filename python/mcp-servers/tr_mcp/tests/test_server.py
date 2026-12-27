@@ -151,6 +151,9 @@ class _MockTrlib:
     def run(self, ntmax: int) -> None:
         self.run_calls.append(int(ntmax))
 
+    def warnings(self) -> List[str]:
+        return ["3 of 4 time steps ended at the limit"]
+
     def get_state(self) -> Any:
         class _S:
             scalars: Dict[str, float] = {"WPT": 1.0}   # the handlers return TrState.scalars (all named results)
@@ -294,6 +297,7 @@ class TestHandlersWithMockedState(unittest.TestCase):
 
     def test_handle_get_state(self) -> None:
         out = srv.handle_get_state()
+        self.assertEqual(out["WARNINGS"], ["3 of 4 time steps ended at the limit"])
         self.assertIn("NT", out)
         self.assertIn("scalars", out)
 
