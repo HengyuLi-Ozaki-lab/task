@@ -16,7 +16,6 @@ CONTAINS
       USE trview
       USE trprep
       USE trloop
-      USE trfailure, ONLY : tr_unconverged_clear
       USE trfile
       USE trgout
       USE trfout
@@ -65,7 +64,6 @@ CONTAINS
 
       ELSE IF(KID.EQ.'L') THEN
          CALL tr_load
-         CALL tr_unconverged_clear
          INIT=2
       ELSE IF(KID.EQ.'S'.AND.INIT.EQ.2) THEN
          CALL tr_save

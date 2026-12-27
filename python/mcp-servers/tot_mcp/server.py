@@ -852,7 +852,8 @@ def handle_run_pipeline(
     Returns:
         dict: PipelineResult.to_dict() — flat per-module final scalars
         plus a "_steps" timeline of every step that ran. tr's scalars are T only when the step computed no result
-        (ntmax 0), as in tr_mcp; a number that is not finite is None, and "nonfinite" names it.
+        (ntmax 0), as in tr_mcp; a number that is not finite is None, and "nonfinite" names it. A step of tr or fp in
+        "_steps" has its WARNINGS (TotPipeline's PipelineStep.warnings).
     """
     global PIPELINE_STATE
 
@@ -1094,6 +1095,8 @@ def build_server() -> Any:
             plus a "_steps" timeline of every step that ran. tr's scalars
             are T only after a step of ntmax 0 (it computes no result). A
             number that is not finite is null, and "nonfinite" names it.
+            "WARNINGS" of a tr or fp step in "_steps" says what it accepted
+            without convergence, [] when everything converged.
         """
         return handle_run_pipeline(steps=steps, params=params)
 

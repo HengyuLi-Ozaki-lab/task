@@ -113,7 +113,6 @@
          CALL mtx_barrier
       ELSEIF (KID.EQ.'L') THEN
          CALL OPEN_EVOLVE_DATA_OUTPUT
-         CALL fp_unconverged_clear
          CALL FP_PRE_LOAD(ierr)
          IF(ierr.NE.0) GO TO 1
          if(nrank.eq.0) CALL fp_load2

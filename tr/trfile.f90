@@ -170,12 +170,14 @@ CONTAINS
      &                   ALLOCATE_TRCOMM, ABVRHO, ABVRHOG, RDPVRHOG
       USE libitp
       USE libfio
+      USE trfailure, ONLY: tr_unconverged_clear
       IMPLICIT NONE
       INTEGER:: IERR
 
 
       CALL FROPEN(21,KNAMTR,0,1,'TR',IERR)
       IF(IERR.NE.0) RETURN
+      CALL tr_unconverged_clear      ! the count was of the case replaced here
 
 
       READ(21) MDLEQB,MDLEQN,MDLEQT,MDLEQU,MDLEQZ,MDLEQ0,MDLEQE,MDLEOI

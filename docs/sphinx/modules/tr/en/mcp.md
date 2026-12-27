@@ -377,7 +377,7 @@ goes to EQ's registry (`describe_parameters` says so in its `eq_names` line); `e
 `WARNINGS` in a state lists what the run accepted without convergence, one sentence each: the time steps that ended at
 `LMAXTR` iterations without meeting `EPSLTR` and, with `MODELG` 9, the equilibrium solves that ended at `eq:NLPMAX`. It is
 empty when everything converged. Neither is an error, and the results then depend on the limit: compare a run with a larger
-`LMAXTR` or a smaller `DT`.
+`LMAXTR` or a smaller `DT`, for the equilibrium with a larger `eq:NLPMAX`.
 
 For details, see §8 FAQ of `python/mcp-servers/tr_mcp/README.md`.
 

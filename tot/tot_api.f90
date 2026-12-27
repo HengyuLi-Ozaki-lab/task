@@ -257,8 +257,8 @@ CONTAINS
   END FUNCTION tot_api_last_error
 
   !-------------------------------------------------------------------
-  ! tot_last_warning : what a run that did not fail accepted without
-  ! convergence, one sentence a line (task-web-client #249, #213). tot
+  ! tot_last_warning : what the run accepted without convergence, one
+  ! sentence a line (task-web-client #249, #213). tot
   ! runs TR alone, so it is TR's: tr_last_warning (tr/tr_api.f90).
   !-------------------------------------------------------------------
   FUNCTION tot_api_last_warning(buf, buflen) RESULT(ierr) BIND(C, NAME="tot_last_warning")

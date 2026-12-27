@@ -163,6 +163,7 @@
       SUBROUTINE FP_LOAD2
 
         USE libfio
+        USE fploop, ONLY: fp_unconverged_clear
       IMPLICIT NONE
       INTEGER:: NSA, NR, NP, NTH, NSB, IERR, NS
 
@@ -171,6 +172,7 @@
          WRITE(6,*) 'XX FP_LOAD2: FROPEN: IERR=',IERR
          RETURN
       ENDIF
+      CALL fp_unconverged_clear      ! the count was of the profiles replaced here
 
 ! required for FP
 ! the values that update in each step

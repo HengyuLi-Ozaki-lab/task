@@ -425,8 +425,8 @@ CONTAINS
   ! sentence: the time steps that ended after the last pass LMAXFP allows
   ! with a change above EPSFP (task-web-client #249). "" when all
   ! converged. They are of the profiles fp_get_state gives: counted from
-  ! the preparation, over every fp_run since; a parameter set after the run
-  ! or a refused run leaves them.
+  ! the preparation, over every fp_run since; a parameter set after the run,
+  ! a refused run and fp_finalize leave them, as they leave the profiles.
   !-------------------------------------------------------------------
   FUNCTION fp_api_last_warning(buf, buflen) RESULT(ierr) &
            BIND(C, NAME="fp_last_warning")
@@ -444,8 +444,7 @@ CONTAINS
        ierr = FP_ERR_INVALID
        RETURN
     END IF
-    text = ' '
-    IF (g_prepared) CALL fp_unconverged_text(text)
+    CALL fp_unconverged_text(text)
     n = MIN(LEN_TRIM(text), buflen - 1)
     DO i = 1, n
        buf(i) = text(i:i)

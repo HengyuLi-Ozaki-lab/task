@@ -123,9 +123,9 @@ typedef struct tot_diag_entry {
 int tot_last_error(tot_diag_entry_t* e);
 
 /*
- * tot_last_warning : what a run that did not fail accepted without convergence, one sentence a line, at most buflen-1
- * characters (511 hold them all); "" when everything converged. tot runs TR alone, so it is tr_last_warning's
- * (tr/tr_api.h): the time steps that ended at LMAXTR and, with MODELG 9, the equilibrium solves that ended at NLPMAX.
+ * tot_last_warning : what the run accepted without convergence, one sentence a line, at most buflen-1 characters (640
+ * hold them all); "" when everything converged. tot runs TR alone, so it is tr_last_warning's (tr/tr_api.h): the time
+ * steps that did not meet EPSLTR and, with MODELG 9, the equilibrium solves that did not meet EPSEQ.
  * Returns 0; 2 before tot_init; 1 for buflen < 1.
  */
 int tot_last_warning(char* buf, int buflen);

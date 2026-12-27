@@ -123,8 +123,8 @@ class TotStateC(ctypes.Structure):
 # ---------------------------------------------------------------------
 TOT_DIAG_PARAM_LEN = 64
 TOT_DIAG_MSG_LEN = 128
-# tot_last_warning's text is TR's: at most TR_UNCONVERGED_LEN (512, tr/trfailure.f90) characters, and its NUL.
-TOT_WARNING_LEN = 513
+# tot_last_warning's text is TR's: at most TR_UNCONVERGED_LEN (640, tr/trfailure.f90) characters, and its NUL.
+TOT_WARNING_LEN = 641
 
 
 class TotDiagEntry(ctypes.Structure):

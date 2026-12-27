@@ -108,6 +108,9 @@ class PipelineStep:
     module: str
     scalars: Dict[str, float]
     coupling_applied: List[str]
+    #: What the step accepted without convergence (``Trlib.warnings``, ``Fplib.warnings``; ``[]``: everything
+    #: converged); None for a module that keeps no such record, or a library built before it.
+    warnings: Optional[List[str]] = None
 
 
 @dataclass
@@ -134,7 +137,7 @@ class PipelineResult:
         the "_steps" key. Inner dicts/lists are defensive copies so
         callers (e.g. the MCP `run_pipeline` tool that may add metadata
         or filter scalars before transport) cannot mutate the originating
-        PipelineStep.
+        PipelineStep. A step of tr or fp has its warnings as "WARNINGS".
         """
         out: Dict[str, Any] = {}
         for step in self.steps:
@@ -144,10 +147,21 @@ class PipelineResult:
                 "module": s.module,
                 "scalars": dict(s.scalars),               # defensive copy
                 "coupling_applied": list(s.coupling_applied),  # defensive copy
+                **({} if s.warnings is None else {"WARNINGS": list(s.warnings)}),
             }
             for s in self.steps
         ]
         return out
+
+
+def _module_warnings(name: str, module) -> Optional[List[str]]:
+    """The warnings of a step's module, None when it cannot say (:class:`PipelineStep`)."""
+    if name not in ("tr", "fp") or not hasattr(module, "warnings"):
+        return None
+    try:
+        return list(module.warnings())
+    except _import_module_error(name):  # the library has no tr_last_warning / fp_last_warning
+        return None
 
 
 def _top_level_numbers(state) -> Dict[str, float]:
@@ -703,6 +717,7 @@ class TotPipeline:
                     module=name,
                     scalars=_state_to_scalars(cur_state),
                     coupling_applied=applied,
+                    warnings=_module_warnings(name, module),
                 ))
                 prev_name, prev_state = name, cur_state
             except Exception as e:  # noqa: BLE001 — see comment above

@@ -290,8 +290,9 @@ STATE_SCHEMA: Dict[str, Any] = {
                 "number of steps that ended after the last pass LMAXFP allows (LMAXFP + 1 passes) with a change above "
                 "EPSFP, the first and the last of them, and the largest change of a last pass (DEPS, the squared relative "
                 "change of the distribution function). The run goes on after them, so the results can depend on the "
-                "limit; with LMAXFP 0 the one pass is compared with the step before and the sentence says that the step "
-                "was not checked. It is of the run the profiles are of. Absent with a library that cannot say"
+                "limit; with LMAXFP 0 the one pass is compared with the step before, and DEPS is how much the step "
+                "changed. A step whose distribution is not finite counts too, with DEPS NaN. It is of the run the "
+                "profiles are of. Absent with a library that cannot say"
             ),
         },
     },

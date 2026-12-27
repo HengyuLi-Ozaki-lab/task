@@ -32,7 +32,7 @@ def test_a_converged_run_has_an_empty_list():
 
 def test_unconverged_steps_are_in_the_state():
     state = srv.handle_run_and_get_state({"LMAXTR": 1}, 3)
-    assert len(state["WARNINGS"]) == 1 and state["WARNINGS"][0].startswith("3 of 3 time steps ended at LMAXTR = 1 ")
+    assert len(state["WARNINGS"]) == 1 and state["WARNINGS"][0].startswith("3 of 3 time steps ended without meeting EPSLTR ")
     assert srv.handle_get_state()["WARNINGS"] == state["WARNINGS"]
 
 

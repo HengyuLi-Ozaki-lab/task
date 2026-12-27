@@ -190,17 +190,17 @@ int tr_validate(tr_diag_entry_t* diag, int diag_cap, int* ndiag_out);
    Cleared at the start of every tr_run and tr_continue. Returns 0 always. */
 int tr_last_error(tr_diag_entry_t* e);
 
-/* What a run that did not fail accepted without convergence, one sentence a line, at most buflen-1 characters (511 hold
-   them all); "" when everything converged.
-     "<n> of <m> time steps ended at LMAXTR = <l> without meeting EPSLTR = <e> (first: step <a>, last: step <b>)":
+/* What the run accepted without convergence, one sentence a line, at most buflen-1 characters (640 hold them all); ""
+   when everything converged.
+     "<n> of <m> time steps ended without meeting EPSLTR = <e> (LMAXTR = <l>, first: step <a>, last: step <b>)":
    tr_exec takes a step at LMAXTR iterations whether EPSLTR is met or not. With LMAXTR 1 the one iteration is compared
    with the step before.
-     "<n> of <m> equilibrium solves of MODELG 9 ended at NLPMAX = <l> without meeting EPSEQ = <e> (first: after step
-   <a>, last: after step <b>; largest last change of psi: <c>)": the start's counts as one, after step 0 (the last solve
-   of the scaling to RIPS), then one every NTEQIT steps.
-   They are of the case tr_get_state gives, counted from its preparation over every tr_run and tr_continue since. A set
-   after the run and a refused run leave them (the limits named are the run's); a failed preparation has none. The same
-   lines are on unit 6 at the end of every tr_loop, after "WW tr_loop: ".
+     "<n> of <m> equilibrium solves of MODELG 9 ended without meeting EPSEQ = <e> (NLPMAX = <l>, first: after step <a>,
+   last: after step <b>, largest last change of psi: <c>)": the start's counts as one, after step 0 (the last solve of
+   the scaling to RIPS), then one every NTEQIT steps.
+   They are of the case tr_get_state gives, counted from its preparation over every tr_run and tr_continue since, also
+   when the last of them failed (the step that failed is not counted). A set after the run and a refused run leave them;
+   a failed preparation has none. The same lines are on unit 6 when the loop ends, after "WW tr_loop: ".
    Returns 0, TR_ERR_NOT_INIT before tr_init, TR_ERR_INVALID for buflen < 1. */
 int tr_last_warning(char* buf, int buflen);
 

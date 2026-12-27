@@ -10,6 +10,7 @@ and 6.1e-8, that of the third 1.3e-11, and ``EPSFP`` is 1e-9. One test per case,
 from __future__ import annotations
 
 import ctypes
+import math
 import re
 import subprocess
 import sys
@@ -29,8 +30,8 @@ sys.path.insert(0, str(PYTHON_ROOT))
 from fplib import Fplib, FplibInvalidParamError, _ffi  # noqa: E402
 from fplib.errors import FplibError  # noqa: E402
 
-STEPS = re.compile(r"(\d+) of (\d+) time steps ended at LMAXFP = (\d+) without meeting EPSFP = (\S+) "
-                   r"\(first: step (\d+), last: step (\d+); largest last DEPS: (\S+)\)")
+STEPS = re.compile(r"(\d+) of (\d+) time steps ended without meeting EPSFP = (\S+) "
+                   r"\(LMAXFP = (\d+), first: step (\d+), last: step (\d+), largest last DEPS: (\S+)\)")
 
 
 @pytest.fixture
@@ -50,7 +51,7 @@ def test_steps_that_end_at_the_limit_are_counted(fp):
     fp.run(4)
     (text,) = fp.warnings()
     *counts, deps = STEPS.fullmatch(text).groups()
-    assert counts == ["2", "4", "0", "1.00E-09", "1", "2"]
+    assert counts == ["2", "4", "1.00E-09", "0", "1", "2"]
     assert float(deps) == pytest.approx(5.62e-4, rel=0.02)
 
 
@@ -60,14 +61,14 @@ def test_a_later_call_goes_on_counting(fp):
     fp.run(2)
     fp.run(3)
     (text,) = fp.warnings()
-    assert STEPS.fullmatch(text).groups()[:6] == ("5", "5", "1", "-1.00E+00", "1", "5")
+    assert STEPS.fullmatch(text).groups()[:6] == ("5", "5", "-1.00E+00", "1", "1", "5")
 
 
 def test_a_new_preparation_starts_the_count_again(fp):
     fp.set_param("LMAXFP", 0)
     fp.run(2)
     fp.set_param("LMAXFP", 10)
-    assert len(fp.warnings()) == 1 and "LMAXFP = 0 " in fp.warnings()[0]  # the profiles are still that run's
+    assert len(fp.warnings()) == 1 and "LMAXFP = 0," in fp.warnings()[0]  # the profiles are still that run's
     fp.run(2)
     assert fp.warnings() == []
 
@@ -82,14 +83,29 @@ def test_a_refused_run_leaves_the_warnings_of_the_state(fp):
     assert fp.warnings() == before and len(before) == 1
 
 
-def test_a_new_handle_has_no_warnings():
+def test_the_warnings_of_a_new_handle_are_those_of_its_profiles():
+    # fp_finalize keeps the profiles, and fp_get_state gives them to the next handle until it runs.
     with Fplib() as first:
         first.set_param("E0", 0.1)
         first.set_param("LMAXFP", 0)
         first.run(1)
-        assert len(first.warnings()) == 1
+        before = first.warnings()
+        assert len(before) == 1
     with Fplib() as second:
+        assert second.warnings() == (before if second.get_state().timefp > 0.0 else [])
+        second.set_param("LMAXFP", 10)
+        second.run(1)
         assert second.warnings() == []
+
+
+def test_a_distribution_that_is_not_a_number_did_not_converge(fp):
+    # No electrons: every moment is NaN, and DEPS, a maximum over the species, is then 0, which meets EPSFP.
+    fp.set_param("PN[1]", 0.0)
+    fp.set_param("PNS[1]", 0.0)
+    fp.run(2)
+    assert math.isnan(fp.get_state().RNT[0][0])
+    (text,) = fp.warnings()
+    assert STEPS.fullmatch(text).groups() == ("2", "2", "1.00E-09", "10", "1", "2", "NaN")
 
 
 def test_the_log_has_the_line_at_the_end_of_the_loop():

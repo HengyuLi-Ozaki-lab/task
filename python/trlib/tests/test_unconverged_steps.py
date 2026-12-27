@@ -29,10 +29,10 @@ sys.path.insert(0, str(PYTHON_ROOT))
 from trlib import Trlib, _ffi  # noqa: E402
 from trlib.errors import TrlibError, TrlibParamError, TrlibRunError  # noqa: E402
 
-STEPS = re.compile(r"(\d+) of (\d+) time steps ended at LMAXTR = (-?\d+) without meeting EPSLTR = (\S+) "
-                   r"\(first: step (\d+), last: step (\d+)\)")
-SOLVES = re.compile(r"(\d+) of (\d+) equilibrium solves of MODELG 9 ended at NLPMAX = (\d+) without meeting EPSEQ = (\S+) "
-                    r"\(first: after step (\d+), last: after step (\d+); largest last change of psi: (\S+)\)")
+STEPS = re.compile(r"(\d+) of (\d+) time steps ended without meeting EPSLTR = (\S+) "
+                   r"\(LMAXTR = (-?\d+), first: step (\d+), last: step (\d+)\)")
+SOLVES = re.compile(r"(\d+) of (\d+) equilibrium solves of MODELG 9 ended without meeting EPSEQ = (\S+) \(NLPMAX = (\d+), "
+                    r"first: after step (\d+), last: after step (\d+), largest last change of psi: (\S+)\)")
 
 
 @pytest.fixture
@@ -58,7 +58,7 @@ def test_steps_that_end_at_the_limit_are_counted(tr):
     tr.set_param("LMAXTR", 1)
     tr.run(5)
     (text,) = tr.warnings()
-    assert STEPS.fullmatch(text).groups() == ("5", "5", "1", "1.00E-03", "1", "5")
+    assert STEPS.fullmatch(text).groups() == ("5", "5", "1.00E-03", "1", "1", "5")
 
 
 def test_the_first_and_the_last_step_say_where_they_are(tr):
@@ -66,7 +66,7 @@ def test_the_first_and_the_last_step_say_where_they_are(tr):
     tr.set_param("LMAXTR", 2)
     tr.run(40)
     (text,) = tr.warnings()
-    n, of, limit, _eps, first, last = STEPS.fullmatch(text).groups()
+    n, of, _eps, limit, first, last = STEPS.fullmatch(text).groups()
     assert (of, limit, first) == ("40", "2", "1")
     assert int(n) == int(last) < 30
 
@@ -76,7 +76,7 @@ def test_a_continuation_goes_on_counting(tr):
     tr.run(3)
     tr.continue_run(4)
     (text,) = tr.warnings()
-    assert STEPS.fullmatch(text).groups() == ("7", "7", "1", "1.00E-03", "1", "7")
+    assert STEPS.fullmatch(text).groups() == ("7", "7", "1.00E-03", "1", "1", "7")
 
 
 def test_a_new_preparation_starts_the_count_again(tr):
@@ -84,7 +84,7 @@ def test_a_new_preparation_starts_the_count_again(tr):
     tr.run(3)
     tr.set_param("LMAXTR", 10)
     assert len(tr.warnings()) == 1  # the state is still that run's, and the limit named is the one it had
-    assert "LMAXTR = 1 " in tr.warnings()[0]
+    assert "LMAXTR = 1," in tr.warnings()[0]
     tr.run(3)
     assert tr.warnings() == []
 
@@ -118,12 +118,31 @@ def test_a_refused_run_leaves_the_warnings_of_the_state(tr):
     assert tr.warnings() == before and len(before) == 1
 
 
+def test_a_step_the_run_did_not_keep_is_not_counted(tr):
+    # A step of 100 s ends the run in a negative temperature, found after the step's last iteration.
+    tr.set_param("LMAXTR", 4)
+    tr.set_param("DT", 100.0)
+    with pytest.raises(TrlibRunError):
+        tr.run(40)
+    failure = tr.last_error()
+    assert failure.kind == "TR_CHECK" and failure.nt > 0
+    (text,) = tr.warnings()
+    n, of, _eps, _limit, first, last = STEPS.fullmatch(text).groups()
+    assert int(of) == int(last) == failure.nt
+
+
+def test_a_criterion_with_an_exponent_of_three_digits(tr):
+    tr.set_param("EPSLTR", 1.0e-120)
+    tr.run(1)
+    assert "EPSLTR = 1.00E-120 " in tr.warnings()[0]
+
+
 def test_equilibrium_solves_that_end_at_the_limit_are_counted(tr):
     _modelg9(tr, 5)          # every solve of this case takes 9 or 10
     tr.run(10)
     texts = [t for t in tr.warnings() if "equilibrium" in t]
     assert len(texts) == 1
-    n, of, limit, eps, first, last, change = SOLVES.fullmatch(texts[0]).groups()
+    n, of, eps, limit, first, last, change = SOLVES.fullmatch(texts[0]).groups()
     assert (n, of, limit, eps, first, last) == ("3", "3", "5", "1.00E-06", "0", "10")
     assert 1.0e-6 < float(change) < 1.0e-1
 

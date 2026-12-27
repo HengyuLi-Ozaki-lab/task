@@ -76,14 +76,14 @@ ms 以下の `DT` が必要になるのはまれですが, ソース駆動の
 最後のステップを返し, `tr_loop` の終わりに同じ行がログに出ます:
 
 ```
-WW tr_loop: 29 of 100 time steps ended at LMAXTR = 10 without meeting EPSLTR = 1.00E-03 (first: step 32, last: step 60)
+WW tr_loop: 29 of 100 time steps ended without meeting EPSLTR = 1.00E-03 (LMAXTR = 10, first: step 32, last: step 60)
 ```
 
 空のリストは全ステップが `EPSLTR` を満たしたことを意味します.
 数はケースの準備から, すべての `run` と `continue_run` を通して
 数えます. `LMAXTR = 1` では 1 回の反復を前のステップと比べる
-ので, まだ変化しているプラズマのステップは誤差によらず数えられ
-ます. `MODELG = 9` では 2 行目が, `eq:NLPMAX` 回で `eq:EPSEQ` を
+ので, プラズマを `EPSLTR` より大きく変えたステップは誤差によらず
+数えられます. `MODELG = 9` では 2 行目が, `eq:NLPMAX` 回で `eq:EPSEQ` を
 満たさずに終わった平衡計算の数と, psi の最後の変化の最大値を
 示します (初期の平衡はステップ 0 の後の 1 回と数えます).
 

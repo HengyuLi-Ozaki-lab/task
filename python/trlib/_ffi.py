@@ -70,8 +70,8 @@ TR_ERR_NOT_IMPL = 4
 # ---------------------------------------------------------------------
 TR_DIAG_PARAM_LEN = 64
 TR_DIAG_MSG_LEN = 128
-# tr_last_warning's text: at most TR_UNCONVERGED_LEN (512, tr/trfailure.f90) characters, and its NUL.
-TR_WARNING_LEN = 513
+# tr_last_warning's text: at most TR_UNCONVERGED_LEN (640, tr/trfailure.f90) characters, and its NUL.
+TR_WARNING_LEN = 641
 
 TR_DIAG_OUT_OF_RANGE           = 1
 TR_DIAG_INCONSISTENT_PAIR      = 2

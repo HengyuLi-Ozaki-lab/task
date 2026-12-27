@@ -1393,10 +1393,10 @@ CONTAINS
   END FUNCTION tr_api_last_error
 
   !-------------------------------------------------------------------
-  ! tr_last_warning : what a run that did not fail accepted without convergence, one sentence a line: the time steps
-  ! that ended at LMAXTR and, with MODELG 9, the equilibrium solves that ended at NLPMAX (task-web-client #249, #213).
-  ! "" when all converged. They are of the case tr_get_state gives: counted from its preparation, over every tr_run and
-  ! tr_continue since; a parameter set after the run or a refused run leaves them, a failed preparation has none.
+  ! tr_last_warning : what the run accepted without convergence, one sentence a line: the time steps that did not meet
+  ! EPSLTR and, with MODELG 9, the equilibrium solves that did not meet EPSEQ (task-web-client #249, #213). "" when all
+  ! converged. They are of the case tr_get_state gives: counted from its preparation, over every tr_run and tr_continue
+  ! since, a failed one too; a parameter set after the run or a refused run leaves them, a failed preparation has none.
   !-------------------------------------------------------------------
   FUNCTION tr_api_last_warning(buf, buflen) RESULT(ierr) BIND(C, NAME="tr_last_warning")
     CHARACTER(KIND=C_CHAR), DIMENSION(*), INTENT(INOUT) :: buf

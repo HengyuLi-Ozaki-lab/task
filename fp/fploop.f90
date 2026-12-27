@@ -6,6 +6,7 @@
 
       MODULE fploop
 
+      USE, INTRINSIC:: ieee_arithmetic, ONLY: IEEE_VALUE, IEEE_QUIET_NAN
       USE fpcomm
       use fpexec
       use fpcoef
@@ -19,17 +20,19 @@
       use fpcalj
       use fpregress, only : fp_regress_dump_if_enabled
 
-!     The time steps since the last preparation that ended after the last pass LMAXFP allows without meeting EPSFP
-!     (task-web-client #249): how many (n) of how many (of), the first and the last of them, the limit and the criterion
-!     they had, and the largest change of their last pass (DEPS, with MODEL_DISRUPT 1 the electric field's if larger).
-!     FP_LOOP fills it on rank 0 and writes it to unit 6, whoever calls fp_prep clears it, and fp_api.f90 hands it out
-!     (fp_last_warning). It changes no result.
+!     The time steps since the last preparation that did not meet EPSFP in the passes LMAXFP allows (task-web-client #249):
+!     how many (n) of how many (of), the first and the last of them, the limit and the criterion the last of them had
+!     (changed: an earlier one had others, which only the menu's C can do), and the largest change of their last pass (DEPS,
+!     with MODEL_DISRUPT 1 the electric field's if larger). FP_LOOP fills it on rank 0 and writes it to unit 6, whoever
+!     calls fp_prep clears it and so does FP_LOAD2, and fp_api.f90 hands it out (fp_last_warning). It changes no result.
       TYPE, PRIVATE :: fp_unconverged_t
          INTEGER:: n=0, of=0, first=0, last=0, limit=0
          REAL(rkind):: eps=0.D0, worst=0.D0
+         LOGICAL:: changed=.FALSE.
       END TYPE fp_unconverged_t
       TYPE(fp_unconverged_t), SAVE, PRIVATE:: unconverged
       INTEGER, PARAMETER:: FP_UNCONVERGED_LEN=256
+      PRIVATE:: short, fp_step_ended, IEEE_VALUE, IEEE_QUIET_NAN
 
       contains
 
@@ -47,7 +50,11 @@
       unconverged%of=unconverged%of+1
       IF(converged) RETURN
       unconverged%n=unconverged%n+1
-      IF(unconverged%n.EQ.1) unconverged%first=unconverged%of
+      IF(unconverged%n.EQ.1) THEN
+         unconverged%first=unconverged%of
+      ELSE IF(LMAXFP.NE.unconverged%limit.OR.EPSFP.NE.unconverged%eps) THEN
+         unconverged%changed=.TRUE.
+      END IF
       unconverged%last=unconverged%of
       unconverged%limit=LMAXFP
       unconverged%eps=EPSFP
@@ -55,20 +62,32 @@
       IF(change.GT.unconverged%worst.OR.change.NE.change) unconverged%worst=change
       END SUBROUTINE fp_step_ended
 
+!     1.00E-09; an exponent of three digits has its E too.
+      FUNCTION short(x) RESULT(s)
+      IMPLICIT NONE
+      REAL(rkind), INTENT(IN):: x
+      CHARACTER(LEN=11):: s
+
+      WRITE(s,'(ES10.2)') x
+      IF(ABS(x).LE.HUGE(x).AND.INDEX(s,'E').EQ.0) WRITE(s,'(ES11.2E3)') x
+      s=ADJUSTL(s)
+      END FUNCTION short
+
 !     One sentence, blank when every step converged.
       SUBROUTINE fp_unconverged_text(text)
       IMPLICIT NONE
       CHARACTER(LEN=*), INTENT(OUT):: text
-      CHARACTER(LEN=10):: eps,worst
+      CHARACTER(LEN=11):: eps,worst
 
       text=' '
       IF(unconverged%n.EQ.0) RETURN
-      WRITE(eps,'(ES10.2)') unconverged%eps
-      WRITE(worst,'(ES10.2)') unconverged%worst
-      WRITE(text,'(I0,A,I0,A,I0,A,A,A,I0,A,I0,A,A,A)') unconverged%n,' of ',unconverged%of, &
-           ' time steps ended at LMAXFP = ',unconverged%limit,' without meeting EPSFP = ',TRIM(ADJUSTL(eps)), &
-           ' (first: step ',unconverged%first,', last: step ',unconverged%last, &
-           '; largest last DEPS: ',TRIM(ADJUSTL(worst)),')'
+      eps=short(unconverged%eps)
+      worst=short(unconverged%worst)
+      WRITE(text,'(I0,A,I0,A,A,A,I0,A,I0,A,I0,A,A)') unconverged%n,' of ',unconverged%of, &
+           ' time steps ended without meeting EPSFP = ',TRIM(eps),' (LMAXFP = ',unconverged%limit, &
+           ', first: step ',unconverged%first,', last: step ',unconverged%last,', largest last DEPS: ',TRIM(worst)
+      IF(unconverged%changed) text=TRIM(text)//'; limit and criterion of the last of them'
+      text=TRIM(text)//')'
       END SUBROUTINE fp_unconverged_text
 
 !-----------------------------
@@ -88,7 +107,8 @@
       real:: gut_loop1, gut_loop2, gut1, gut2, gut_conv3
       real:: sum_gut_ex, sum_gut_coef, gut_1step, sum_gut_conv
       REAL(rkind),dimension(NRMAX):: RJ_NIND_M
-      LOGICAL:: flag, converged
+      LOGICAL:: flag, converged, finite
+      REAL(rkind):: change
       CHARACTER(LEN=FP_UNCONVERGED_LEN):: warning
 
 !     +++++ Time loop +++++
@@ -98,6 +118,7 @@
          DEPS=1.D0
          DEPS_E2=0.D0
          converged=.FALSE.
+         finite=.TRUE.
          DO NSA=NSASTART,NSAEND
             NS=NS_NSA(NSA)
             DO NR=NRSTARTW,NRENDWM ! local
@@ -138,7 +159,7 @@
             CALL GUTIME(gut_exe2)
             SUM_GUT_EX = SUM_GUT_EX + (gut_exe2-gut_exe1)
 
-            CALL implicit_convergence_update_FNSP(NT,DEPS)
+            CALL implicit_convergence_update_FNSP(NT,DEPS,finite)
             CALL GUTIME(gut_conv3)
             sum_gut_conv = sum_gut_conv + (gut_conv3-gut_exe2)
 
@@ -149,7 +170,7 @@
 
             IF(NRANK.eq.0.and.DEPS.le.EPSFP.and.DEPS_E2.le.EPSFP)THEN
                N_IMPL=1+LMAXFP ! exit dowhile
-               converged=.TRUE.
+               converged=finite   ! a DEPS that is not finite ends the step like a small one
             ENDIF
             CALL mtx_broadcast1_integer(N_IMPL)
 
@@ -198,8 +219,13 @@
             END IF
          END DO 
 !-------------------------------- END OF DOWHILE
-!        The step is accepted, converged or not: it is counted (rank 0 alone knows whether it converged).
-         IF(NRANK.eq.0) CALL fp_step_ended(converged,MERGE(DEPS_E2,DEPS,DEPS_E2.GT.DEPS))
+!        The step is taken, converged or not: it is counted (rank 0 alone knows whether it converged).
+         IF(NRANK.eq.0) THEN
+            change=DEPS
+            IF(DEPS_E2.GT.DEPS.OR.DEPS_E2.NE.DEPS_E2) change=DEPS_E2
+            IF(.NOT.finite) change=IEEE_VALUE(change,IEEE_QUIET_NAN)
+            CALL fp_step_ended(converged,change)
+         END IF
 
          SUM_GUT_COEF= SUM_GUT_COEF + gut_coef3 - gut_loop1
 
@@ -433,7 +459,9 @@
 
       END SUBROUTINE solve_matrix_update_FNS0
 !------------------------------------
-      SUBROUTINE implicit_convergence_update_FNSP(NT,DEPS)
+!     finite: whether each species' own DEPS is (on rank 0). DEPS itself, their largest, does not say: MAX passes over a
+!     value that is not a number.
+      SUBROUTINE implicit_convergence_update_FNSP(NT,DEPS,finite)
 
       USE libmtx
       USE FPMPI
@@ -443,6 +471,7 @@
       integer,dimension(NSASTART:NSAEND):: ILOCL
       integer,dimension(NSAMAX):: ILOC
       real(kind8),intent(out):: DEPS
+      logical,intent(out):: finite
       real(kind8),dimension(NSAMAX)::RSUMF,RSUMF0,RSUM_SS
       real(kind8),dimension(NSASTART:NSAEND):: DEPS_MAXVL, DEPSV
       real(kind8),dimension(NSAMAX):: DEPS_MAXV
@@ -507,6 +536,8 @@
       CALL mtx_gather_real8(DEPS_MAXVL,nsw,DEPS_MAXV) 
       CALL mtx_gather_integer(ILOCL,nsw,ILOC) 
       CALL mtx_reset_communicator
+      finite=.TRUE.
+      IF(NRANK.eq.0) finite=ALL(DEPS_MAXV(1:NSAMAX).LE.HUGE(1.D0))
 
       IF (MOD(NT,NTG1STEP).EQ.0) THEN
          IF(nrank.eq.0) THEN

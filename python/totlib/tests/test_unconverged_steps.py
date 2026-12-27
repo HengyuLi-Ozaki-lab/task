@@ -35,8 +35,8 @@ def test_unconverged_steps_are_counted_over_run_and_continue(tot):
     tot.set_param("tr:LMAXTR", 1)
     tot.run(3)
     tot.continue_run(2)
-    assert tot.warnings() == ["5 of 5 time steps ended at LMAXTR = 1 without meeting EPSLTR = 1.00E-03 "
-                              "(first: step 1, last: step 5)"]
+    assert tot.warnings() == ["5 of 5 time steps ended without meeting EPSLTR = 1.00E-03 "
+                              "(LMAXTR = 1, first: step 1, last: step 5)"]
 
 
 def test_unconverged_equilibrium_solves_are_counted(tot):
@@ -45,8 +45,8 @@ def test_unconverged_equilibrium_solves_are_counted(tot):
     tot.set_param("eq:NLPMAX", 5)
     tot.run(5)
     (text,) = [t for t in tot.warnings() if "equilibrium" in t]
-    assert text.startswith("2 of 2 equilibrium solves of MODELG 9 ended at NLPMAX = 5 without meeting EPSEQ = 1.00E-06 "
-                           "(first: after step 0, last: after step 5; ")
+    assert text.startswith("2 of 2 equilibrium solves of MODELG 9 ended without meeting EPSEQ = 1.00E-06 "
+                           "(NLPMAX = 5, first: after step 0, last: after step 5, ")
 
 
 def test_it_needs_a_handle():

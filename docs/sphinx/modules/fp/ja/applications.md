@@ -15,18 +15,17 @@ LLM クライアントから自然言語で操作するシナリオは {doc}`mcp
 
 ## 1. 自動安定化ラッパー
 
-`run()` が `FplibCalcFailedError` (Fokker-Planck 解の収束失敗 / オーバ
-フロー. `FplibOverflowError` は同義のエイリアス) を返した場合に時間刻み
-`DELT` を半分にして再試行するラッパーです. 大規模パラメータスイープで
+時間ステップが収束しなかった場合に時間刻み `DELT` を半分にして再試行する
+ラッパーです. このとき `run()` は例外を出さず, `warnings()` で分かります.
+大規模パラメータスイープで
 一部の組合せが収束しない場合の受け皿に使えます.
 
 ```python
 from fplib import Fplib
-from fplib.errors import FplibCalcFailedError
 
 
 class StableFpRunner:
-    """`Fplib` を `with` で包み, run() 失敗時に DELT を半減して再試行する.
+    """`Fplib` を `with` で包み, 収束しない時間ステップがあれば DELT を半減して再試行する.
 
     Parameters
     ----------
@@ -57,23 +56,23 @@ class StableFpRunner:
             self.delt = float(params["DELT"])
 
     def run(self, ntmax: int):
-        """run() が失敗したら DELT を半減して再試行. 最終的に FpState を返す."""
+        """収束しない時間ステップがあれば DELT を半減して再試行. 最終的に FpState を返す."""
         for attempt in range(self.max_retries):
-            try:
-                self._fp.run(ntmax=ntmax)
+            self._fp.run(ntmax=ntmax)
+            warnings = self._fp.warnings()   # すべてのステップが収束していれば []
+            if not warnings:
                 return self._fp.get_state()
-            except FplibCalcFailedError as e:
-                if self.delt <= self.delt_floor:
-                    raise RuntimeError(
-                        f"DELT={self.delt} まで縮めても収束せず: {e}"
-                    ) from e
-                self.delt /= 2
-                self._fp.set_param("DELT", self.delt)
-                self.retries += 1
-                print(
-                    f"  [retry] {e!r} → DELT={self.delt:.2e} に縮めて再試行 "
-                    f"({attempt + 1}/{self.max_retries})"
+            if self.delt <= self.delt_floor:
+                raise RuntimeError(
+                    f"DELT={self.delt} まで縮めても収束せず: {warnings[0]}"
                 )
+            self.delt /= 2
+            self._fp.set_param("DELT", self.delt)
+            self.retries += 1
+            print(
+                f"  [retry] {warnings[0]} → DELT={self.delt:.2e} に縮めて再試行 "
+                f"({attempt + 1}/{self.max_retries})"
+            )
         raise RuntimeError(
             f"{self.max_retries} 回試行しても収束せず (最後の DELT={self.delt})"
         )
@@ -102,7 +101,7 @@ ill-conditioned になる場合) では `[retry]` ログが混じり, `再試行
 1 以上になります:
 
 ```text
-  [retry] FplibCalcFailedError(...) → DELT=5.00e-04 に縮めて再試行 (1/5)
+  [retry] 2 of 5 time steps ended without meeting EPSFP = 1.00E-09 (...) → DELT=5.00e-04 に縮めて再試行 (1/5)
 完走: timefp=..., RNT[0][0]=..., RTT[0][0]=..., 再試行数=1
 ```
 
@@ -111,8 +110,7 @@ ill-conditioned になる場合) では `[retry]` ログが混じり, `再試行
 
 `fp` の `run()` は `EPSFP` (収束判定閾値) と `LMAXFP` (反復上限) を持つ
 非線形 Fokker-Planck ソルバです. 時間刻み `DELT` が大きすぎると 1 ステップ
-内の変化量が大きくなり反復が `LMAXFP` 回内に収束しません. それだけでは
-エラーにならず, 該当したステップの数は `fp.warnings()` で分かります.
+内の変化量が大きくなり反復が `LMAXFP` 回内に収束しません.
 半減すれば多くのケースで救えます. 速度空間メッシュ (`NPMAX`/`NTHMAX`)
 が極端に粗いことが原因の場合は, 代わりに細メッシュ化を試してください.
 ```

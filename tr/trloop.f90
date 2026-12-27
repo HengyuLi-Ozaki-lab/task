@@ -15,7 +15,7 @@ CONTAINS
 
   SUBROUTINE tr_loop(ierr)
 
-      USE TRCOMM, ONLY: NT, NTMAX, NRMAX, MDLUF, NTEQIT, MODELG, &
+      USE TRCOMM, ONLY: NT, NTMAX, NRMAX, MDLUF, NTEQIT, MODELG, LMAXTR, EPSLTR, &
                         PI, DT, &
                         DIPDT, RIP, RIPS, RIPE, &
                         Q0, QP, QPINV, RG, TST, TPRST, &
@@ -104,6 +104,9 @@ CONTAINS
             GOTO 9000
          ENDIF
       ENDIF
+
+!     The step is one of the run, converged or not: it is counted.
+      CALL tr_step_ended(tr_step_converged,LMAXTR,EPSLTR)
 
 !     *** SET GEOMETRY VIA TASK/EQ (metric update for the NEXT step) ***
 

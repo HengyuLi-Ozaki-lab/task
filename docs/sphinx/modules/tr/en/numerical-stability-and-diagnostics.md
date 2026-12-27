@@ -84,15 +84,15 @@ steps with the first and the last of them, and the end of
 `tr_loop` writes the same line to the log:
 
 ```
-WW tr_loop: 29 of 100 time steps ended at LMAXTR = 10 without meeting EPSLTR = 1.00E-03 (first: step 32, last: step 60)
+WW tr_loop: 29 of 100 time steps ended without meeting EPSLTR = 1.00E-03 (LMAXTR = 10, first: step 32, last: step 60)
 ```
 
 An empty list means that every step met `EPSLTR`. The count runs
 from the preparation of the case over every `run` and
 `continue_run`. With `LMAXTR = 1` the one iteration is compared
-with the step before, so a step of a plasma that still changes
-is counted whatever its error. Under `MODELG = 9` a second line
-counts the equilibrium solves that ended at `eq:NLPMAX`
+with the step before, so a step is counted when it changed the
+plasma by more than `EPSLTR`, whatever its error. Under `MODELG = 9` a second line
+counts the equilibrium solves that ended after `eq:NLPMAX`
 iterations without meeting `eq:EPSEQ`, with the largest last
 change of psi; the start's equilibrium counts as one, after
 step 0.

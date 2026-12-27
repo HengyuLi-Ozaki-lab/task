@@ -16,18 +16,17 @@ language, see {doc}`mcp`.
 
 ## 1. Auto-stabilizing wrapper
 
-A wrapper that halves the time step `DELT` and retries when `run()` raises
-`FplibCalcFailedError` (Fokker-Planck convergence failure / overflow;
-`FplibOverflowError` is a synonymous alias). Useful as a safety net in
-large parameter sweeps where some combinations refuse to converge.
+A wrapper that halves the time step `DELT` and runs again when a time step
+did not converge. `run()` raises nothing then: `warnings()` says it. Useful
+as a safety net in large parameter sweeps where some combinations refuse to
+converge.
 
 ```python
 from fplib import Fplib
-from fplib.errors import FplibCalcFailedError
 
 
 class StableFpRunner:
-    """Wrap `Fplib` with a `with` block; halve DELT and retry on run() failure.
+    """Wrap `Fplib` with a `with` block; halve DELT and retry when a time step did not converge.
 
     Parameters
     ----------
@@ -58,23 +57,23 @@ class StableFpRunner:
             self.delt = float(params["DELT"])
 
     def run(self, ntmax: int):
-        """If run() fails, halve DELT and retry. Return FpState in the end."""
+        """If a time step did not converge, halve DELT and retry. Return FpState in the end."""
         for attempt in range(self.max_retries):
-            try:
-                self._fp.run(ntmax=ntmax)
+            self._fp.run(ntmax=ntmax)
+            warnings = self._fp.warnings()   # [] when every time step converged
+            if not warnings:
                 return self._fp.get_state()
-            except FplibCalcFailedError as e:
-                if self.delt <= self.delt_floor:
-                    raise RuntimeError(
-                        f"Did not converge even after shrinking to DELT={self.delt}: {e}"
-                    ) from e
-                self.delt /= 2
-                self._fp.set_param("DELT", self.delt)
-                self.retries += 1
-                print(
-                    f"  [retry] {e!r} -> shrunk to DELT={self.delt:.2e}, retrying "
-                    f"({attempt + 1}/{self.max_retries})"
+            if self.delt <= self.delt_floor:
+                raise RuntimeError(
+                    f"Did not converge even after shrinking to DELT={self.delt}: {warnings[0]}"
                 )
+            self.delt /= 2
+            self._fp.set_param("DELT", self.delt)
+            self.retries += 1
+            print(
+                f"  [retry] {warnings[0]} -> shrunk to DELT={self.delt:.2e}, retrying "
+                f"({attempt + 1}/{self.max_retries})"
+            )
         raise RuntimeError(
             f"Did not converge after {self.max_retries} attempts (final DELT={self.delt})"
         )
@@ -104,7 +103,7 @@ For combinations that tend to diverge numerically (for example, a large
 `[retry]` lines appear and `retries` becomes 1 or more:
 
 ```text
-  [retry] FplibCalcFailedError(...) -> shrunk to DELT=5.00e-04, retrying (1/5)
+  [retry] 2 of 5 time steps ended without meeting EPSFP = 1.00E-09 (...) -> shrunk to DELT=5.00e-04, retrying (1/5)
 Done: timefp=..., RNT[0][0]=..., RTT[0][0]=..., retries=1
 ```
 
@@ -114,8 +113,7 @@ Done: timefp=..., RNT[0][0]=..., RTT[0][0]=..., retries=1
 `fp`'s `run()` is a nonlinear Fokker-Planck solver with `EPSFP` (the
 convergence threshold) and `LMAXFP` (the iteration limit). When the time
 step `DELT` is too large, the per-step change is too big and the
-iteration fails to converge within `LMAXFP`. That alone raises no error:
-`fp.warnings()` says how many steps it happened to. Halving `DELT` rescues most
+iteration fails to converge within `LMAXFP`. Halving `DELT` rescues most
 cases. If the cause is an extremely coarse velocity-space mesh
 (`NPMAX`/`NTHMAX`), refine the mesh instead.
 ```

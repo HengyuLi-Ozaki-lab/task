@@ -112,15 +112,14 @@ int fp_get_state(fp_state_t* state);
 int fp_finalize(void);
 
 /* What a run accepted without convergence, at most buflen-1 characters (255 hold it); "" when every step converged:
-     "<n> of <m> time steps ended at LMAXFP = <l> without meeting EPSFP = <e> (first: step <a>, last: step <b>; largest
+     "<n> of <m> time steps ended without meeting EPSFP = <e> (LMAXFP = <l>, first: step <a>, last: step <b>, largest
    last DEPS: <c>)".
    fp_loop ends a step at the first pass whose change is at most EPSFP, or after LMAXFP + 1 passes whether it is or not.
    DEPS is the change of one pass, the squared relative change of the distribution function (with MODEL_DISRUPT 1 the
-   electric field's change where that is larger). With LMAXFP 0 the one pass is compared with the step before, so a
-   sentence then says that the step was not checked, not that it is wrong.
-   The count is of the profiles fp_get_state gives: from their preparation, over every fp_run since. A set after the run
-   and a refused run leave it (the limits named are the run's). The same line is on unit 6 at the end of every fp_loop,
-   after "WW fp_loop: ". Returns 0, FP_ERR_NOT_INIT before fp_init, FP_ERR_INVALID for buflen < 1. */
+   electric field's change where that is larger); NaN when the distribution of a species is not finite. With LMAXFP 0 the
+   one pass is compared with the step before: DEPS is then how much the step changed, not how far it is from converged.
+   The count is of the profiles fp_get_state gives: from their preparation, over every fp_run since. A set after the run,
+   a refused run and fp_finalize leave it. The same line is on unit 6 at the end of fp_loop, after "WW fp_loop: ". Returns 0, FP_ERR_NOT_INIT before fp_init, FP_ERR_INVALID for buflen < 1. */
 int fp_last_warning(char* buf, int buflen);
 
 /* Layout query (#246): the library's FP_STATE_ABI_VERSION and

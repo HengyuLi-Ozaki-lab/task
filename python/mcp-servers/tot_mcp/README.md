@@ -295,7 +295,7 @@ LLM は `describe_parameters` を呼び、`parameters["eq"]` を抽出して返�
 - `steps`: 実行するステップのリスト。各要素は `{"module": "<name>", "kwargs": {...}}` 形式の dict。`module` 名は `fp` / `tr` / `eq` / `wr` / `wrx` / `ti` のいずれか。
 - `params` (省略可): 走らせる前にまとめてセットするパラメータ。`{"<module>:<param>": value, ...}` 形式 (例: `{"fp:NSAMAX": 2, "tr:RR": 6.2}`)。
 
-**戻り値:** `dict` — モジュール名をキーに各ステップの最終 scalar が並び、`_steps` キーに全ステップ (`module` / `scalars` / `coupling_applied`) のタイムラインが入ります。
+**戻り値:** `dict` — モジュール名をキーに各ステップの最終 scalar が並び、`_steps` キーに全ステップ (`module` / `scalars` / `coupling_applied`、`tr` と `fp` は `WARNINGS` も) のタイムラインが入ります。
 
 **現在登録されているカップリング規則 (L-7a):**
 

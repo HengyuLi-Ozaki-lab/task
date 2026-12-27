@@ -411,6 +411,7 @@ $(OBJDIR_PIC)/trexec.o              : $(OBJDIR_PIC)/trlib.o $(OBJDIR_PIC)/trfail
 $(OBJDIR_PIC)/trloop.o              : $(OBJDIR_PIC)/trfailure.o $(OBJDIR_PIC)/trexec.o
 $(OBJDIR_PIC)/trmetric.o            : $(OBJDIR_PIC)/trfailure.o
 $(OBJDIR_PIC)/trprep.o              : $(OBJDIR_PIC)/trfailure.o
+$(OBJDIR_PIC)/trfile.o              : $(OBJDIR_PIC)/trfailure.o
 $(OBJDIR_PIC)/tr_api.o              : $(OBJDIR_PIC)/trfailure.o
 $(OBJDIR_PIC)/trpnb.o               : $(OBJDIR_PIC)/trlib.o
 $(OBJDIR_PIC)/trpnf.o               : $(OBJDIR_PIC)/trlib.o
@@ -628,7 +629,7 @@ $(OBJDIR)/trcomm.o : trcomm.f90 trcom0.f90 trcom1.f90 \
                      trcomm_mtx.f90 trcomm_profile.f90 trcomm_globals.f90 \
                      trcomm_nf.f90
 $(OBJDIR)/trmain.o : trmain.f90 trcomm.f90 $(OBJDIR)/trrslt_print.o
-$(OBJDIR)/trmenu.o : trmenu.f90 trcomm.f90 trcom1.f90 $(OBJDIR)/trfailure.o $(OBJDIR)/trrslt_files.o $(OBJDIR)/trrslt_print.o
+$(OBJDIR)/trmenu.o : trmenu.f90 trcomm.f90 trcom1.f90 $(OBJDIR)/trrslt_files.o $(OBJDIR)/trrslt_print.o
 $(OBJDIR)/trinit.o : trinit.f90 trcomm.f90 trcom1.f90 $(OBJDIR)/libnf.o
 # tr_api_finalize and trmain call nf_finalize to release libnf's per-session
 # table; trcalc reads its nf_summary_logged latch; trprep calls nf_reset_log.
@@ -649,7 +650,7 @@ $(OBJDIR)/trprof.o : trprof.f90 trcomm.f90 trcom1.f90 trcoef_resistivity.f90
 $(OBJDIR)/trfailure.o : trfailure.f90
 $(OBJDIR)/trmetric.o : trmetric.f90 trcomm.f90 trcom1.f90 $(OBJDIR)/trfailure.o
 $(OBJDIR)/trprep.o : $(OBJDIR)/trfailure.o
-$(OBJDIR)/trfile.o : trfile.f90 trcomm.f90 trcom1.f90
+$(OBJDIR)/trfile.o : trfile.f90 trcomm.f90 trcom1.f90 $(OBJDIR)/trfailure.o
 $(OBJDIR)/trbpsd.o : trbpsd.f90 trcomm.f90
 $(OBJDIR)/tradat.o : tradat.f90 trcomm.f90
 $(OBJDIR)/trufile.o : trufile.f90 trcomm.f90 trcom1.f90
