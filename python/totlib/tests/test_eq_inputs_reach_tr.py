@@ -141,6 +141,7 @@ with Tot() as tot:
 _MONO = """
 from eqlib import Eq
 from trlib import Trlib, TrlibParamError
+from trlib.trlib import TrDiagCode
 tr, eq = Trlib(), Eq()
 for name, value in CASE.items():
     tr.set_param(name, value)
@@ -155,7 +156,9 @@ try:
 except TrlibParamError as exc:
     out["refused"] = str(exc)
 s = tr.get_state()
-out["nt"], out["findings"], out["Q0"] = s.nt, [d.param for d in tr.validate()], s.scalars["Q0"]
+# what run refuses; eq:RB below RA (code INCONSISTENT_PAIR, task-web-client #207) is reported only
+out["nt"], out["Q0"] = s.nt, s.scalars["Q0"]
+out["findings"] = [d.param for d in tr.validate() if d.code != TrDiagCode.INCONSISTENT_PAIR]
 out["rows"], out["scalars"] = tr.history_length(), s.scalars
 dump(out)
 """
@@ -201,6 +204,24 @@ def test_run_prepares_again_when_the_mesh_stays(before, name, value):
     new = _mono("pass", "tr.run(2)", before=f'{before}\ntr.set_param("eq:{name}", {value})', first="pass")
     # The case of a new process with that input, but for where EQ's iteration starts from (NSGMAX 64 moves Q0 by 3 %).
     assert got["Q0"] == pytest.approx(new["Q0"], rel=1e-3)
+
+
+@needs_mono
+@pytest.mark.parametrize("write", ["eq.run(0)", """
+from eqlib import EqlibError
+eq.set_param("RKAP", 20.0)     # TR gives EQ its own shape before its next solve
+try:
+    eq.run(0)
+    raise SystemExit("this shape has a solution")
+except EqlibError:
+    pass
+"""], ids=["it runs", "it fails"])
+def test_a_solve_of_eqs_own_beside_a_case_whose_wall_was_raised_is_no_write(write):
+    """EQ's own run starts from the wall as it was given (task-web-client #229); TR's case keeps the raised one."""
+    ra = 'tr.set_param("RA", 1.25)'
+    got = _mono(write, "tr.continue_run(2)", before=ra)
+    assert got["refused"] is None and got["nt"] == 5 and got["findings"] == []
+    assert got["Q0"] == pytest.approx(_mono("pass", "tr.continue_run(2)", before=ra)["Q0"], rel=1e-9)
 
 
 @needs_mono
