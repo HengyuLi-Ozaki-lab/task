@@ -151,13 +151,11 @@ CONTAINS
   !   mode < 0  : EQ_ERR_INVALID.
   !-------------------------------------------------------------------
   FUNCTION eq_api_run(mode) RESULT(ierr) BIND(C, NAME="eq_run")
-    USE plcomm, ONLY: rkind, RIP, RB
-    USE eqcom1_mod, ONLY: EQ_RB_RAISED
+    USE plcomm, ONLY: RIP
     INTEGER(C_INT), VALUE, INTENT(IN) :: mode
     INTEGER(C_INT) :: ierr
     INTEGER :: calc_ierr, load_ierr, ios
     CHARACTER(LEN=80) :: knameq_local
-    REAL(rkind) :: rb_before, raised_before
     ! Contract: NOT_INIT takes precedence over INVALID (mirrors tr_api_run).
     ! So callers that hit an uninitialised library always see the same
     ! NOT_INIT error regardless of what other arguments they passed.
@@ -196,15 +194,10 @@ CONTAINS
        ! 2D ψ-grid to 1D ψ-surface arrays. Mirrors the legacy CLI's
        ! `R` then `F` workflow.
        g_has_equilibrium = .FALSE.
-       ! The run before may have raised the wall: this one starts from it as it was given, as in a new process. A solve
-       ! that fails leaves the wall as it was: TR, whose case may run beside it (mono image), takes another for a write.
-       rb_before     = RB
-       raised_before = EQ_RB_RAISED
+       ! The run before may have raised the wall: this one starts from it as it was given, as in a new process.
        CALL eq_wall_restore()
        CALL EQCALC(calc_ierr)
        IF (calc_ierr /= 0) THEN
-          RB           = rb_before
-          EQ_RB_RAISED = raised_before
           CALL note_failure('EQCALC', calc_ierr)
           ierr = EQ_ERR_CALC_FAILED
           RETURN

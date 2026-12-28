@@ -60,21 +60,28 @@ def _eq(*steps, cwd=None) -> list:
     return json.loads([line for line in p.stdout.splitlines() if line.startswith("OUT ")][-1][4:])
 
 
+def _solved(*steps) -> list:
+    """The same, where every run must succeed: two failures alike are no equal results."""
+    out = _eq(*steps)
+    assert not [r for r in out if "error" in r], out
+    return out
+
+
 # ------------------------------------------------------------------ the wall as it was given
 
 def test_the_same_input_twice_gives_the_same_equilibrium():
-    first, second = _eq({"RA": 1.25}, 0, 0)
+    first, second = _solved({"RA": 1.25}, 0, 0)
     assert second == first
 
 
 @pytest.mark.parametrize("before, then", [(1.5, 1.25), (1.5, 1.0), (1.25, 1.5)])
 def test_another_minor_radius_after_a_raised_wall_is_as_in_a_new_process(before, then):
-    assert _eq({"RA": before}, 0, {"RA": then}, 0)[1] == _eq({"RA": then}, 0)[0]
+    assert _solved({"RA": before}, 0, {"RA": then}, 0)[1] == _solved({"RA": then}, 0)[0]
 
 
 def test_a_wall_set_after_the_raise_is_kept():
     """1.5 is also what EQ raised the wall to: a set counts, not the value."""
-    assert _eq({"RA": 1.5}, 0, {"RA": 1.0, "RB": 1.5}, 0)[1] == _eq({"RA": 1.0, "RB": 1.5}, 0)[0]
+    assert _solved({"RA": 1.5}, 0, {"RA": 1.0, "RB": 1.5}, 0)[1] == _solved({"RA": 1.0, "RB": 1.5}, 0)[0]
 
 
 def test_validate_names_the_wall_as_it_was_given():
@@ -112,7 +119,7 @@ def test_it_fails_after_a_good_run_too():
 
 @pytest.fixture(scope="module")
 def at_1024():
-    return _eq({"NTHMAX": 1024}, 0)[0]
+    return _solved({"NTHMAX": 1024}, 0)[0]
 
 
 @pytest.mark.parametrize("nthmax", [1025, 1343, 1344, 2048, 2049])

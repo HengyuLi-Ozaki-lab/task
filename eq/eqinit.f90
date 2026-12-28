@@ -571,11 +571,7 @@
          IERR=10
       ENDIF
 
-      IF(RB.LT.RA) THEN
-         WRITE(6,'(A,1P2E12.4)') &
-              '!! RB.LT.RA: set RB=RA: RA,RB=',RA,RB
-         RB=RA
-      ENDIF
+      CALL EQ_RAISE_RB
 
       RETURN
       END SUBROUTINE EQCHEK

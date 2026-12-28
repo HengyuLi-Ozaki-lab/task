@@ -71,6 +71,16 @@ def test_a_continued_case_keeps_the_wall_it_runs_with():
     assert _floats(cut) == pytest.approx(_floats(one), rel=1e-6)
 
 
+@pytest.mark.parametrize("then", [1.0, 1.1])
+def test_a_case_that_failed_does_not_block_the_next_one(then):
+    """RA 1.25 raises the wall and RA 1.5 with this shape has no solution: the raise is TR's own doing, not a write to EQ
+    beside it (tr_run refused, naming eq:RB, a name that cannot be set after the first preparation)."""
+    fresh, = _child(f"case(Trlib(), MODELG=9, RA={then})")
+    out = _child(f"t = Trlib(); case(t, MODELG=9, RA=1.25); case(t, RA=1.5, RDLT=0.8); case(t, RA={then}, RDLT=0.0)")
+    assert out[1].startswith("EQ_FAILED ")
+    assert _floats(out[2]) == pytest.approx(_floats(fresh), rel=1e-6)
+
+
 # ------------------------------------------------------------------ the wall is named (#207)
 
 def test_validate_reports_a_wall_inside_the_plasma_and_the_run_goes_on():
@@ -106,6 +116,19 @@ def test_the_failure_of_an_iter_size_case_names_the_wall_first():
 def test_the_same_case_with_a_wall_outside_the_plasma_runs():
     out, = _child(f"case(Trlib(), {ITER_SIZE}, eq_RB=2.4)")
     assert float(out.split()[0]) > 0
+
+
+def test_a_failed_re_solve_does_not_name_it():
+    """EQ has raised the wall by then: it is not what the solve fails on."""
+    out, = _child("case(Trlib(), 40, MODELG=9, RA=1.25, RIPS=3.0, RIPE=80.0, NTEQIT=5)")
+    assert out.startswith("EQ_FAILED ") and "(NTEQIT)" in out, out
+    assert "eq:RB" not in out
+
+
+def test_a_wall_just_inside_the_plasma_is_told_from_the_radius():
+    """1.2004 against 1.2: three decimals gave "1.200 is inside the plasma (RA 1.200)"."""
+    out, = _child("t = Trlib(); t.set_param('MODELG', 9); t.set_param('RA', 1.2004); findings(t)", tag="VAL")
+    assert "1.200 " in out and "1.2004" in out
 
 
 def test_a_failure_with_the_wall_outside_the_plasma_does_not_name_it():

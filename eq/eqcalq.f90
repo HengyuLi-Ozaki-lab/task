@@ -17,6 +17,28 @@
 !       MODULEs (eqcom0/1/3_mod) for COMMON symbols. The trailing
 !       zminmax helper retains its original IMPLICIT NONE annotation.
 !
+!     ***** A wall inside the plasma is raised to it *****
+!
+!     Called by EQCALQ, after a solve, and by EQCHEK, after a namelist.
+!     What the wall was is kept for the next case (eq_wall_given,
+!     equnit.f90); raised twice in one case, the first counts.
+!
+      SUBROUTINE EQ_RAISE_RB
+
+      USE plcomm, ONLY: RA,RB
+      USE eqcom1_mod, ONLY: EQ_RB_GIVEN,EQ_RB_RAISED
+      IMPLICIT NONE
+
+      IF(RB.LT.RA) THEN
+         WRITE(6,'(A,1P2E12.4)') &
+              '!! RB.LT.RA: set RB=RA: RA,RB=',RA,RB
+         IF(RB.NE.EQ_RB_RAISED) EQ_RB_GIVEN=RB
+         EQ_RB_RAISED=RA
+         RB=RA
+      ENDIF
+      RETURN
+      END SUBROUTINE EQ_RAISE_RB
+!
 !     ***** Calculated Flux Functions from PSIRZ *****
 !
       SUBROUTINE EQCALQ(IERR)
@@ -52,14 +74,7 @@
       ENDIF
       IF(IERR.NE.0) RETURN
 
-      IF(RB.LT.RA) THEN
-         WRITE(6,'(A,1P2E12.4)') &
-              '!! RB.LT.RA: set RB=RA: RA,RB=',RA,RB
-!        Kept for the next case; raised twice in one, the first counts.
-         IF(RB.NE.EQ_RB_RAISED) EQ_RB_GIVEN=RB
-         EQ_RB_RAISED=RA
-         RB=RA
-      ENDIF
+      CALL EQ_RAISE_RB
 
       CALL EQSETP(IERR)
       IF(IERR.NE.0) RETURN

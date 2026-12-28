@@ -118,7 +118,8 @@ CONTAINS
 !                 and a failed one ends the run (tr2 below does not test it).
                   call eq_calc(ierr)
                   IF(ierr.NE.0) THEN
-                     CALL tr_eq_solve_failure(ierr, NT, T, 'eq_calc in tr_loop (NTEQIT)')
+                     CALL tr_failure_record(TRF_EQ_FAILED, ierr, NT, T, &
+                          'eq_calc in tr_loop (NTEQIT)')
                      CALL tr_eval_globals_of_failed_step(.FALSE.)
                      GOTO 9000
                   ENDIF

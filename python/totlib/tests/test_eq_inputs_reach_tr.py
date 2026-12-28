@@ -207,7 +207,7 @@ def test_run_prepares_again_when_the_mesh_stays(before, name, value):
 
 
 @needs_mono
-@pytest.mark.parametrize("write", ["eq.run(0)", """
+@pytest.mark.parametrize("write", ["eq.run(0)", 'eq.set_param("RA", 1.0); eq.run(0)', """
 from eqlib import EqlibError
 eq.set_param("RKAP", 20.0)     # TR gives EQ its own shape before its next solve
 try:
@@ -215,13 +215,34 @@ try:
     raise SystemExit("this shape has a solution")
 except EqlibError:
     pass
-"""], ids=["it runs", "it fails"])
+"""], ids=["it runs", "a smaller plasma, and no raise", "it fails"])
 def test_a_solve_of_eqs_own_beside_a_case_whose_wall_was_raised_is_no_write(write):
-    """EQ's own run starts from the wall as it was given (task-web-client #229); TR's case keeps the raised one."""
+    """EQ's own run starts from the wall as it was given (task-web-client #229); TR's case goes on with the raised one."""
     ra = 'tr.set_param("RA", 1.25)'
     got = _mono(write, "tr.continue_run(2)", before=ra)
     assert got["refused"] is None and got["nt"] == 5 and got["findings"] == []
     assert got["Q0"] == pytest.approx(_mono("pass", "tr.continue_run(2)", before=ra)["Q0"], rel=1e-9)
+
+
+@needs_mono
+@pytest.mark.parametrize("name", ["fp:RB", "wrx:RB"])
+def test_another_modules_wall_radius_that_eq_had_raised_to_is_kept(name):
+    """EQ raised 1.2 to RA = 1.25; 1.25 set by name after that is a wall of its own, not EQ's (task-web-client #229)."""
+    case = """
+from totlib import Tot
+with Tot() as tot:
+    for name, value in CASE.items():
+        tot.set_param("tr:" + name, value)
+    tot.set_param("tr:RA", 1.25)
+    %s
+    tot.set_param("tr:RA", 1.25)
+    tot.run(2)
+    dump(tot.get_state().scalars["Q0"])
+"""
+    after = _child(case % f'tot.run(2); tot.set_param("{name}", 1.25)', mono=True)
+    kept = _child(case % 'tot.set_param("eq:RB", 1.25)', mono=True)
+    given = _child(case % "tot.run(2)", mono=True)
+    assert after == pytest.approx(kept, rel=1e-6) and given != pytest.approx(kept, rel=1e-4)
 
 
 @needs_mono
@@ -338,6 +359,20 @@ from trlib import TrlibError
 try: tr.run(1)
 except TrlibError: pass""")
     assert got["refused"] is None and got["nt"] == 2 and got["findings"] == []
+
+
+@needs_mono
+def test_a_wall_that_wrx_raised_is_no_wall_that_was_given():
+    """WRX's preparation raises EQ's wall to its RA too (EQCHEK, eq/eqinit.f90)."""
+    ra = 'tr.set_param("RA", 1.25)'
+    got = _mono(ra, "tr.run(2)", first="""
+from wrxlib import Wrxlib
+from wrxlib.errors import WrxlibError
+wrx = Wrxlib()
+wrx.set_param("RA", 1.5)
+try: wrx.run(0)
+except WrxlibError: pass""")
+    assert got["Q0"] == pytest.approx(_mono(ra, "tr.run(2)", first="pass")["Q0"], rel=1e-6)
 
 
 _OPEN = {"eq": "Eq()", "fp": "from fplib import Fplib; other = Fplib()", "ti": "from tilib import Tilib; other = Tilib()",

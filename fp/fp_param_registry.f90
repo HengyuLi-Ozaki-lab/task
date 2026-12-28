@@ -38,6 +38,7 @@
 MODULE fp_param_registry
   USE fpcomm_parm
   USE plcomm, ONLY: KNAMEQ
+  USE eqcom1_mod, ONLY: EQ_RB_RAISED
   IMPLICIT NONE
   PRIVATE
   PUBLIC :: fp_param_set
@@ -103,7 +104,9 @@ CONTAINS
     ! --- geometry / device scalars (from plcomm_parm via fpcomm_parm) ---
     CASE ("RR");    RR    = value
     CASE ("RA");    RA    = value
-    CASE ("RB");    RB    = value
+    CASE ("RB")
+       RB = value
+       EQ_RB_RAISED = 0.0_rkind      ! EQ's own RB on the mono image: this one is set, not raised (eq_wall_given, eq/equnit.f90)
     CASE ("RKAP");  RKAP  = value
     CASE ("RDLT");  RDLT  = value
     CASE ("BB");    BB    = value

@@ -105,12 +105,12 @@ MODULE eqcom1_mod
   !     which it compares with EPSEQ.
   LOGICAL :: EQ_AT_NLPMAX = .FALSE.
   REAL(8) :: EQ_LAST_SUML = 0.D0
-  !   EQ_RB_GIVEN, EQ_RB_RAISED: EQCALQ raises a wall RB below RA to RA,
-  !     after the solve, and the solves after it use the raised one. These
-  !     are what RB was and what it was raised to (0: not raised), so that
-  !     the next case can start from the wall as it was given
-  !     (eq_wall_restore, equnit.f90; task-web-client #229). A set of RB
-  !     through the registry and EQINIT put EQ_RB_RAISED back to 0.
+  !   EQ_RB_GIVEN, EQ_RB_RAISED: EQ raises a wall RB below RA to RA
+  !     (EQ_RAISE_RB, eqcalq.f90), and the solves after it use the raised
+  !     one. These are what RB was and what it was raised to (0: not
+  !     raised), so that the next case can start from the wall as it was
+  !     given (eq_wall_restore, equnit.f90; task-web-client #229). A set of
+  !     RB through a registry and EQINIT put EQ_RB_RAISED back to 0.
   REAL(8) :: EQ_RB_GIVEN = 0.D0, EQ_RB_RAISED = 0.D0
 
 END MODULE eqcom1_mod

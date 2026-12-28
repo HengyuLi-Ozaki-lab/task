@@ -339,10 +339,8 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
     `tr_init(); tr_run(10); tr_finalize(); tr_init(); tr_continue(1)` used to record the previous lifecycle's `T`.
   - `tr_run` has the same bound (a pre-existing overflow of `NT + ntmax_in`, fixed here): a count past `HUGE(NT) - NT` returns
     `TR_ERR_INVALID` with an `XX tr_run` line, before `NTMAX` is changed.
-  - `tr_run(0)` is unchanged and has a flaw `tr_continue(0)` avoids: the loop's exit sets `RIPS = RIPE` even with no step,
-    so a ramp set before `run(0)` is lost (`RIPS` 1, `RIPE` 2: `run(0)` then `run(10)` ends at 1.0 MA, not 2.0). The
-    docstrings of `run` in `tr_mcp` and `tot_mcp` called `ntmax=0` a valid no-op and a smoke test; they now say that `run(0)`
-    after a ramp set loses the ramp, that it is no smoke test between a set and a run, and that `continue_run(0)` only checks.
+  - `tr_run(0)` prepares where something was set, and takes no step; `continue_run(0)` only checks. (It also lost a ramp
+    set before it; that is fixed under "Changed", task-web-client #227.)
   - What it does not equal. (1) One call: a run in several calls is not bit for bit one call, as each call begins with
     the prologue (ITER, `MODELG` 9, `NTEQIT` 50, calls of 100 steps: `WPT` 1e-12, the whole state 1.3e-10). (2) `NT` counts
     on where `tr2`'s `C` starts it at 0, so the steps chosen by `NT` (the `NTEQIT` re-solve, the globals every `NTSTEP`,
@@ -804,11 +802,12 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
-- **EQ and TR: a case no longer depends on the case before it through the wall** (task-web-client #229). A wall `RB`
+- **EQ and TR: a wall raised in one case no longer goes on to the next** (task-web-client #229). A wall `RB`
   below `RA` is raised to `RA` after the solve, and it stayed raised: the same input gave another result the second time
   (`MODELG` 9, `RA` 1.25: q(0) 2.43050, then 2.43308; `RA` 1.0 after 1.5: 1.36790 for 1.37362). `eq_run(0)` and a
   `tr_run` that prepares now start from the wall as it was given, and `validate()` of both reads that one. The first run
-  of a process gives what it gave. The programs `eq` and `tr2` keep the raised wall.
+  of a process gives what it gave. Not covered: a file run (`MODELG` 3, 5 or 8) gives EQ the file's own wall, and a
+  `MODELG` 9 case after it keeps that one. The programs `eq` and `tr2` keep the raised wall.
 - **EQ: a flux surface outside the plasma that could not be traced fails the run** (task-web-client #229). With `MDLEQF` 10
   or above `EQCALQV` left its loop without a word: a new process then stopped with another message ("the flux-surface grid
   is degenerate"), or, where the outermost surface alone was not traced, returned a success with q 0 there; after a good

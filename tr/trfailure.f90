@@ -88,12 +88,21 @@ CONTAINS
     END IF
   END SUBROUTINE tr_eq_solve_failure
 
-  ! A length for a message: three decimals with the leading zero, or four digits where that does not fit.
+  ! A length for a message: three decimals with the leading zero, up to six where it has more, or four digits where that
+  ! does not fit.
   FUNCTION f3(x) RESULT(text)
     REAL(rkind), INTENT(IN) :: x
     CHARACTER(LEN=12) :: text
-    INTEGER :: ios
-    WRITE(text, '(F12.3)', IOSTAT=ios) x
+    CHARACTER(LEN=7) :: form
+    REAL(rkind) :: back
+    INTEGER :: ios, digits
+    DO digits = 3, 6
+       WRITE(form, '(A,I0,A)') '(F12.', digits, ')'
+       WRITE(text, form, IOSTAT=ios) x
+       IF (ios /= 0 .OR. INDEX(text, '*') > 0) EXIT
+       READ(text, *, IOSTAT=ios) back
+       IF (ios == 0 .AND. ABS(back - x) <= 1.0e-9_rkind*ABS(x)) EXIT
+    END DO
     IF (ios /= 0 .OR. INDEX(text, '*') > 0) WRITE(text, '(ES12.3)', IOSTAT=ios) x
     text = ADJUSTL(text)
   END FUNCTION f3
