@@ -11,6 +11,7 @@
       use eqbpsd
       public eq_init,eq_parm,eq_prof,eq_calc,eq_load,eq_gout
       public eq_calc_inputs,eq_calc_ninputs,eq_bpsd_puts
+      public eq_wall_given,eq_wall_restore
       private
       integer, parameter:: eq_calc_ninputs=16
       contains
@@ -120,6 +121,44 @@
       return
       end function eq_calc_inputs
 !=======================================================================
+!            the wall as it was given
+!-----------------------------------------------------------------------
+!     EQCALQ raises an RB below RA to RA after a solve, and leaves it
+!     raised: the solves after it, on the same plasma, take that wall. The
+!     next case must not: its first solve would be on another grid than
+!     the same input gives in a new process (RA 1.25 twice in TR's
+!     MODELG 9: Q0 2.43050, then 2.43308; task-web-client #229). So the
+!     library's entry points call eq_wall_restore where a new case starts
+!     (eq_run(0), a tr_run that prepares), and eq_wall_given is what a
+!     check of the input asks. The programs eq and tr2 keep the raised one.
+!     An RB that is no longer the raised value was written since, and
+!     stays; so does the raised value itself when EQ's registry set it (it
+!     clears EQ_RB_RAISED; fp:RB and wrx:RB of tot do not). Which wall a solve takes is not
+!     changed: a wall inside the plasma still gives the first solve its
+!     grid (k-yoshimi/task#344, question EQ8).
+!-----------------------------------------------------------------------
+      function eq_wall_given() result(rb_given)
+
+      USE plcomm, only: rkind,RB
+      USE eqcom1_mod, only: EQ_RB_GIVEN,EQ_RB_RAISED
+      implicit none
+      real(rkind):: rb_given
+      rb_given=RB
+      if(EQ_RB_RAISED.gt.0.d0.and.RB.eq.EQ_RB_RAISED) &
+           rb_given=EQ_RB_GIVEN
+      return
+      end function eq_wall_given
+
+      subroutine eq_wall_restore
+
+      USE plcomm, only: RB
+      USE eqcom1_mod, only: EQ_RB_RAISED
+      implicit none
+      RB=eq_wall_given()
+      EQ_RB_RAISED=0.d0
+      return
+      end subroutine eq_wall_restore
+!=======================================================================
 !            load equilibrium file
 !-----------------------------------------------------------------------
       SUBROUTINE eq_load(modelg1,knameq1,ierr)
@@ -145,6 +184,9 @@
          RETURN
       ENDIF
 
+!     The wall is the file's from here on.
+      EQ_RB_RAISED=0.D0
+
       CALL eq_bpsd_init(ierr)
       IF(ierr.NE.0) THEN
          write(6,*) 'XX eq_load: eq_bpsd_init: ierr=',ierr
@@ -152,6 +194,7 @@
       ENDIF
 
       CALL eqcalq(ierr)
+      EQ_RB_RAISED=0.D0
       IF(ierr.NE.0) THEN
          WRITE(6,*) 'XX eq_load: eqcalq: ierr=',ierr
          RETURN

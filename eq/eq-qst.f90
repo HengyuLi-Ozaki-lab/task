@@ -378,6 +378,7 @@
       ENDIF
 !
       CALL EQSETS_RHO(IERR)
+      IF(IERR.NE.0) RETURN
       CALL EQSETS(IERR)
 
       DO NZG=1,NZGMAX

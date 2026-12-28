@@ -104,7 +104,9 @@ the load opens it, relative to the working directory at the time of
 Grad-Shafranov solve (`run(mode=0)`, which every `MODELG` but the file formats
 needs) it also checks:
 
-- the wall encloses the plasma: `RB >= RA` (`INCONSISTENT_PAIR`);
+- the wall encloses the plasma: `RB >= RA` (`INCONSISTENT_PAIR`). With a smaller one the first solve is made on
+  a grid that the plasma does not fit in, and EQ then raises the wall to `RA`; the next `run(0)` starts from the
+  wall as it was set (it used to start from the raised one, and the same input gave another result: task-web-client #229);
 - the grid `RR -/+ RB` stays at R > 0: `RB < RR` (`INCONSISTENT_PAIR`; with `RB >= RR`
   the run goes on, and its result depends on `RB`; the message gives a wall that fits,
   or says that none does when `RA >= RR`);

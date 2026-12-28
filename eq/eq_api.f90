@@ -61,7 +61,7 @@ MODULE eq_api
   ! Rename equnit::eq_init / eq_load away from the C-visible eq_init /
   ! eq_run symbols.
   USE equnit, ONLY: equnit_eq_init => eq_init, &
-                    equnit_eq_load => eq_load
+                    equnit_eq_load => eq_load, eq_wall_given, eq_wall_restore
   ! Pull MODELG + KNAMEQ directly from plcomm so eq_api_run can forward
   ! them to equnit_eq_load without going through a COMMON-block bridge.
   ! MODEFW: eq_api_save looks at it before it lets EQSAVE open a file.
@@ -194,6 +194,8 @@ CONTAINS
        ! 2D ψ-grid to 1D ψ-surface arrays. Mirrors the legacy CLI's
        ! `R` then `F` workflow.
        g_has_equilibrium = .FALSE.
+       ! The run before may have raised the wall: this one starts from it as it was given, as in a new process.
+       CALL eq_wall_restore()
        CALL EQCALC(calc_ierr)
        IF (calc_ierr /= 0) THEN
           CALL note_failure('EQCALC', calc_ierr)
@@ -584,7 +586,7 @@ CONTAINS
     USE eqcom1_mod, ONLY: NSGMAX, NTGMAX, NUGMAX, NRGMAX, NZGMAX, &
                           NPSMAX, NRMAX, NTHMAX, NSUMAX, NRVMAX, &
                           RGMIN, RGMAX, ZGMIN, ZGMAX, MDLEQF
-    USE plcomm, ONLY: rkind, RR, RA, RB, RKAP, RIP, KNAMEQ2
+    USE plcomm, ONLY: rkind, RR, RA, RKAP, RIP, KNAMEQ2
     TYPE(eq_diag_entry_c), INTENT(OUT) :: diag(diag_cap)
     INTEGER(C_INT), VALUE, INTENT(IN)  :: diag_cap
     INTEGER(C_INT),        INTENT(OUT) :: ndiag
@@ -593,6 +595,7 @@ CONTAINS
     INTEGER :: ios
     LOGICAL :: analytic
     CHARACTER(LEN=48) :: s_lo, s_hi, s_rb, s_rr, s_ra   ! the R <= 0 check's values
+    REAL(rkind) :: RB
     CHARACTER(LEN=EQ_DIAG_MSG_LEN - 1) :: msgbuf   ! the C field keeps 127 characters + NUL
 
     IF (.NOT. g_initialized) THEN
@@ -602,6 +605,7 @@ CONTAINS
     END IF
 
     nlocal = 0
+    RB = eq_wall_given()      ! the wall run(0) starts from, not the one the run before raised it to
     ! The analytic solve: every MODELG but the file formats (see the header).
     analytic = .NOT. (MODELG == 3 .OR. MODELG == 5 .OR. MODELG == 8 .OR. &
                       MODELG == 9 .OR. MODELG == 15 .OR. MODELG == 25)
