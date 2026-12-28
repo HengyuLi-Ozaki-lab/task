@@ -686,8 +686,13 @@ CONTAINS
        ! inside the function whose whole purpose is returning
        ! diagnostics instead of crashing. On overflow substitute a
        ! static message (kept LEN-safe and still naming the check).
-       WRITE(msgbuf, '(5A)', IOSTAT=ios) &
-            "wall radius RB=", TRIM(f3(RB)), " < minor radius RA=", TRIM(f3(RA)), &
+       ! Format the values first: f3 does internal I/O, which must not run
+       ! inside the output list of another internal WRITE.
+       s_rb = f3(RB)
+       s_ra = f3(RA)
+       ios = 1
+       IF (INDEX(s_rb // s_ra, '*') == 0) WRITE(msgbuf, '(5A)', IOSTAT=ios) &
+            "wall radius RB=", TRIM(s_rb), " < minor radius RA=", TRIM(s_ra), &
             " (the solver can abort or give a wrong equilibrium)"
        IF (ios /= 0) msgbuf = &
             "wall radius RB < minor radius RA (the solver can abort or give a wrong equilibrium; values unprintable)"
@@ -705,8 +710,7 @@ CONTAINS
     !      first point at R = 0): 6.052, 0.7997. A file load brings its own
     !      grid and is not checked.
     IF (analytic .AND. RR - RB <= 0.D0) THEN
-       ! Format the values first: f3 does internal I/O, which must not run
-       ! inside the output list of another internal WRITE.
+       ! The values first, as above.
        s_lo = f3(RR - RB)
        s_hi = f3(RR + RB)
        s_rb = f3(RB)
