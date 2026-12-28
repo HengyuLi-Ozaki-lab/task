@@ -906,12 +906,10 @@ def build_server() -> Any:
         """Advance the simulation by ``ntmax`` time steps. Prepares again after any
         set; ``NT``, ``T`` and the history start again.
 
-        ``ntmax=0`` prepares (when a parameter was set) and takes no step, but the
-        loop's exit still sets RIPS = RIPE: ``run(0)`` after a ramp set (RIPE)
-        loses the ramp, and RIP stays where it was (the ``tr_run(0)`` note in
-        ``tr/tr_api.h``). It is a no-op only when nothing is pending: do not use
-        it as a smoke test between a set and a run. ``continue_run(0)`` only
-        checks and keeps the sets pending.
+        ``ntmax=0`` prepares (when a parameter was set) and takes no step. A current
+        ramp set before it (RIPE) stays pending: the next ``run`` or
+        ``continue_run`` makes it. ``continue_run(0)`` only checks and does not
+        prepare.
         """
         return handle_run(ntmax)
 

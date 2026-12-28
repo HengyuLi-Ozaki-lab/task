@@ -54,7 +54,7 @@ MODULE tr_api
                         eq_NZGMAX => NZGMAX, eq_NPSMAX => NPSMAX, eq_NRMAX => NRMAX, eq_NTHMAX => NTHMAX, &
                         eq_NSUMAX => NSUMAX, eq_NRVMAX => NRVMAX
   USE plcomm,     ONLY: eq_RB => RB, eq_MODELG => MODELG
-  USE equnit,     ONLY: eq_calc_inputs, eq_calc_ninputs, eq_bpsd_puts
+  USE equnit,     ONLY: eq_calc_inputs, eq_calc_ninputs, eq_bpsd_puts, eq_wall_given, eq_wall_restore
   USE libnf,             ONLY: nf_finalize
   USE plinit,            ONLY: pl_init
   USE equnit,            ONLY: eq_init
@@ -439,6 +439,9 @@ CONTAINS
        IF (g_failed) CALL DEALLOCATE_TRCOMM
        g_case_nrmax = 0
        g_case_nsmax = 0
+       ! EQ raised an RB below RA to it in the case before, for the solves of that case: this one starts from the wall as it
+       ! was given, as in a new process (task-web-client #229). Not before tr_continue, nor for a run that goes on.
+       IF (MODELG == 9) CALL eq_wall_restore()
        CALL keep_eq()
        CALL tr_prep(prep_ierr)
        CALL note_eq(prep_ierr /= 0)
@@ -483,8 +486,10 @@ CONTAINS
   END FUNCTION tr_api_run
 
   ! advance : tr_loop over nsteps steps, for tr_run and tr_continue. NTMAX, RIPS and RIPE are inputs, which the loop
-  ! changes: NTMAX is put back always. The loop's exit sets RIPS = RIPE, the start of the next call's ramp; after a
-  ! failure both are put back, or the run with the wrong input set right would have no ramp left and would return a
+  ! changes: NTMAX is put back always. The loop's exit sets RIPS = RIPE, the start of the next call's ramp. A call of no
+  ! steps has made no ramp, so both are put back: with RIPS = RIPE the ramp was lost, and a RIPE set after it was missed
+  ! by the ramp that had not been made (RIPS 1, RIPE 2, tr_run(0), RIPE 3: 2 MA at the end; task-web-client #227). After
+  ! a failure both are put back too, or the run with the wrong input set right would have no ramp left and would return a
   ! constant current's results without a word (task-web-client #218). A tr_run with nothing set after a failure goes on
   ! from the failed state, whose current is part of the way along that ramp: it holds the current TR last gave bpsd, which
   ! tr_loop starts from (the failed step's, or the step's before it when the step failed in its last check), with RIPS =
@@ -512,7 +517,7 @@ CONTAINS
        g_failed = .TRUE.
        ierr     = TR_ERR_CALC_FAILED
     END IF
-    IF (g_failed) THEN               ! this call or an earlier one, with no preparation since
+    IF (g_failed .OR. nsteps == 0) THEN      ! failed: this call or an earlier one, with no preparation since
        RIPS = rips_save
        RIPE = ripe_save
     END IF
@@ -2096,8 +2101,8 @@ CONTAINS
   ! refuse (species_profile_violations: with MODELG 9 a negative RIPE).
   ! TR_ERR_NOT_INIT before tr_init. TR_ERR_CALC_FAILED when the loop fails,
   ! with its record, as tr_run. tr_continue(0) makes these checks and does
-  ! nothing else: no loop (whose exit would set RIPS = RIPE), and the control
-  ! sets stay pending for the next call.
+  ! nothing else: no loop, and the control sets stay pending for the next
+  ! call.
   !-------------------------------------------------------------------
   FUNCTION tr_api_continue(nsteps) RESULT(ierr) BIND(C, NAME="tr_continue")
     INTEGER(C_INT), VALUE, INTENT(IN) :: nsteps
@@ -2160,8 +2165,7 @@ CONTAINS
        CALL refuse(TRIM(step_text))
        RETURN
     END IF
-    ! No step: tr_loop would leave at once and set RIPS = RIPE at its exit (tr/trloop.f90), so a RIPE set before
-    ! this call would be lost (the next call starts from RIP = device%ip with DIPDT 0). The control sets stay pending.
+    ! No step: the checks alone, and the control sets stay pending.
     IF (nsteps == 0) THEN
        ierr = TR_OK
        RETURN
@@ -2374,10 +2378,16 @@ CONTAINS
   !  - AV0 other than 0 where no pinch is built from it: MDLAD 1, 2 and 4 build one, MDLAD 3 sets it to 0, and with
   !    NCLASS the MDLAD models are skipped (tr/trcoef_adhoc.f90).
   !  - A particle source (MDLPSC 1 with a PSCTOT other than 0) with MDLEQN 0: no density equation takes it.
+  !  - EQ's wall (eq:RB, 1.2 m unless set) inside the plasma, or beyond RR, with MODELG 9 (task-web-client #207). EQ takes
+  !    its grid from its own wall, not from the RA + 0.1 TR hands bpsd (which it should take is k-yoshimi/task#344, EQ8).
+  !    Inside the plasma, the first solve is made on a grid that the plasma does not fit in and EQ then raises the wall to
+  !    RA. Measured: RA 1.25 and 1.5 complete (Q0 0.05 and 0.9 % from a wall at RA + 0.1), an ITER-size case with RA 2.0
+  !    fails with EQ_FAILED 110. Beyond RR the grid reaches R <= 0: RR 0.7, RA 0.18 gives Q0 2.11, with a wall at
+  !    1.2 RA 2.19. A wall on the plasma edge (TR's defaults, RA 1.2) is not reported, as eq_validate does not either.
   ! Same contract as mesh_violation: appends (name, code, message) to the lists.
   !-------------------------------------------------------------------
   SUBROUTINE reported_only_settings(nviol, vnames, vcodes, vmsgs)
-    USE trcomm, ONLY : PROFJ1, PROFJ2, AV0, MDLAD, MDNCLS, MDLEQN, MDLPSC, NPSCMAX, NPSCM, PSCTOT
+    USE trcomm, ONLY : PROFJ1, PROFJ2, AV0, MDLAD, MDNCLS, MDLEQN, MDLPSC, NPSCMAX, NPSCM, PSCTOT, RR, RA
     USE tr_state, ONLY : TR_DIAG_INCONSISTENT_PAIR
     INTEGER,                          INTENT(INOUT) :: nviol
     CHARACTER(LEN=TR_DIAG_PARAM_LEN), INTENT(INOUT) :: vnames(:)
@@ -2399,6 +2409,16 @@ CONTAINS
             " with MODELG 9: EQ returns its metric on at most eq:NRMAX points; raise eq:NRMAX"
        IF (ios /= 0) m = "NRMAX above eq:NRMAX with MODELG 9: EQ returns its metric on at most eq:NRMAX points"
        CALL add("NRMAX", m)
+    END IF
+
+    IF (MODELG == 9) THEN
+       IF (eq_wall_given() < RA) THEN
+          CALL add("eq:RB", "EQ's wall "//TRIM(f3(eq_wall_given()))//" is inside the plasma (RA "//TRIM(f3(RA))// &
+               "): the MODELG 9 solve can fail or be off; set eq:RB above RA")
+       ELSE IF (eq_wall_given() >= RR) THEN
+          CALL add("eq:RB", "EQ's grid RR -/+ eq:RB reaches R <= 0 (RR "//TRIM(f3(RR))//", eq:RB "// &
+               TRIM(f3(eq_wall_given()))//") with MODELG 9; set eq:RB between RA and RR")
+       END IF
     END IF
 
     IF (AV0 /= 0.0_rkind) THEN

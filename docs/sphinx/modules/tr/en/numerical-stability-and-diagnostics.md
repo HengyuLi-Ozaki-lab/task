@@ -236,7 +236,9 @@ of them, and `MISSING_REQUIRED` is reserved for a later category
   history of a 2000 s run as it was in every printed digit);
   `AV0` other than 0 where no pinch is built from it (`MDLAD`
   other than 1, 2 and 4, or NCLASS) and a particle source with
-  `MDLEQN = 0`, the densities fixed (task-web-client #212); and
+  `MDLEQN = 0`, the densities fixed (task-web-client #212);
+  EQ's wall `eq:RB` below `RA` or not below `RR` with
+  `MODELG = 9` ({doc}`parameters`; task-web-client #207); and
   `NRMAX` above `eq:NRMAX` with `MODELG = 9`, where EQ returns
   its metric on at most `eq:NRMAX` points (50 by default) and TR
   reads it through bpsd's splines (task-web-client #299: with
@@ -260,7 +262,7 @@ of them, and `MISSING_REQUIRED` is reserved for a later category
   `MODELG = 8` a blank `KNAMEQ2`, which TR cannot set.
 
 `tr_run` refuses the same findings except `FILE_MISSING`, the
-`EXTERNAL_DRIVEN` pair, quasi-neutrality and the four settings
+`EXTERNAL_DRIVEN` pair, quasi-neutrality, EQ's wall `eq:RB` and the four settings
 not used as named (`PROFJ1`/`PROFJ2`, `NRMAX` above `eq:NRMAX`,
 `AV0`, a source with `MDLEQN = 0`),
 which only `validate()` reports.

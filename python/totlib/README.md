@@ -206,7 +206,7 @@ with, as on the mono image (`MONO_LIB_PATH`), which has one EQ (before task-web-
 `libeqapi.so`'s only, seen on macOS). `eq:MDLEQW` 1 starts the solves of a `tr:MODELG` 9 run from the solve before (EQ's warm start:
 `python/eqlib/README.md`). There is no `Tot.param_class`:
 `Trlib.param_class` answers for the same names (`eq:` names are 0). `continue_run(0)` only checks; `run(0)` takes no step
-but the loop's exit sets `RIPS = RIPE`, so a ramp set before it is lost. `run` and `continue_run` check the count (0 to
+and leaves a ramp set before it to the next call. `run` and `continue_run` check the count (0 to
 2**31 - 1) before the call. See `python/trlib/README.md`, "Continuing a run", for what it equals.
 
 ### `Tot.get_state() -> TotState`

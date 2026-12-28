@@ -94,14 +94,14 @@ def test_a_failed_loop_carries_its_record():
     assert msg.startswith("calculation failed:") and "EQ_FAILED" in msg and "nt=50" in msg
 
 
-def test_the_continue_tool_is_registered_and_run_warns_about_run_zero():
+def test_the_continue_tool_is_registered_and_run_says_what_no_step_does():
     if not srv.MCP_AVAILABLE:
         pytest.skip("mcp not installed")
     import asyncio
     server = srv.build_server()
     tools = {t.name: t for t in asyncio.run(server.list_tools())}
     assert "continue_run" in tools
-    assert "run(0)" in tools["run"].description and "ramp" in tools["run"].description
+    assert "takes no step" in tools["run"].description and "stays pending" in tools["run"].description
     assert "run(0)" not in tools["continue_run"].description or "only checks" in tools["continue_run"].description
 
 

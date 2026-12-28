@@ -242,9 +242,8 @@ class Trlib:
     def run(self, ntmax: int) -> None:
         """Advance the simulation ``ntmax`` time-steps.
 
-        ``ntmax=0`` prepares (when a parameter was set) and takes no step, but the loop's exit still sets RIPS =
-        RIPE: a pending current ramp is lost and RIP stays where it was (``tr/tr_api.h``). ``continue_run(0)`` only
-        checks.
+        ``ntmax=0`` prepares (when a parameter was set), takes no step and leaves RIPS and RIPE as they were, so the next
+        call makes a pending current ramp (``tr/tr_api.h``). ``continue_run(0)`` only checks.
 
         Raises :class:`TrlibParamError`, before the library is called, for
         a count outside 0 to 2**31 - 1: ``tr_run`` takes a C ``int``, and a

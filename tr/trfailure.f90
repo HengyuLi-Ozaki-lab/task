@@ -12,12 +12,15 @@
 MODULE trfailure
   USE bpsd_kinds, ONLY: rkind
   USE eqcom1_mod, ONLY: EQ_ERRMSG, EQ_AT_NLPMAX, EQ_LAST_SUML, NLPMAX, EPSEQ
+  USE plcomm, ONLY: eq_RA => RA
+  USE equnit, ONLY: eq_wall_given
   IMPLICIT NONE
   PRIVATE
   PUBLIC :: tr_library_mode, tr_failure_clear, tr_failure_record, tr_failure_get, TR_FAILURE_DETAIL_LEN
   PUBLIC :: tr_eval_nt_row, tr_eval_row_added, tr_eval_globals_done
   PUBLIC :: tr_unconverged_clear, tr_step_ended, tr_eq_solve_ended, tr_unconverged_text, tr_unconverged_log
   PUBLIC :: tr_step_converged
+  PUBLIC :: tr_eq_solve_failure, f3
   PUBLIC :: TR_UNCONVERGED_LEN
   PUBLIC :: TRF_NONE, TRF_EQ_FAILED, TRF_NONFINITE, TRF_TR_CHECK, TRF_PREP_FAILED, &
             TRF_REFUSED, TRF_OTHER
@@ -69,6 +72,31 @@ CONTAINS
     IF (kind == TRF_EQ_FAILED .AND. LEN_TRIM(EQ_ERRMSG) > 0) &
          g_detail = TRIM(detail)//': '//TRIM(EQ_ERRMSG)
   END SUBROUTINE tr_failure_record
+
+  ! A MODELG 9 solve failed (the preparation's or a re-solve). Where the wall EQ was given is inside the plasma, the record
+  ! starts with it: EQ then solves on a grid the plasma does not fit in, the most frequent cause of a failure of an ITER-size
+  ! case, and tr_last_error cuts EQ's own reason, which says so last, at 127 characters (task-web-client #207).
+  SUBROUTINE tr_eq_solve_failure(code, nt, time, where)
+    INTEGER, INTENT(IN) :: code, nt
+    REAL(rkind), INTENT(IN) :: time
+    CHARACTER(LEN=*), INTENT(IN) :: where
+    IF (eq_wall_given() < eq_RA) THEN
+       CALL tr_failure_record(TRF_EQ_FAILED, code, nt, time, &
+            'wall eq:RB '//TRIM(f3(eq_wall_given()))//' < RA '//TRIM(f3(eq_RA))//': '//where)
+    ELSE
+       CALL tr_failure_record(TRF_EQ_FAILED, code, nt, time, where)
+    END IF
+  END SUBROUTINE tr_eq_solve_failure
+
+  ! A length for a message: three decimals with the leading zero, or four digits where that does not fit.
+  FUNCTION f3(x) RESULT(text)
+    REAL(rkind), INTENT(IN) :: x
+    CHARACTER(LEN=12) :: text
+    INTEGER :: ios
+    WRITE(text, '(F12.3)', IOSTAT=ios) x
+    IF (ios /= 0 .OR. INDEX(text, '*') > 0) WRITE(text, '(ES12.3)', IOSTAT=ios) x
+    text = ADJUSTL(text)
+  END FUNCTION f3
 
   SUBROUTINE tr_failure_get(kind, code, nt, time, detail)
     INTEGER, INTENT(OUT) :: kind, code, nt

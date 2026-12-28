@@ -129,7 +129,8 @@ detail)`, and `TrlibRunError.failure` carries it when `run` or `continue_run` ra
 EQ's own codes 102 and 103 (`EQAXIS`), 110 (a flux-surface extremum at the edge of the contour array), 111 and 112
 (`EQMAGS` could not trace the surface in the loop, or the edge surface) come with a reason in EQ's `EQ_ERRMSG`
 (`libtrapi.so` does not export `eq_last_error`): an `EQ_FAILED` record appends it to `detail` as `<where>: <EQ's
-reason>` when EQ set one (EQCALC's codes may leave it empty). The message of `tr_last_error` is cut at 127
+reason>` when EQ set one (EQCALC's codes may leave it empty). Where the wall EQ was given (`eq:RB`, 1.2 m unless set) is
+inside the plasma, a failed solve's `detail` starts with it, `wall eq:RB 1.200 < RA 2.000: <where>: ...` (#207). The message of `tr_last_error` is cut at 127
 characters, so a long reason is cut there.
 
 `tr_mcp` puts the record in the error string of a failed `run`: `... [failure: kind=EQ_FAILED code=102 nt=600
@@ -247,11 +248,14 @@ so TR's `RA` or EQ's `NTGMAX`, say, can move it; and a mesh changed for a new ca
 TR is not noticed, and TR's next step takes the file's device from bpsd: load it before TR's `run`.
 
 - **`continue_run(0)`** makes these checks and does nothing else: the control sets stay pending for the next call. `run(0)`
-  does not: it takes no step but the loop's exit sets `RIPS = RIPE`, so a ramp set before it is lost. A call that fails
+  prepares when a parameter was set, takes no step, and leaves a ramp set before it to the next call. A call that fails
   in the time loop leaves `RIPS` and `RIPE` as they were before it, so the corrected `run` makes the same ramp (a `run`
   with nothing set after the failure does not prepare, and holds the current of the failed step or the one before). Under
   `MODELG` 3, 5 and 8 the preparation takes the whole device (`RR`, `RA`, `BB`, `RKAP`, `RDLT`, `RIPS`, `RIPE`) from the
-  equilibrium file, and it stays after the call, failed or not: set it again for a run under another `MODELG`.
+  equilibrium file, and it stays after the call, failed or not: set it again for a run under another `MODELG`, and for a
+  second `run` of the same file that is to equal the first. The start profiles are made with TR's own device before the
+  file is read, and after the first `run` that device is the file's (ITER01, 20 steps: `WPT` 0.35 % apart; with the seven
+  set again, 1.3e-11).
 - **`NT` phase.** `nt`, `T` and the history go on across calls; `tr2`'s `C` starts `NT` at 0 again. The steps chosen by `NT`
   (the `NTEQIT` re-solve, the globals every `NTSTEP`, `NGTSTP`, `NGRSTP` steps) are counted from the preparation, so
   `continue_run` equals `tr2`'s `C` at the same cut when the steps before it are a multiple of those. With NCLASS
@@ -286,10 +290,10 @@ Bulk-set **scalar** parameters. Raises `TrlibError` on keys containing
 
 ### `Trlib.run(ntmax: int) -> None`
 
-Advance the simulation by `ntmax` steps. `ntmax=0` prepares (when a parameter was set) and takes no step, but
-the loop's exit still sets `RIPS = RIPE`: a current ramp pending at that point is lost, and RIP stays where the
-preparation or the last step left it (`RIPS` 1, `RIPE` 2: `run(0)` then `run(10)` ends at 1.0 MA, not 2.0; `tr2`'s `R`
-with `NTMAX` = 0 runs the same path). `run`'s behaviour is kept; `continue_run(0)` only checks and does nothing.
+Advance the simulation by `ntmax` steps. `ntmax=0` prepares (when a parameter was set), takes no step and leaves
+`RIPS` and `RIPE` as they were: the next call makes the ramp (`RIPS` 1, `RIPE` 2: `run(0)` then `run(10)` ends at
+2.0 MA; until task-web-client#227 it ended at 1.0, as `tr2`'s `R` with `NTMAX` = 0 still does). `continue_run(0)` only
+checks: it does not prepare.
 
 ### `Trlib.continue_run(nsteps: int) -> None`, `Trlib.param_class(name) -> int`
 
@@ -339,6 +343,15 @@ next `run` prepare again. Two kinds of `eq:` name are refused (`TrlibParamError`
   and `eq:RB` 2.0 then 1.2; the axis search now reports a non-finite end point as 102),
   so `eq:` names are set before the process's first preparation attempt (a `run` that `tr_run`'s own checks refuse
   before `tr_prep` does not count). This guard comes off with the `NRMAX` guard below.
+
+**EQ's wall.** Under `MODELG` 9 EQ takes its grid from its own wall `eq:RB` (`RR` -/+ `eq:RB`), which is 1.2 m unless set
+and does not follow `RA`: set it for a device of another size, 1.1 to 1.2 `RA` where `RR` allows it. With `eq:RB` below
+`RA` the first solve is made on a grid that the plasma does not fit in; EQ then raises the wall to `RA`, for the rest of
+that run. Measured with the default wall: an ITER-size case (`RR` 6.2, `RA` 2.0) fails with `EQ_FAILED` 110 and runs with
+`eq:RB` 1.9 to 2.4; a small device (`RR` 0.7, `RA` 0.18), whose grid then reaches R <= 0, gives q(0) 2.11 for 2.19 with
+0.216. The next `run` that prepares starts from the wall as it was given (task-web-client #229; it used to start from the
+raised one, and the same input gave q(0) 2.43308 after 2.43050). Which wall EQ should take under `MODELG` 9 is a question
+to the TASK developers (k-yoshimi/task#344, EQ8).
 
 `tr_run` also refuses (`TrlibParamError`, one `XX tr_run: eq:NAME` line) and `validate()` reports an EQ mesh size above
 the compile-time maximum of EQ's arrays: the ten that `eq_validate` checks (`eq:NSGMAX`, `NTGMAX`, `NUGMAX` 128;
@@ -467,6 +480,9 @@ not quasi-neutral (`PN[1]` away from `Σ PZ[s]·PN[s]`, `s = 2..NSMAX`, or `PNS[
 below the electrons fail at step 0, a smaller difference runs. In the UFILE modes
 `MDLUF=1/2/3` the species that `tr_prof` still takes from the namelist
 are not checked yet (follow-up issue).
+
+EQ's wall under `MODELG=9` is reported the same way, by the name `eq:RB` (task-web-client #207): inside the plasma
+(`eq:RB` below `RA`), or `eq:RB` not below `RR`, so that EQ's grid reaches R <= 0. See "Supported parameters".
 
 Four settings a run takes without using them as their names say are reported the same way
 (`INCONSISTENT_PAIR`, not refused by `run()`): `PROFJ1` or `PROFJ2` away from its default with a
