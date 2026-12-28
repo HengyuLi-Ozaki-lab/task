@@ -11,7 +11,7 @@
 ! obtain identical symbols through either path.
 
 MODULE eqcom1_mod
-  USE eqcom0_mod, ONLY: NRGM, NZGM, NPSM, NRVM, NSUM, NPFCM
+  USE eqcom0_mod, ONLY: NRGM, NZGM, NPSM, NRVM, NSUM, NTHM, NPFCM
   IMPLICIT NONE
   PUBLIC
   SAVE
@@ -79,9 +79,10 @@ MODULE eqcom1_mod
   REAL(8) :: AVBB2(NRVM), AVIR2(NRVM), AVRR2(NRVM)
   REAL(8) :: FIPV(NRVM),  UFIPV(4, NRVM)
 
-  ! --- surface / wall curves (NSUM+1 samples) ---
-  REAL(8) :: RSU(NSUM+1), ZSU(NSUM+1)
-  REAL(8) :: RSW(NSUM+1), ZSW(NSUM+1)
+  ! --- surface / wall curves: NSUMAX+1 samples after EQCALQV, NTHMAX+1 after EQCALQP ---
+  INTEGER, PARAMETER :: NSUP = MAX(NSUM, NTHM) + 1
+  REAL(8) :: RSU(NSUP), ZSU(NSUP)
+  REAL(8) :: RSW(NSUP), ZSW(NSUP)
 
   ! --- QQPS provenance and failure reason ---
   !   QQPS_FROM_FILE: QQPS holds the q column of the g-eqdsk file that
@@ -104,5 +105,12 @@ MODULE eqcom1_mod
   !     which it compares with EPSEQ.
   LOGICAL :: EQ_AT_NLPMAX = .FALSE.
   REAL(8) :: EQ_LAST_SUML = 0.D0
+  !   EQ_RB_GIVEN, EQ_RB_RAISED: EQ raises a wall RB below RA to RA
+  !     (EQ_RAISE_RB, eqcalq.f90), and the solves after it use the raised
+  !     one. These are what RB was and what it was raised to (0: not
+  !     raised), so that the next case can start from the wall as it was
+  !     given (eq_wall_restore, equnit.f90; task-web-client #229). A set of
+  !     RB through a registry and EQINIT put EQ_RB_RAISED back to 0.
+  REAL(8) :: EQ_RB_GIVEN = 0.D0, EQ_RB_RAISED = 0.D0
 
 END MODULE eqcom1_mod

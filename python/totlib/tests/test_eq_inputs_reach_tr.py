@@ -141,6 +141,7 @@ with Tot() as tot:
 _MONO = """
 from eqlib import Eq
 from trlib import Trlib, TrlibParamError
+from trlib.trlib import TrDiagCode
 tr, eq = Trlib(), Eq()
 for name, value in CASE.items():
     tr.set_param(name, value)
@@ -155,7 +156,9 @@ try:
 except TrlibParamError as exc:
     out["refused"] = str(exc)
 s = tr.get_state()
-out["nt"], out["findings"], out["Q0"] = s.nt, [d.param for d in tr.validate()], s.scalars["Q0"]
+# what run refuses; eq:RB below RA (code INCONSISTENT_PAIR, task-web-client #207) is reported only
+out["nt"], out["Q0"] = s.nt, s.scalars["Q0"]
+out["findings"] = [d.param for d in tr.validate() if d.code != TrDiagCode.INCONSISTENT_PAIR]
 out["rows"], out["scalars"] = tr.history_length(), s.scalars
 dump(out)
 """
@@ -201,6 +204,45 @@ def test_run_prepares_again_when_the_mesh_stays(before, name, value):
     new = _mono("pass", "tr.run(2)", before=f'{before}\ntr.set_param("eq:{name}", {value})', first="pass")
     # The case of a new process with that input, but for where EQ's iteration starts from (NSGMAX 64 moves Q0 by 3 %).
     assert got["Q0"] == pytest.approx(new["Q0"], rel=1e-3)
+
+
+@needs_mono
+@pytest.mark.parametrize("write", ["eq.run(0)", 'eq.set_param("RA", 1.0); eq.run(0)', """
+from eqlib import EqlibError
+eq.set_param("RKAP", 20.0)     # TR gives EQ its own shape before its next solve
+try:
+    eq.run(0)
+    raise SystemExit("this shape has a solution")
+except EqlibError:
+    pass
+"""], ids=["it runs", "a smaller plasma, and no raise", "it fails"])
+def test_a_solve_of_eqs_own_beside_a_case_whose_wall_was_raised_is_no_write(write):
+    """EQ's own run starts from the wall as it was given (task-web-client #229); TR's case goes on with the raised one."""
+    ra = 'tr.set_param("RA", 1.25)'
+    got = _mono(write, "tr.continue_run(2)", before=ra)
+    assert got["refused"] is None and got["nt"] == 5 and got["findings"] == []
+    assert got["Q0"] == pytest.approx(_mono("pass", "tr.continue_run(2)", before=ra)["Q0"], rel=1e-9)
+
+
+@needs_mono
+@pytest.mark.parametrize("name", ["fp:RB", "wrx:RB"])
+def test_another_modules_wall_radius_that_eq_had_raised_to_is_kept(name):
+    """EQ raised 1.2 to RA = 1.25; 1.25 set by name after that is a wall of its own, not EQ's (task-web-client #229)."""
+    case = """
+from totlib import Tot
+with Tot() as tot:
+    for name, value in CASE.items():
+        tot.set_param("tr:" + name, value)
+    tot.set_param("tr:RA", 1.25)
+    %s
+    tot.set_param("tr:RA", 1.25)
+    tot.run(2)
+    dump(tot.get_state().scalars["Q0"])
+"""
+    after = _child(case % f'tot.run(2); tot.set_param("{name}", 1.25)', mono=True)
+    kept = _child(case % 'tot.set_param("eq:RB", 1.25)', mono=True)
+    given = _child(case % "tot.run(2)", mono=True)
+    assert after == pytest.approx(kept, rel=1e-6) and given != pytest.approx(kept, rel=1e-4)
 
 
 @needs_mono
@@ -317,6 +359,38 @@ from trlib import TrlibError
 try: tr.run(1)
 except TrlibError: pass""")
     assert got["refused"] is None and got["nt"] == 2 and got["findings"] == []
+
+
+@needs_mono
+def test_a_wall_that_wrx_raised_is_no_wall_that_was_given():
+    """WRX's preparation raises EQ's wall to its RA too (EQCHEK, eq/eqinit.f90)."""
+    ra = 'tr.set_param("RA", 1.25)'
+    got = _mono(ra, "tr.run(2)", first="""
+from wrxlib import Wrxlib
+from wrxlib.errors import WrxlibError
+wrx = Wrxlib()
+wrx.set_param("RA", 1.5)
+try: wrx.run(0)
+except WrxlibError: pass""")
+    assert got["Q0"] == pytest.approx(_mono(ra, "tr.run(2)", first="pass")["Q0"], rel=1e-6)
+
+
+@needs_mono
+def test_a_wall_of_zero_after_a_raised_one_is_told_as_zero():
+    """0 is also the mark for "not raised": the wall of the case before came back in its place."""
+    said = _child("""
+from eqlib import Eq
+from wrxlib import Wrxlib
+from wrxlib.errors import WrxlibError
+def prepare(rb):
+    wrx.set_param("RA", 1.5); wrx.set_param("RB", rb)
+    try: wrx.run(0)
+    except WrxlibError: pass
+with Eq() as eq, Wrxlib() as wrx:
+    prepare(1.2); prepare(0.0)
+    dump([d.message for d in eq.validate() if d.param == "RB"])
+""", mono=True)
+    assert len(said) == 1 and "RB=0.000" in said[0], said
 
 
 _OPEN = {"eq": "Eq()", "fp": "from fplib import Fplib; other = Fplib()", "ti": "from tilib import Tilib; other = Tilib()",

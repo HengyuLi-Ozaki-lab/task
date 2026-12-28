@@ -308,13 +308,17 @@ CONTAINS
 
       SUBROUTINE tr_qscale_failure(code,it,what)
       USE trcomm, ONLY : t
-      USE trfailure, ONLY : tr_failure_record, TRF_EQ_FAILED
+      USE trfailure, ONLY : tr_failure_record, tr_eq_solve_failure, TRF_EQ_FAILED
       IMPLICIT NONE
       INTEGER, INTENT(IN) :: code, it
       CHARACTER(LEN=*), INTENT(IN) :: what
       CHARACTER(LEN=96) :: detail
       WRITE(detail,'(A,I0,A,A)') 'tr_set_metric q-scaling, iteration ',it,': ',what
-      CALL tr_failure_record(TRF_EQ_FAILED,code,0,t,detail)
+      IF(it.EQ.1) THEN      ! its solve is the one made with the wall as it was given: EQ raises it after that
+         CALL tr_eq_solve_failure(code,0,t,TRIM(detail))
+      ELSE
+         CALL tr_failure_record(TRF_EQ_FAILED,code,0,t,detail)
+      END IF
       END SUBROUTINE tr_qscale_failure
 
 

@@ -17,6 +17,32 @@
 !       MODULEs (eqcom0/1/3_mod) for COMMON symbols. The trailing
 !       zminmax helper retains its original IMPLICIT NONE annotation.
 !
+!     ***** A wall inside the plasma is raised to it *****
+!
+!     Called by EQCALQ, after a solve, and by EQCHEK, after a namelist
+!     and in WRX's preparation.
+!     What the wall was is kept for the next case (eq_wall_given,
+!     equnit.f90); raised twice in one case, the first counts. A namelist
+!     that sets RB to what it was raised to is not told from one that
+!     leaves it (EQCHEK): only the programs read RB so, and they keep the
+!     raised wall.
+!
+      SUBROUTINE EQ_RAISE_RB
+
+      USE plcomm, ONLY: RA,RB
+      USE eqcom1_mod, ONLY: EQ_RB_GIVEN,EQ_RB_RAISED
+      IMPLICIT NONE
+
+      IF(RB.LT.RA) THEN
+         WRITE(6,'(A,1P2E12.4)') &
+              '!! RB.LT.RA: set RB=RA: RA,RB=',RA,RB
+         IF(EQ_RB_RAISED.EQ.0.D0.OR.RB.NE.EQ_RB_RAISED) EQ_RB_GIVEN=RB
+         EQ_RB_RAISED=RA
+         RB=RA
+      ENDIF
+      RETURN
+      END SUBROUTINE EQ_RAISE_RB
+!
 !     ***** Calculated Flux Functions from PSIRZ *****
 !
       SUBROUTINE EQCALQ(IERR)
@@ -52,11 +78,7 @@
       ENDIF
       IF(IERR.NE.0) RETURN
 
-      IF(RB.LT.RA) THEN
-         WRITE(6,'(A,1P2E12.4)') &
-              '!! RB.LT.RA: set RB=RA: RA,RB=',RA,RB
-         RB=RA
-      ENDIF
+      CALL EQ_RAISE_RB
 
       CALL EQSETP(IERR)
       IF(IERR.NE.0) RETURN
@@ -72,6 +94,7 @@
       ENDIF
 
       CALL EQSETS_RHO(IERR)
+      IF(IERR.NE.0) RETURN
       CALL EQSETS(IERR)
 !
 !     ----- QQPS: q on the psi-surface grid PSIPS -----
@@ -409,7 +432,8 @@
             NZMAXR.LE.1.OR.NZMAXR.GE.NA) THEN
             WRITE(EQ_ERRMSG,'(A,I0,A,I0,A,I0,A)',IOSTAT=IOS) &
                  'EQCALQP: the top or bottom of a flux surface is at the end of its contour (indices ', &
-                 NZMINR,' and ',NZMAXR,' of ',NA,'); the surface is not a closed curve around the axis'
+                 NZMINR,' and ',NZMAXR,' of ',NA,'); the surface is not a closed curve around the axis;'// &
+                 ' one cause is a wall RB smaller than the plasma radius RA'
             WRITE(6,*) 'XX ',TRIM(EQ_ERRMSG)
             IERR=110
             RETURN
@@ -626,6 +650,13 @@
 !     ----- CALCULATE PLASMA SURFACE -----
 !
       CALL EQCALF(REDGE,ZAXIS,NTHMAX,RSU,ZSU,IERR)
+      IF(IERR.NE.0) THEN
+         WRITE(EQ_ERRMSG,'(A,I0,A)',IOSTAT=IOS) &
+              'EQCALQP: EQCALF could not make the plasma surface (its status ',IERR,')'
+         WRITE(6,*) 'XX ',TRIM(EQ_ERRMSG)
+         IERR=112
+         RETURN
+      ENDIF
 
       RGMIN=RSU(1)
       RGMAX=RSU(1)
@@ -662,7 +693,9 @@
       IMPLICIT COMPLEX*16(C),REAL*8(A,B,D-F,H,O-Z)
       INTEGER, INTENT(OUT) :: IERR
       EXTERNAL EQDERV
-      DIMENSION XA(NTVM),YA(2,NTVM)
+!     YA holds a traced surface (at most NTVM points) or, below MDLEQF 10,
+!     the NTHMAX+1 points of a scaled one.
+      DIMENSION XA(NTVM),YA(2,MAX(NTVM,NTHMP))
       DIMENSION XCHI0(NTVM),XCHI1(NTVM)
       DIMENSION RCHI(NTVM),ZCHI(NTVM),DXCHI(NTVM)
       DIMENSION URCHI(4,NTVM),UZCHI(4,NTVM)
@@ -796,8 +829,19 @@
 !         WRITE(6,'(A,I5,1P3E12.4)') 'NR:',NR,
 !     &        PSIP(NR),PPS(NR),TTS(NR)
 
+!           A surface that is not traced has no data, nor have those
+!           outside it: the run fails, as it does inside the plasma. The
+!           rest of the routine went on with what the arrays held.
             CALL EQMAGS(RINIT,ZINIT,NTVMAX,XA,YA,NA,IERR)
-            IF(IERR.NE.0) GOTO 1000
+            IF(IERR.NE.0) THEN
+               WRITE(EQ_ERRMSG,'(A,I0,A,I0,A,I0,A)',IOSTAT=IOS) &
+                    'EQCALQV: EQMAGS could not trace the flux surface ',NR, &
+                    ' of ',NRMAX,', outside the plasma (its status ',IERR, &
+                    '); a wall RB closer to the plasma or an MDLEQF below 10 avoids it'
+               WRITE(6,*) 'XX ',TRIM(EQ_ERRMSG)
+               IERR=113
+               RETURN
+            ENDIF
 
             SUMS=0.D0
             SUMV=0.D0
@@ -958,7 +1002,6 @@
                ENDDO
             ENDIF
          ENDDO
- 1000    CONTINUE
 !
       ENDIF
 
@@ -995,6 +1038,13 @@
 !      ----- CALCULATE PLASMA SURFACE -----
 !
       CALL EQCALF(REDGE,ZAXIS,NSUMAX,RSU,ZSU,IERR)
+      IF(IERR.NE.0) THEN
+         WRITE(EQ_ERRMSG,'(A,I0,A)',IOSTAT=IOS) &
+              'EQCALQV: EQCALF could not make the plasma surface (its status ',IERR,')'
+         WRITE(6,*) 'XX ',TRIM(EQ_ERRMSG)
+         IERR=112
+         RETURN
+      ENDIF
 !
 !      +++++ CALCULATE WALL DATA +++++
 !
@@ -1329,14 +1379,30 @@
       AVEGR  (1) = FCTR(RHOT(2),RHOT(3),AVEGR  (2),AVEGR  (3))
       AVEGR2 (1) = FCTR(RHOT(2),RHOT(3),AVEGR2 (2),AVEGR2 (3))
 
+      IERRS=0
       CALL SPL1D(PSIP,DVDRHO ,DERIV,UDVDRHO ,NRMAX,0,IERR)
       IF(IERR.NE.0) WRITE(6,*) 'XX SPL1D for DVDRHO: IERR=',IERR
+      IERRS=MAX(IERRS,IERR)
       CALL SPL1D(PSIP,AVEGRR2,DERIV,UAVEGRR2,NRMAX,0,IERR)
       IF(IERR.NE.0) WRITE(6,*) 'XX SPL1D for AVEGRR2: IERR=',IERR
+      IERRS=MAX(IERRS,IERR)
       CALL SPL1D(PSIP,AVEGR  ,DERIV,UAVEGR  ,NRMAX,0,IERR)
       IF(IERR.NE.0) WRITE(6,*) 'XX SPL1D for AVEGR: IERR=',IERR
+      IERRS=MAX(IERRS,IERR)
       CALL SPL1D(PSIP,AVEGR2 ,DERIV,UAVEGR2 ,NRMAX,0,IERR)
       IF(IERR.NE.0) WRITE(6,*) 'XX SPL1D for AVEGR2: IERR=',IERR
+      IERRS=MAX(IERRS,IERR)
+
+!     Without these splines the volume, the cross section and the metric
+!     for BPSD are not of this equilibrium: the caller ends the run.
+      IERR=IERRS
+      IF(IERR.NE.0) THEN
+         WRITE(EQ_ERRMSG,'(A,I0,A)',IOSTAT=IOS) &
+              'EQSETS_RHO: a flux-surface average has no spline (SPL1D status ',IERR, &
+              '): psi of the flux surfaces repeats'
+         WRITE(6,*) 'XX ',TRIM(EQ_ERRMSG)
+         IERR=203
+      ENDIF
 
       RETURN
       END
@@ -1374,6 +1440,7 @@
 !     -----              on magnetic surfaces           -----
 !
       CALL EQMAGS(RINIT,ZINIT,NMAX,XA,YA,NA,IERR)
+      IF(IERR.NE.0) RETURN
 
       FACTOR=2.D0*PI/XA(NA)
       RCHI(1)=RINIT

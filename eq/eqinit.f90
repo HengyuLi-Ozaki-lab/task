@@ -36,6 +36,7 @@
       RR    = 3.D0
       RA    = 1.D0
       RB    = 1.2D0
+      EQ_RB_RAISED = 0.D0
       RKAP  = 1.D0
       RDLT  = 0.D0
 
@@ -570,11 +571,7 @@
          IERR=10
       ENDIF
 
-      IF(RB.LT.RA) THEN
-         WRITE(6,'(A,1P2E12.4)') &
-              '!! RB.LT.RA: set RB=RA: RA,RB=',RA,RB
-         RB=RA
-      ENDIF
+      CALL EQ_RAISE_RB
 
       RETURN
       END SUBROUTINE EQCHEK

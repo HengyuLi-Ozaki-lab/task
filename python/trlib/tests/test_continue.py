@@ -88,6 +88,7 @@ def test_two_calls_ramp_to_each_ripe():
 def test_a_zero_step_continue_keeps_a_pending_ripe():
     # tr_loop with no step leaves at once and sets RIPS = RIPE at its exit (tr/trloop.f90): the next call then had
     # DIPDT 0 and RIP = device%ip from bpsd, and stayed at 2 MA. tr_continue(0) checks and does nothing instead.
+    # (run(0) puts both back since task-web-client #227: test_wall_of_eq.py.)
     with Trlib() as t:
         t.set_param("RIPS", 1.0); t.set_param("RIPE", 2.0)
         t.run(10)

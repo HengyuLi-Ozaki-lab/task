@@ -63,7 +63,7 @@ MODULE eq_param_registry
        NRMAX, NTHMAX, NSUMAX, NSGMAX, NTGMAX, NUGMAX,         &
        NRGMAX, NZGMAX, NPSMAX, NRVMAX, NTVMAX, NPFCMAX,       &
        PSIB, RIPFC, RPFC, ZPFC, WPFC,                         &
-       RBRA
+       RBRA, EQ_RB_RAISED
   IMPLICIT NONE
   PRIVATE
   PUBLIC :: eq_param_set
@@ -157,6 +157,7 @@ CONTAINS
        IF (RA /= 0.0_rkind) RBRA = RB / RA
     CASE ("RB")
        RB = value
+       EQ_RB_RAISED = 0.0_rkind      ! what EQCALQ raised RB from no longer counts (eq_wall_given, equnit.f90)
        IF (RA /= 0.0_rkind) RBRA = RB / RA
     CASE ("RKAP");   RKAP   = value
     CASE ("RDLT");   RDLT   = value

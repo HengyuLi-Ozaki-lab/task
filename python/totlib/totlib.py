@@ -311,9 +311,8 @@ class Tot:
         :class:`~totlib.pipeline.TotPipeline` (L-7a, Python-side)
         instead of inside ``libtotapi.so``.
 
-        ``ntmax=0`` prepares (when a parameter was set) and takes no step, but the loop's exit still sets RIPS = RIPE:
-        a pending current ramp is lost and RIP stays where it was (the ``tr_run(0)`` note in ``tr/tr_api.h``).
-        ``continue_run(0)`` only checks.
+        ``ntmax=0`` prepares (when a parameter was set) and takes no step; a pending current ramp is kept for the
+        next call (the ``tr_run(0)`` note in ``tr/tr_api.h``). ``continue_run(0)`` only checks.
 
         Raises :class:`TotlibInvalidParamError` when TR refuses the inputs or the count (no step was taken; the message says
         why) and :class:`TotlibCalculationFailedError` when the preparation or the loop fails; ``failure`` on either

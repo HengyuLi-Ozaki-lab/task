@@ -714,6 +714,14 @@ class TestEqValidateGridReachesRZero(unittest.TestCase):
                 eq.set_params(**{**_PLATO, "MODELG": modelg})
                 self.assertEqual(self._rb(eq.validate()), [], f"MODELG={modelg}")
 
+    def test_an_unprintable_radius_beyond_the_wall_falls_back_to_a_static_message(self) -> None:
+        """RA 1e100 does not fit the text of a number: "RA=*" told nothing."""
+        with Eq() as eq:
+            eq.set_param("RA", 1.0e100)
+            said = [d.message for d in eq.validate() if d.param == "RB" and "minor radius" in d.message]
+        self.assertEqual(len(said), 1, said)
+        self.assertIn("values unprintable", said[0])
+
     def test_an_unprintable_wall_falls_back_to_a_static_message(self) -> None:
         with Eq() as eq:
             eq.set_params(MODELG=2.0, RB=1.0e30)

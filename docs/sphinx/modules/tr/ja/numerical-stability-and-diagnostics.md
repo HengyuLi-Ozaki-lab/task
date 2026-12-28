@@ -206,7 +206,8 @@ KID 7/8 モード) には 4 個のスカラーが出ます:
   `PROFJ1 = 2`, `PROFJ2 = 0.5` としても 2000 s の履歴は出力した全桁で
   同じ), ピンチを作らない場合 (1, 2, 4 以外の `MDLAD`, または NCLASS)
   での 0 以外の `AV0`, 密度を固定する `MDLEQN = 0` での粒子源
-  (どちらも task-web-client #212), および `MODELG = 9` での `eq:NRMAX` を超える `NRMAX`
+  (どちらも task-web-client #212), `MODELG = 9` で EQ の壁 `eq:RB` が `RA` より小さいか
+  `RR` 以上 ({doc}`parameters`; task-web-client #207), および `MODELG = 9` での `eq:NRMAX` を超える `NRMAX`
   (EQ が計量を返す点は多くても `eq:NRMAX` 点 (既定 50) で, TR は bpsd の
   スプラインで読む; task-web-client #299: 46 点を 92 点にすると
   中心電子温度が 2.6 % 動き, `eq:NRMAX` を 100 にすると 0.3 %;
@@ -226,7 +227,7 @@ KID 7/8 モード) には 4 個のスカラーが出ます:
   ファイルが無い: `MODELG ∈ {3, 5, 7, 8}` の `KNAMEQ` (呼び出し時の作業
   ディレクトリから探す). `MODELG = 8` では TR が設定できない `KNAMEQ2` が空.
 
-`tr_run` は `FILE_MISSING`, `EXTERNAL_DRIVEN` の対, 準中性, 名前どおりには
+`tr_run` は `FILE_MISSING`, `EXTERNAL_DRIVEN` の対, 準中性, EQ の壁 `eq:RB`, 名前どおりには
 使われない 4 つの設定 (`PROFJ1`/`PROFJ2`, `eq:NRMAX` を超える `NRMAX`, `AV0`, `MDLEQN = 0` での粒子源) を
 除いて同じものを拒否します. それらは `validate()` だけが報告します.
 

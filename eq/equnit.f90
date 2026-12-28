@@ -11,6 +11,7 @@
       use eqbpsd
       public eq_init,eq_parm,eq_prof,eq_calc,eq_load,eq_gout
       public eq_calc_inputs,eq_calc_ninputs,eq_bpsd_puts
+      public eq_wall_given,eq_wall_restore
       private
       integer, parameter:: eq_calc_ninputs=16
       contains
@@ -104,21 +105,63 @@
 !     left out: they are not part of the problem that is solved, and wrx
 !     sets Q0 and QA, the same variables, for its own profiles. NTHMAX
 !     moved nothing; it is here because TR checks it against its maximum.
+!     RB is the wall as it was given (eq_wall_given below): that EQ raised
+!     it, or started another solve from it, is no change of the input.
 !-----------------------------------------------------------------------
       function eq_calc_inputs() result(x)
 
-      USE plcomm, only: rkind,RB,MODELG
+      USE plcomm, only: rkind,MODELG
       USE eqcom0_mod
       USE eqcom1_mod
       implicit none
       real(rkind):: x(eq_calc_ninputs)
 !     MODELG: the solve asks only whether it is 5
-      x=[RB,EPSEQ,FRBIN,merge(1.d0,0.d0,MODELG.eq.5),dble(MDLEQC), &
+      x=[eq_wall_given(),EPSEQ,FRBIN,merge(1.d0,0.d0,MODELG.eq.5),dble(MDLEQC), &
          dble(NLPMAX),dble(NRMAX),dble(NTHMAX),dble(NSUMAX), &
          dble(NSGMAX),dble(NTGMAX),dble(NRGMAX),dble(NZGMAX), &
          dble(NPSMAX),dble(NRVMAX),dble(NTVMAX)]
       return
       end function eq_calc_inputs
+!=======================================================================
+!            the wall as it was given
+!-----------------------------------------------------------------------
+!     EQ_RAISE_RB (eqcalq.f90) raises an RB below RA to RA, in a library
+!     after the first solve, and leaves it raised: the solves after it, on
+!     the same plasma, take that wall. The
+!     next case must not: its first solve would be on another grid than
+!     the same input gives in a new process (RA 1.25 twice in TR's
+!     MODELG 9: Q0 2.43050, then 2.43308; task-web-client #229). So the
+!     library's entry points call eq_wall_restore where a new case starts
+!     (eq_run(0), a tr_run that prepares), and eq_wall_given is what a
+!     check of the input asks. The programs eq and tr2 keep the raised one,
+!     and so does a TR case that goes on (tr_api.f90, advance).
+!     An RB that is no longer the raised value was written since, and
+!     stays; so does the raised value itself when it was set (the
+!     registries of EQ, FP and WRX clear EQ_RB_RAISED). Which wall a solve takes is not
+!     changed: a wall inside the plasma still gives the first solve its
+!     grid (k-yoshimi/task#344, question EQ8).
+!-----------------------------------------------------------------------
+      function eq_wall_given() result(rb_given)
+
+      USE plcomm, only: rkind,RB
+      USE eqcom1_mod, only: EQ_RB_GIVEN,EQ_RB_RAISED
+      implicit none
+      real(rkind):: rb_given
+      rb_given=RB
+      if(EQ_RB_RAISED.gt.0.d0.and.RB.eq.EQ_RB_RAISED) &
+           rb_given=EQ_RB_GIVEN
+      return
+      end function eq_wall_given
+
+      subroutine eq_wall_restore
+
+      USE plcomm, only: RB
+      USE eqcom1_mod, only: EQ_RB_RAISED
+      implicit none
+      RB=eq_wall_given()
+      EQ_RB_RAISED=0.d0
+      return
+      end subroutine eq_wall_restore
 !=======================================================================
 !            load equilibrium file
 !-----------------------------------------------------------------------
@@ -145,6 +188,9 @@
          RETURN
       ENDIF
 
+!     The wall is the file's from here on.
+      EQ_RB_RAISED=0.D0
+
       CALL eq_bpsd_init(ierr)
       IF(ierr.NE.0) THEN
          write(6,*) 'XX eq_load: eq_bpsd_init: ierr=',ierr
@@ -152,6 +198,7 @@
       ENDIF
 
       CALL eqcalq(ierr)
+      EQ_RB_RAISED=0.D0
       IF(ierr.NE.0) THEN
          WRITE(6,*) 'XX eq_load: eqcalq: ierr=',ierr
          RETURN

@@ -257,6 +257,11 @@ A name `eq:NAME` (`eq:RB`, `eq:NRMAX`, ...) in `set_param` is set in EQ's regist
 without `tot`; an unknown one is refused, and the next `run` prepares again. A failed `MODELG = 9` solve ends a library
 run with a failure record (`tr_last_error`; see `python/trlib/README.md`).
 
+EQ's wall `eq:RB` is 1.2 m unless set and does not follow `RA`; EQ's grid spans `RR -/+ eq:RB`. Set it for a device of
+another size, 1.1 to 1.2 `RA` where `RR` allows it: with a wall inside the plasma an ITER-size case (`RA` 2.0) fails with
+`EQ_FAILED` 110, and with a wall beyond `RR` the grid reaches R <= 0 (a small device, `RR` 0.7, `RA` 0.18, `BB` 0.3, 0.04 MA: q(0) 2.11 for 2.19; its inputs are in `python/trlib/README.md`).
+`validate()` reports both by the name `eq:RB` and the run goes on (task-web-client #207).
+
 `eq:MDLEQW` (EQ's `MDLEQW`: 0, the default, or 1; the fraction of a value is dropped first, as for every integer
 name, and a value whose integer part is not 0 or 1 is refused) says where the `MODELG = 9` solves start
 EQ's iteration. With 0 every solve starts cold, from a parabolic ψ, and the run is what it was before the name existed,

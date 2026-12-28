@@ -100,7 +100,9 @@ with Eq() as eq:
 `MODELG` の `OUT_OF_RANGE` として報告します. Grad-Shafranov 求解 (`run(mode=0)`.
 ファイル形式以外のすべての `MODELG` はこれで解く) ではさらに次をチェックします:
 
-- 壁がプラズマを囲む: `RB >= RA` (`INCONSISTENT_PAIR`);
+- 壁がプラズマを囲む: `RB >= RA` (`INCONSISTENT_PAIR`). 小さいと最初の求解はプラズマが収まらないグリッドで行われ,
+  そのあと EQ が壁を `RA` まで広げます. 次の `run(0)` は設定した壁から始まります (以前は広げた壁から始まり, 同じ入力で
+  違う結果になった: task-web-client #229);
 - グリッド `RR -/+ RB` が R > 0 に収まる: `RB < RR` (`INCONSISTENT_PAIR`. `RB >= RR` でも
   実行は進むが, 結果が `RB` に依存する. メッセージは収まる壁を示し, `RA >= RR` では収まる壁が
   ないことを示す);

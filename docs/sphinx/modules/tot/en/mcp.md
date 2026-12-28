@@ -100,8 +100,8 @@ counted from the module's preparation, so over an earlier step of the same modul
 `tr:PECTOT`, `tr:PLHTOT`, `tr:NTEQIT`, `tr:TPRST`) at its first step, and `NT`, `T` and the history go on. Every other `tr:` name
 is structural: set after a preparation it makes `continue_run` refuse (the message carries TR's record and names it) and the
 next `run` prepares again. An `eq:` set is refused itself once TR has prepared the case: until the pinned bpsd has
-k-yoshimi/bpsd#7 an EQ grid change after a preparation corrupts memory, so set `eq:` names before the first `run`. `run(0)` takes no step but sets `RIPS = RIPE`, so a ramp set before it is lost; do
-not use it as a smoke test. `continue_run(0)` only checks. See `python/trlib/README.md`, "Continuing a run".
+k-yoshimi/bpsd#7 an EQ grid change after a preparation corrupts memory, so set `eq:` names before the first `run`. `run(0)` takes no step
+and leaves a ramp set before it to the next call. `continue_run(0)` only checks. See `python/trlib/README.md`, "Continuing a run".
 
 ## Usage examples
 

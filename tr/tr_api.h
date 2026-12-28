@@ -104,10 +104,12 @@ int tr_init(void);
    the current of the failed step or of the step before it. Under MODELG 3, 5 and 8 the preparation takes
    the whole device (RR, RA, BB, RKAP, RDLT, RIPS, RIPE) from the equilibrium file, and it stays after the call,
    failed or not: set it again for a run under another MODELG.
-   tr_run(0) prepares (when a parameter was set) and takes no step, but the loop's exit still sets RIPS = RIPE: a
-   current ramp pending at that point is lost, and RIP stays where the preparation or the last step left it
-   (RIPS 1, RIPE 2: tr_run(0) then tr_run(10) ends at 1.0 MA, not 2.0; tr2's R with NTMAX = 0 runs the same path).
-   tr_run's behaviour is kept as it is; tr_continue(0) does not do this. */
+   tr_run(0) prepares (when a parameter was set), takes no step and leaves RIPS and RIPE as they were: the next call
+   makes the ramp. (Until task-web-client #227 the loop's exit set RIPS = RIPE here too and the ramp was lost: RIPS 1,
+   RIPE 2, tr_run(0) then tr_run(10) ended at 1.0 MA. tr2's R with NTMAX = 0 still does that.)
+   A second preparation under MODELG 3, 5 or 8 is not the first one again: the start profiles are made with TR's own
+   device before the file is read, and after the first run that device is the file's. Set the seven above again for the
+   same result (ITER01, 20 steps: WPT 0.35 % apart without that, 1.3e-11 with it). */
 int tr_run(int ntmax);
 /* tr_set_param and tr_set_param_str return TR_ERR_INVALID for a name of
  * more than 64 characters, and tr_set_param_str for a value of more than
@@ -186,7 +188,9 @@ int tr_validate(tr_diag_entry_t* diag, int diag_cap, int* ndiag_out);
    which then stands at step 0 without rows; a smaller count runs it);
    code: the Fortran status; msg: "nt=<step> t=<time> s: <what failed>", cut at
    127 characters; for EQ_FAILED the text ends with EQ's own reason (EQ_ERRMSG)
-   when EQ set one.
+   when EQ set one; under MODELG 9, where the given wall eq:RB is below RA, a failure
+   in the first iteration of the q-scaling starts with "wall eq:RB <m> < RA <m>: " (EQ
+   raises the wall to RA after the solve of that iteration).
    Cleared at the start of every tr_run and tr_continue. Returns 0 always. */
 int tr_last_error(tr_diag_entry_t* e);
 
@@ -317,8 +321,8 @@ int tr_history_get(const char* name, double* buf, int n, int* got);
       - with experimental data (MDLUF 1 and 3) a count that goes past the last step they allow, as tr_run: the loop
         reads the data at each step's time.
      TR_ERR_NOT_INIT before tr_init. TR_ERR_CALC_FAILED when the loop fails, with its record, as tr_run.
-     tr_continue(0) makes these checks and does nothing else: no loop (its exit would set RIPS = RIPE, and a RIPE
-     set before the call would be lost), and the control sets stay pending for the next call.
+     tr_continue(0) makes these checks and does nothing else: no loop, and the control sets stay pending for the
+     next call.
    tr_param_class: 1 for a control parameter, 0 for a structural one (a name tr_set_param or tr_set_param_str
      takes, or any eq: name), -1 for a name they do not know; the name is read as tr_set_param reads it, its
      subscript parsed but not range-checked. Callable before tr_init. */
