@@ -130,7 +130,8 @@ EQ's own codes 102 and 103 (`EQAXIS`), 110 (a flux-surface extremum at the edge 
 (`EQMAGS` could not trace the surface in the loop, or the edge surface) come with a reason in EQ's `EQ_ERRMSG`
 (`libtrapi.so` does not export `eq_last_error`): an `EQ_FAILED` record appends it to `detail` as `<where>: <EQ's
 reason>` when EQ set one (EQCALC's codes may leave it empty). Where the wall EQ was given (`eq:RB`, 1.2 m unless set) is
-inside the plasma, a failed solve's `detail` starts with it, `wall eq:RB 1.200 < RA 2.000: <where>: ...` (#207). The message of `tr_last_error` is cut at 127
+inside the plasma, the `detail` of a failure in the first solve of a preparation starts with it, `wall eq:RB 1.200 < RA
+2.000: <where>: ...` (#207); EQ raises the wall to `RA` after that solve. The message of `tr_last_error` is cut at 127
 characters, so a long reason is cut there.
 
 `tr_mcp` puts the record in the error string of a failed `run`: `... [failure: kind=EQ_FAILED code=102 nt=600
@@ -344,16 +345,17 @@ next `run` prepare again. Two kinds of `eq:` name are refused (`TrlibParamError`
   so `eq:` names are set before the process's first preparation attempt (a `run` that `tr_run`'s own checks refuse
   before `tr_prep` does not count). This guard comes off with the `NRMAX` guard below.
 
-**EQ's wall.** Under `MODELG` 9 EQ takes its grid from its own wall `eq:RB` (`RR` -/+ `eq:RB`), which is 1.2 m unless set
-and does not follow `RA`: set it for a device of another size, 1.1 to 1.2 `RA` where `RR` allows it. With `eq:RB` below
-`RA` the first solve is made on a grid that the plasma does not fit in; EQ then raises the wall to `RA`, for the rest of
-that run. Measured with the default wall: an ITER-size case (`RR` 6.2, `RA` 2.0) fails with `EQ_FAILED` 110 and runs with
-`eq:RB` 1.9 to 2.4; a small device (`RR` 0.7, `RA` 0.18, `RKAP` 1.9, `RDLT` 0.4, `BB` 0.3, 0.04 MA, electrons and
-deuterons of 0.05e20 m^-3 and 0.2 keV, 10 steps of 0.1 ms), whose grid then reaches R <= 0, gives q(0) 2.11 for 2.19 with
-0.216. The next `run` that prepares starts from the wall as it was given (task-web-client #229; it used to start from the
-raised one, and the same input gave q(0) 2.43308 after 2.43050). A file run (`MODELG` 3, 5 or 8) is the exception: it
-gives EQ the file's own wall, which a `MODELG` 9 case after it keeps; open a new process for such a case. Which wall EQ should take under `MODELG` 9 is a question
-to the TASK developers (k-yoshimi/task#344, EQ8).
+**EQ's wall.** Under `MODELG` 9 EQ takes its grid from its own wall `eq:RB` (`RR` -/+ `eq:RB`), which is 1.2 m unless
+set and does not follow `RA`: set it for a device of another size, 1.1 to 1.2 `RA` where `RR` allows it. With `eq:RB`
+below `RA` the first solve is made on a grid that the plasma does not fit in; EQ then raises the wall to `RA`, for the
+rest of that run. Measured with the default wall: an ITER-size case (`RR` 6.2, `RA` 2.0) fails with `EQ_FAILED` 110 and
+runs with `eq:RB` 1.9 to 2.4; a small device (`RR` 0.7, `RA` 0.18, `RKAP` 1.9, `RDLT` 0.4, `BB` 0.3, 0.04 MA, electrons
+and deuterons of 0.05e20 m^-3 and 0.2 keV with 0.005e20 m^-3 and 0.05 keV at the edge, 10 steps of 0.1 ms), whose grid
+then reaches R <= 0, gives q(0) 2.11 for 2.19 with 0.216. The next `run` that prepares starts from the wall as it was
+given (task-web-client #229; it used to start from the raised one, and the same input gave q(0) 2.43308 after 2.43050).
+A file run (`MODELG` 3, 5 or 8) is the exception: it gives EQ the file's own wall, which a `MODELG` 9 case after it on
+the same handle keeps; open a new handle for such a case. Which wall EQ should take under `MODELG` 9 is a question to
+the TASK developers (k-yoshimi/task#344, EQ8).
 
 `tr_run` also refuses (`TrlibParamError`, one `XX tr_run: eq:NAME` line) and `validate()` reports an EQ mesh size above
 the compile-time maximum of EQ's arrays: the ten that `eq_validate` checks (`eq:NSGMAX`, `NTGMAX`, `NUGMAX` 128;

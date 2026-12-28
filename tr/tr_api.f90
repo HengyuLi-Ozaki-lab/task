@@ -2398,12 +2398,13 @@ CONTAINS
   !  - AV0 other than 0 where no pinch is built from it: MDLAD 1, 2 and 4 build one, MDLAD 3 sets it to 0, and with
   !    NCLASS the MDLAD models are skipped (tr/trcoef_adhoc.f90).
   !  - A particle source (MDLPSC 1 with a PSCTOT other than 0) with MDLEQN 0: no density equation takes it.
-  !  - EQ's wall (eq:RB, 1.2 m unless set) inside the plasma, or beyond RR, with MODELG 9 (task-web-client #207). EQ takes
-  !    its grid from its own wall, not from the RA + 0.1 TR hands bpsd (which it should take is k-yoshimi/task#344, EQ8).
-  !    Inside the plasma, the first solve is made on a grid that the plasma does not fit in and EQ then raises the wall to
-  !    RA. Measured: RA 1.25 and 1.5 complete (Q0 0.05 and 0.9 % from a wall at RA + 0.1), an ITER-size case with RA 2.0
-  !    fails with EQ_FAILED 110. Beyond RR the grid reaches R <= 0: RR 0.7, RA 0.18 at 0.04 MA gives Q0 2.11, with a
-  !    wall at 1.2 RA 2.19. A wall on the plasma edge (TR's defaults, RA 1.2) is not reported, as eq_validate does not either.
+  !  - EQ's wall (eq:RB, 1.2 m unless set) inside the plasma, or beyond RR, with MODELG 9 (task-web-client #207). EQ
+  !    takes its grid from its own wall, not from the RA + 0.1 TR hands bpsd (which it should take is
+  !    k-yoshimi/task#344, EQ8). Inside the plasma, the first solve is made on a grid that the plasma does not fit in
+  !    and EQ then raises the wall to RA. Measured: RA 1.25 and 1.5 complete (Q0 0.05 and 0.9 % from a wall at RA +
+  !    0.1), an ITER-size case with RA 2.0 fails with EQ_FAILED 110. Beyond RR the grid reaches R <= 0: the small
+  !    device of python/trlib/README.md (RR 0.7, RA 0.18, BB 0.3) gives Q0 2.11, with a wall at 1.2 RA 2.19. A wall on
+  !    the plasma edge (TR's defaults, RA 1.2) is not reported, as eq_validate does not either.
   ! Same contract as mesh_violation: appends (name, code, message) to the lists.
   !-------------------------------------------------------------------
   SUBROUTINE reported_only_settings(nviol, vnames, vcodes, vmsgs)
@@ -2434,7 +2435,7 @@ CONTAINS
     IF (MODELG == 9) THEN
        IF (eq_wall_given() < RA) THEN
           CALL add("eq:RB", "EQ's wall "//TRIM(f3(eq_wall_given()))//" is inside the plasma (RA "//TRIM(f3(RA))// &
-               "): the MODELG 9 solve can fail or be off; set eq:RB above RA before the first run")
+               "): a solve can fail or be off; set eq:RB above RA before any run")
        ELSE IF (eq_wall_given() >= RR) THEN
           CALL add("eq:RB", "EQ's grid RR -/+ eq:RB reaches R <= 0 (RR "//TRIM(f3(RR))//", eq:RB "// &
                TRIM(f3(eq_wall_given()))//") with MODELG 9; set eq:RB between RA and RR")

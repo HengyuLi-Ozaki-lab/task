@@ -128,7 +128,7 @@ def test_a_failed_re_solve_does_not_name_it():
 def test_a_wall_just_inside_the_plasma_is_told_from_the_radius():
     """1.2004 against 1.2: three decimals gave "1.200 is inside the plasma (RA 1.200)"."""
     out, = _child("t = Trlib(); t.set_param('MODELG', 9); t.set_param('RA', 1.2004); findings(t)", tag="VAL")
-    assert "1.200 " in out and "1.2004" in out
+    assert "1.200 " in out and "1.2004" in out and "before any run" in out      # and the text is not cut
 
 
 def test_a_failure_with_the_wall_outside_the_plasma_does_not_name_it():

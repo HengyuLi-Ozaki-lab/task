@@ -375,6 +375,24 @@ except WrxlibError: pass""")
     assert got["Q0"] == pytest.approx(_mono(ra, "tr.run(2)", first="pass")["Q0"], rel=1e-6)
 
 
+@needs_mono
+def test_a_wall_of_zero_after_a_raised_one_is_told_as_zero():
+    """0 is also the mark for "not raised": the wall of the case before came back in its place."""
+    said = _child("""
+from eqlib import Eq
+from wrxlib import Wrxlib
+from wrxlib.errors import WrxlibError
+def prepare(rb):
+    wrx.set_param("RA", 1.5); wrx.set_param("RB", rb)
+    try: wrx.run(0)
+    except WrxlibError: pass
+with Eq() as eq, Wrxlib() as wrx:
+    prepare(1.2); prepare(0.0)
+    dump([d.message for d in eq.validate() if d.param == "RB"])
+""", mono=True)
+    assert len(said) == 1 and "RB=0.000" in said[0], said
+
+
 _OPEN = {"eq": "Eq()", "fp": "from fplib import Fplib; other = Fplib()", "ti": "from tilib import Tilib; other = Tilib()",
          "wrx": "from wrxlib import Wrxlib; other = Wrxlib()"}
 

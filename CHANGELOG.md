@@ -10,13 +10,13 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
-- **TR library: `validate()` reports EQ's wall under `MODELG` 9, and a failed solve names it** (task-web-client #207).
+- **TR library: `validate()` reports EQ's wall under `MODELG` 9, and a failed first solve names it** (task-web-client #207).
   EQ takes its grid from its own wall `eq:RB`, 1.2 m unless set, and not from the `RA` + 0.1 that TR hands bpsd. A
   finding named `eq:RB` now says that the wall is inside the plasma (`eq:RB` below `RA`), or that EQ's grid reaches
-  R <= 0 (`eq:RB` not below `RR`). It is reported only: the run goes on as before. The record of a failed solve starts
-  with `wall eq:RB 1.200 < RA 2.000:` where the first of these holds; an ITER-size case with the default wall said
-  `EQ_FAILED` 110 and a text that was cut before the cause. Which wall EQ should take is a question to the TASK
-  developers (k-yoshimi/task#344, EQ8), so no default changes.
+  R <= 0 (`eq:RB` not below `RR`). It is reported only: the run goes on as before. The record of a preparation whose
+  first solve fails starts with `wall eq:RB 1.200 < RA 2.000:` where the first of these holds; an ITER-size case with
+  the default wall said `EQ_FAILED` 110 and a text that was cut before the cause. Which wall EQ should take is a question
+  to the TASK developers (k-yoshimi/task#344, EQ8), so no default changes.
 
 - **TR and FP: a run says how many of its steps, and of its equilibrium solves, did not converge** (task-web-client
   #249, #213; `tr_last_warning`, `fp_last_warning`, `tot_last_warning`; `warnings()` of `Trlib`, `Fplib` and `Tot`;
@@ -807,7 +807,7 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   (`MODELG` 9, `RA` 1.25: q(0) 2.43050, then 2.43308; `RA` 1.0 after 1.5: 1.36790 for 1.37362). `eq_run(0)` and a
   `tr_run` that prepares now start from the wall as it was given, and `validate()` of both reads that one. The first run
   of a process gives what it gave. Not covered: a file run (`MODELG` 3, 5 or 8) gives EQ the file's own wall, and a
-  `MODELG` 9 case after it keeps that one. The programs `eq` and `tr2` keep the raised wall.
+  `MODELG` 9 case after it on the same handle keeps that one. The programs `eq` and `tr2` keep the raised wall.
 - **EQ: a flux surface outside the plasma that could not be traced fails the run** (task-web-client #229). With `MDLEQF` 10
   or above `EQCALQV` left its loop without a word: a new process then stopped with another message ("the flux-surface grid
   is degenerate"), or, where the outermost surface alone was not traced, returned a success with q 0 there; after a good

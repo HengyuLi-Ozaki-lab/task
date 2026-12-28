@@ -21,7 +21,10 @@
 !
 !     Called by EQCALQ, after a solve, and by EQCHEK, after a namelist.
 !     What the wall was is kept for the next case (eq_wall_given,
-!     equnit.f90); raised twice in one case, the first counts.
+!     equnit.f90); raised twice in one case, the first counts. A namelist
+!     that sets RB to what it was raised to is not told from one that
+!     leaves it (EQCHEK): only the programs read RB so, and they keep the
+!     raised wall.
 !
       SUBROUTINE EQ_RAISE_RB
 
@@ -32,7 +35,7 @@
       IF(RB.LT.RA) THEN
          WRITE(6,'(A,1P2E12.4)') &
               '!! RB.LT.RA: set RB=RA: RA,RB=',RA,RB
-         IF(RB.NE.EQ_RB_RAISED) EQ_RB_GIVEN=RB
+         IF(EQ_RB_RAISED.EQ.0.D0.OR.RB.NE.EQ_RB_RAISED) EQ_RB_GIVEN=RB
          EQ_RB_RAISED=RA
          RB=RA
       ENDIF
