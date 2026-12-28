@@ -130,8 +130,8 @@ EQ's own codes 102 and 103 (`EQAXIS`), 110 (a flux-surface extremum at the edge 
 (`EQMAGS` could not trace the surface in the loop, or the edge surface) come with a reason in EQ's `EQ_ERRMSG`
 (`libtrapi.so` does not export `eq_last_error`): an `EQ_FAILED` record appends it to `detail` as `<where>: <EQ's
 reason>` when EQ set one (EQCALC's codes may leave it empty). Where the wall EQ was given (`eq:RB`, 1.2 m unless set) is
-inside the plasma, the `detail` of a failure in the first solve of a preparation starts with it, `wall eq:RB 1.200 < RA
-2.000: <where>: ...` (#207); EQ raises the wall to `RA` after that solve. The message of `tr_last_error` is cut at 127
+inside the plasma, the `detail` of a failure in the first iteration of the q-scaling starts with it, `wall eq:RB
+1.200 < RA 2.000: <where>: ...` (#207); EQ raises the wall to `RA` after the solve of that iteration. The message of `tr_last_error` is cut at 127
 characters, so a long reason is cut there.
 
 `tr_mcp` puts the record in the error string of a failed `run`: `... [failure: kind=EQ_FAILED code=102 nt=600

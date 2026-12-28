@@ -19,7 +19,8 @@
 !
 !     ***** A wall inside the plasma is raised to it *****
 !
-!     Called by EQCALQ, after a solve, and by EQCHEK, after a namelist.
+!     Called by EQCALQ, after a solve, and by EQCHEK, after a namelist
+!     and in WRX's preparation.
 !     What the wall was is kept for the next case (eq_wall_given,
 !     equnit.f90); raised twice in one case, the first counts. A namelist
 !     that sets RB to what it was raised to is not told from one that

@@ -314,7 +314,7 @@ CONTAINS
       CHARACTER(LEN=*), INTENT(IN) :: what
       CHARACTER(LEN=96) :: detail
       WRITE(detail,'(A,I0,A,A)') 'tr_set_metric q-scaling, iteration ',it,': ',what
-      IF(it.EQ.1) THEN      ! the first solve is the one made with the wall as it was given: EQ raises it after that
+      IF(it.EQ.1) THEN      ! its solve is the one made with the wall as it was given: EQ raises it after that
          CALL tr_eq_solve_failure(code,0,t,TRIM(detail))
       ELSE
          CALL tr_failure_record(TRF_EQ_FAILED,code,0,t,detail)

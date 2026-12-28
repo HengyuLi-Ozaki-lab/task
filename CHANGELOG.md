@@ -13,8 +13,9 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **TR library: `validate()` reports EQ's wall under `MODELG` 9, and a failed first solve names it** (task-web-client #207).
   EQ takes its grid from its own wall `eq:RB`, 1.2 m unless set, and not from the `RA` + 0.1 that TR hands bpsd. A
   finding named `eq:RB` now says that the wall is inside the plasma (`eq:RB` below `RA`), or that EQ's grid reaches
-  R <= 0 (`eq:RB` not below `RR`). It is reported only: the run goes on as before. The record of a preparation whose
-  first solve fails starts with `wall eq:RB 1.200 < RA 2.000:` where the first of these holds; an ITER-size case with
+  R <= 0 (`eq:RB` not below `RR`). It is reported only: the run goes on as before. The record of a failure
+  in the first iteration of the q-scaling starts with `wall eq:RB 1.200 < RA 2.000:` where the first of these holds; an
+  ITER-size case with
   the default wall said `EQ_FAILED` 110 and a text that was cut before the cause. Which wall EQ should take is a question
   to the TASK developers (k-yoshimi/task#344, EQ8), so no default changes.
 

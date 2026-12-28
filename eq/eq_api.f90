@@ -686,8 +686,8 @@ CONTAINS
        ! inside the function whose whole purpose is returning
        ! diagnostics instead of crashing. On overflow substitute a
        ! static message (kept LEN-safe and still naming the check).
-       WRITE(msgbuf, '(A,F0.3,A,F0.3,A)', IOSTAT=ios) &
-            "wall radius RB=", RB, " < minor radius RA=", RA, &
+       WRITE(msgbuf, '(5A)', IOSTAT=ios) &
+            "wall radius RB=", TRIM(f3(RB)), " < minor radius RA=", TRIM(f3(RA)), &
             " (the solver can abort or give a wrong equilibrium)"
        IF (ios /= 0) msgbuf = &
             "wall radius RB < minor radius RA (the solver can abort or give a wrong equilibrium; values unprintable)"

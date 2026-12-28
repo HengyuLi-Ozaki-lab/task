@@ -189,8 +189,8 @@ int tr_validate(tr_diag_entry_t* diag, int diag_cap, int* ndiag_out);
    code: the Fortran status; msg: "nt=<step> t=<time> s: <what failed>", cut at
    127 characters; for EQ_FAILED the text ends with EQ's own reason (EQ_ERRMSG)
    when EQ set one; under MODELG 9, where the given wall eq:RB is below RA, a failure
-   of the first solve of a preparation starts with "wall eq:RB <m> < RA <m>: " (EQ
-   raises the wall to RA after that solve).
+   in the first iteration of the q-scaling starts with "wall eq:RB <m> < RA <m>: " (EQ
+   raises the wall to RA after the solve of that iteration).
    Cleared at the start of every tr_run and tr_continue. Returns 0 always. */
 int tr_last_error(tr_diag_entry_t* e);
 
