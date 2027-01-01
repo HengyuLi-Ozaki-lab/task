@@ -353,11 +353,7 @@ OBJ_CORE_PIC=$(addprefix $(OBJDIR_PIC)/, $(SRCS_CORE:.f90=.o))
 # Enforce the dependency order so -j builds don't race (mirrors the bpsd block
 # above). The PIC path has no per-file rules, so without these `make -j
 # libtrapi.so` can compile a consumer before trlib.mod / trcoll.mod exist.
-# These rules order the modules named in them and nothing else: a -j build
-# of the PIC tree from clean still fails on a module no rule orders
-# (measured, `make -C tr -j8 libtrapi.so`, one run each: trcom0.mod on
-# a5634697, which has none of these rules, and trcomm_const.mod with
-# them).  CI and task-web's build are sequential.
+# These rules order the modules named in them; TR_USES, below, has the others.
 $(OBJDIR_PIC)/trlib.o               : $(OBJDIR_PIC)/trcomm.o
 # The PIC block had no rule tying trcomm.o to its submodule SOURCES, while the
 # non-PIC block has had one since forever ($(OBJDIR)/trcomm.o, below).  Without
@@ -614,6 +610,49 @@ tr_api_check_all: tr_api_check tr_api_check_so $(TR_API_NEG_BIN)
 	@echo "Phase L-6 tr_api_check_all: running negative tests ..."
 	@$(TR_API_NEG_BIN)
 	@echo "Phase L-6 tr_api_check_all OK: smoke/param/run/run_so/negative"
+
+# ---------------------------------------------------------------------
+# Which of TR's objects need which, for $(OBJDIR) and $(OBJDIR_PIC) alike: a source that USEs a module, or INCLUDEs a
+# file, is compiled again after it. Without an entry here a changed module leaves its user as it was compiled, with the
+# old constants and array sizes, and the build still ends well (task-web-client #220). Add a line with a new USE of one
+# of TR's modules; $(1) is the object directory.
+# ---------------------------------------------------------------------
+TRCOMM_PARTS=trcom0 trcom1 trcomm_const trcomm_param trcomm_ctrl trcomm_mtx trcomm_profile trcomm_globals trcomm_nf
+# Every other source USEs TRCOMM, but for these.
+TR_NO_TRCOMM=$(TRCOMM_PARTS) trcomm trcdbm trfailure trhelp tr_state cytran/cytran_mod nclass/write_mod
+TR_ON_TRCOMM=$(filter-out $(TR_NO_TRCOMM), $(basename $(SRCM) $(SRCS) $(SRCS_API) $(SRC2D) $(SRC3S) $(SRCNC) $(SRCCYT)) trmain)
+define TR_USES
+$(patsubst %,$(1)/%.o,$(filter-out trcom0 trcomm_const,$(TRCOMM_PARTS))): $(1)/trcom0.o
+$(1)/trcomm_param.o: $(1)/trcomm_const.o
+$(1)/trcomm_nf.o: $(1)/trcomm_ctrl.o
+$(1)/trcomm.o: $(patsubst %,$(1)/%.o,$(TRCOMM_PARTS))
+$(patsubst %,$(1)/%.o,$(TR_ON_TRCOMM)): $(1)/trcomm.o
+$(1)/cytran/tr_cytran_mod.o: $(1)/cytran/cytran_mod.o
+$(1)/libmmm7_1/modmmm7_1.o: $(1)/libmmm7_1/w20mod.o
+$(1)/trncls.o: nclass/pamx_mi.inc nclass/pamx_ms.inc nclass/pamx_mz.inc
+$(1)/tritg.o: trglf.inc
+$(1)/trmodels.o: $(addprefix $(1)/,mmm95/mmm95.o libmmm7_1/modmmm7_1.o mbgb/mixed_Bohm_gyro_Bohm.o)
+$(1)/trcoef_turbulence.o: $(addprefix $(1)/,trcdbm.o trmodels.o)
+$(1)/trcoef.o: $(addprefix $(1)/,trcoef_turbulence.o trcoef_neoclassical.o trcoef_resistivity.o trcoef_adhoc.o)
+$(1)/tradat.o $(1)/trcalc.o: $(1)/cytran/tr_cytran_mod.o
+$(1)/trprof.o: $(1)/trcoef_resistivity.o
+$(1)/trmetric.o: $(1)/trbpsd.o
+$(1)/trufile.o: $(1)/trmetric.o
+$(1)/trprep.o: $(addprefix $(1)/,tr_dump_state.o trbpsd.o trmetric.o trprof.o)
+$(1)/trexec.o: $(addprefix $(1)/,trcoef_neoclassical.o trrslt_files.o)
+$(1)/trrslt_globals.o: $(1)/trexec.o
+$(1)/trrslt_print.o: $(addprefix $(1)/,trparm.o trrslt_files.o)
+$(1)/trloop.o: $(addprefix $(1)/,trbpsd.o trregress.o)
+$(1)/tr_param_registry.o: $(1)/tr_state.o
+$(1)/tr_api.o: $(addprefix $(1)/,tr_param_registry.o tr_state.o trbpsd.o trinit.o trloop.o trprep.o)
+endef
+$(eval $(call TR_USES,$(OBJDIR)))
+$(eval $(call TR_USES,$(OBJDIR_PIC)))
+# The graphics and the menu are only in tr2.
+$(OBJDIR)/trgout.o: $(OBJDIR)/trfile.o
+$(OBJDIR)/trgram.o: $(OBJDIR)/trcoef_neoclassical.o $(OBJDIR)/trcoef_resistivity.o
+$(OBJDIR)/trmenu.o: $(addprefix $(OBJDIR)/,trfile.o trfout.o trgout.o trloop.o trparm.o trprep.o trview.o)
+$(OBJDIR)/trmain.o: $(addprefix $(OBJDIR)/,trinit.o trmenu.o trparm.o)
 
 $(OBJDIR)/trcomm_const.o   : trcomm_const.f90
 $(OBJDIR)/trcomm_param.o   : trcomm_param.f90 trcomm_const.f90 trcom0.f90
