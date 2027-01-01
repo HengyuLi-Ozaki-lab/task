@@ -3,7 +3,8 @@
 gfortran leaves no record of them, and where one is missing a change of a module leaves its user as it was compiled, with
 the old constants and array sizes, and the build still ends well: with RKEV doubled in trcomm_const.f90 an incremental
 ``make -C tr libtrapi.so`` left the stored energy at 1.94 MJ, where a full build gives 3.87 MJ (task-web-client #220).
-What make knows is read from ``make -pn``, which builds nothing.
+What make knows is read from ``make -pn``, which builds nothing; the makes of the other modules, which it would enter in a
+tree that is not built, are left out (``MAKE=:``).
 """
 from __future__ import annotations
 
@@ -26,8 +27,8 @@ def _without_suffix(name: str) -> str:
 
 @lru_cache(maxsize=None)
 def _prerequisites() -> dict[str, frozenset[str]]:
-    run = subprocess.run(["make", "-pn", "tr2", "obj/tr_api.o", "libtrapi.so"], cwd=TR, text=True,
-                         errors="replace", env={**os.environ, "LC_ALL": "C"}, capture_output=True, timeout=60)
+    run = subprocess.run(["make", "-pn", "MAKE=:", "tr2", "obj/tr_api.o", "libtrapi.so"], cwd=TR, text=True,
+                         errors="replace", env={**os.environ, "LC_ALL": "C", "MAKEFLAGS": ""}, capture_output=True, timeout=60)
     found: dict[str, set[str]] = {}
     for line in run.stdout.splitlines():
         rule = re.match(r"([^#\s=:]+):(?!=)\s*(.*)$", line)
