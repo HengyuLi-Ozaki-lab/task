@@ -144,12 +144,18 @@ $(LIB_MTX):
 	(cd ../pl; make noequlib.o)
 ../eq/libeq.a:
 	(cd ../eq; make libeq.a)
-TR_SOURCES := $(wildcard ../tr/*.f90 ../tr/*.h)
-# The delegated TR targets depend on TR's sources (TR_SOURCES), so that a change there makes TR's own make
-# run (it decides what to rebuild): an existing libtr2.a, libtrapi.so or tr_api.o would otherwise stop it, and tot
-# would compile tot_api.f90 against an old tr_api.mod or link an old solver.
-../tr/libtr2.a: $(TR_SOURCES)
-	(cd ../tr; make libtr2.a)
+# TR's own make runs for each of the delegated TR targets (FORCE) and decides what to rebuild: it knows its nested
+# sources (cytran, nclass, mbgb), its includes and which object USEs which of its modules. An existing libtr2.a,
+# libtrapi.so or tr_api.o would otherwise stop it, and tot would compile tot_api.f90 against an old tr_api.mod or link an
+# old solver. Where TR's make changes nothing the target keeps its time, and nothing here is compiled or linked again.
+FORCE:
+# Under `make -j` the recipes here run one at a time: most of them are another module's make, and two in one directory
+# (libtr2.a and obj/tr_api.o, or eq's from here and from tr) would write the same objects and .mod files. TR's make
+# gets -j1 too: it goes into eq, pl and lib in turn. The other modules' Makefiles do not list which object needs which
+# .mod file, so a tree with nothing built yet is built without -j.
+.NOTPARALLEL:
+../tr/libtr2.a: FORCE
+	(cd ../tr; make -j1 libtr2.a)
 ../dp/libdp.a:
 	(cd ../dp; make libdp.a)
 ../wrx/libwr.a:
@@ -175,7 +181,7 @@ libs:
 	(cd ../pl; make noeqlib.o)
 	(cd ../pl; make noequlib.o)
 	(cd ../eq; make libeq.a)
-	(cd ../tr; make libtr2.a)
+	(cd ../tr; make -j1 libtr2.a)
 	(cd ../dp; make libdp.a)
 	(cd ../wrx; make libwr.a)
 	(cd ../wmx; make libwm.a)
@@ -261,9 +267,9 @@ $(TOT_API_PARAM_BIN): $(TOT_API_PARAM_O) $(OBJ_API) $(TOT_STATIC_STUBS_OBJ) $(TO
 # Each per-module registry .o / api .o / state .o is built by the
 # owning module's Makefile (part of its SRCS_API target). Delegate so
 # that `make tot_api_check` from a clean tree is self-bootstrapping.
-# tot_param_registry.f90 USEs tr_param_registry (tr_param_note_external_set): see TR_SOURCES above.
-../tr/obj/tr_param_registry.o: $(TR_SOURCES)
-	(cd ../tr; make obj/tr_param_registry.o)
+# tot_param_registry.f90 USEs tr_param_registry (tr_param_note_external_set): see FORCE above.
+../tr/obj/tr_param_registry.o: FORCE
+	(cd ../tr; make -j1 obj/tr_param_registry.o)
 ../fp/obj/fp_param_registry.o:
 	(cd ../fp; make obj/fp_param_registry.o)
 ../ti/ti_param_registry.o:
@@ -285,11 +291,11 @@ $(TOT_API_PARAM_BIN): $(TOT_API_PARAM_O) $(OBJ_API) $(TOT_STATIC_STUBS_OBJ) $(TO
 	(cd ../eq; make eq_api_common.o)
 ../eq/eq_api.o:
 	(cd ../eq; make eq_api.o)
-../tr/obj/tr_state.o: $(TR_SOURCES)
-	(cd ../tr; make obj/tr_state.o)
-# tot_api.f90 USEs tr_api's names (tr_get_scalar, tr_history_*): see TR_SOURCES above.
-../tr/obj/tr_api.o: $(TR_SOURCES)
-	(cd ../tr; make obj/tr_api.o)
+../tr/obj/tr_state.o: FORCE
+	(cd ../tr; make -j1 obj/tr_state.o)
+# tot_api.f90 USEs tr_api's names (tr_get_scalar, tr_history_*): see FORCE above.
+../tr/obj/tr_api.o: FORCE
+	(cd ../tr; make -j1 obj/tr_api.o)
 ../ti/ti_state.o:
 	(cd ../ti; make ti_state.o)
 ../ti/ti_api.o:
@@ -336,6 +342,8 @@ veryclean: clean
 totmain.o: totmain.f90 totregress.o
 totmenu.o: totmenu.f90
 totregress.o: totregress.f90
+# these three USE TR's modules
+totmain.o totmenu.o totregress.o: ../tr/libtr2.a
 
 # Phase L-2 C ABI sources (independent of any *COMM at this stage).
 tot_state.o : tot_state.f90
@@ -449,7 +457,7 @@ $(OBJDIR_PIC)/tot_api.o            : tot_api.f90 \
                                      $(OBJDIR_PIC)/tot_param_registry.o \
                                      ../tr/libtrapi.so ../ti/libtiapi.so \
                                      ../fp/libfpapi.so ../wrx/libwrxapi.so
-$(OBJDIR_PIC)/totregress.o         : totregress.f90
+$(OBJDIR_PIC)/totregress.o         : totregress.f90 ../tr/libtrapi.so
 $(OBJDIR_PIC)/tot_graphics_stubs.o : tot_graphics_stubs.f90
 $(OBJDIR_PIC)/tot_is_mono.o        : tot_is_mono.f90
 $(OBJDIR_PIC)/tot_is_mono_mono.o   : tot_is_mono_mono.f90
@@ -480,8 +488,8 @@ $(OBJDIR_PIC)/tot_is_mono_mono.o   : tot_is_mono_mono.f90
 # Makefile — tot only needs the final .so.
 ../eq/libeqapi.so:
 	(cd ../eq; $(MAKE) libeqapi.so)
-../tr/libtrapi.so: $(TR_SOURCES)
-	(cd ../tr; $(MAKE) libtrapi.so)
+../tr/libtrapi.so: FORCE
+	(cd ../tr; $(MAKE) -j1 libtrapi.so)
 ../fp/libfpapi.so:
 	(cd ../fp; $(MAKE) libfpapi.so)
 ../ti/libtiapi.so:

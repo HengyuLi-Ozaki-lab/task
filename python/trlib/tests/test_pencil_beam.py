@@ -29,8 +29,9 @@ import math
 import sys
 from pathlib import Path
 
-import numpy as np
 import pytest
+
+np = pytest.importorskip("numpy")
 
 HERE = Path(__file__).resolve()
 PYTHON_ROOT = HERE.parents[2]

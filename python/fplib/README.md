@@ -209,7 +209,7 @@ is required — the wrapper forwards names verbatim.
 | Species counts | `NSMAX`, `NSAMAX`, `NSBMAX` | cast to INT |
 | Species mapping (arrays, 1..NSM) | `NS_NSA[i]`, `NS_NSB[i]` | cast to INT |
 | Species real arrays (1..NSM) | `PA[i]`, `PZ[i]`, `PN[i]`, `PNS[i]`, `PTPR[i]`, `PTPP[i]`, `PTS[i]`, `PMAX[i]` | 1-origin |
-| Time evolution | `DELT`, `EPSFP`, `LMAXFP` | `LMAXFP` cast to INT |
+| Time evolution | `DELT`, `EPSFP`, `LMAXFP`, `NTSTEP_COEF`, `NTSTEP_COLL` | the last three cast to INT; the two intervals are 1 or more (a run refuses others) |
 | Radial / scalar physics | `R1`, `DELR1`, `RMIN`, `RMAX`, `E0`, `ZEFF` | |
 | Wave heating | `PABS_EC`, `PABS_LH`, `PABS_FW`, `PABS_WR`, `PABS_WM`, `RF_WM` | |
 | Model switches (scalar int) | `MODELG`, `MODELE`, `MODELR`, `MODELS`, `MODELD`, `MODEL_NBI`, `MODEL_WAVE`, `MODEL_DISRUPT`, `MODEL_BS`, `MODEL_LOSS`, `MODEL_SYNCH`, `MODEL_FOW` | |
@@ -340,9 +340,37 @@ then run.
 **Continuation.** `run()` continues from the current state and `timefp`
 accumulates, so `run`, `get_distribution`, `run`, ... gives a time series.
 But the step counter `NT` restarts at 1 in each `run()`, and FP recomputes
-its coefficients when `NT` is a multiple of `NTSTEP_COEF` or `NTSTEP_COLL`
-(1000 by default; neither is in the registry, so both stay at 1000). So `run(a)` then `run(b)` equals `run(a + b)` only while
-no call reaches such a multiple.
+its coefficients when `NT` is a multiple of `NTSTEP_COEF` (1000 by default; see
+"How often the coefficients are computed" below). So `run(a)` then `run(b)` equals `run(a + b)` only while
+no call reaches such a multiple, or when `NTSTEP_COEF` and `NTSTEP_COLL` are both 1.
+
+### How often the coefficients are computed
+
+FP computes its coefficients (collisions, electric field, waves, radial diffusion, losses and sources) from the start
+distribution when the run is prepared. In the time loop, step `NT` computes them again only when `NT` is a multiple of
+`NTSTEP_COEF` (`fp/fploop.f90`), and the collision part among them only when `NT` is a multiple of `NTSTEP_COLL` too
+(`fp/fpcoef.f90`). **Both are 1000 by default, and `NT` starts at 1 in each `run()`: a run below 1000 steps keeps the
+coefficients of its start.** (Under `MODEL_DISRUPT` 1 the electric field's part follows the field in every pass,
+whatever the intervals are.)
+
+It matters most for the operators whose background follows the distribution: `MODELC` 2 (its temperature) and the
+nonlinear ones, 4, 7 and 6 (-4 is nonlinear too, but keeps the start's background whatever the intervals are,
+`fp/fploop.f90`). With `MODELC` 4 or 7 the electrons otherwise collide with the distribution they had at the start, a
+Maxwellian at rest, and lose their momentum to it. With the others it depends on the case, and grows with the field
+and the time: compare a run with both intervals at 1. Measured, electrons on deuterium, `NPMAX` and `NTHMAX` 30,
+`MODELR` 0, the current density in MA/m^2:
+
+| Case | default | both at 1 |
+|---|---|---|
+| `MODELC[1]` 4 or 7, `E0` 0.01, 40 steps of 1 ms | 1.80 | 3.60 |
+| `MODELC[1]` 2, the same | 1.80 | 1.83 |
+| `MODELC[1]` 1, the same | 8.39 | 7.86 |
+| `MODELC` 0, the same | 1.8039 | 1.8039 |
+| `MODELC` 0, `E0` 0.1, the same steps | 18.12 | 18.10 |
+| `MODELC` 0, `E0` 0.3, 100 steps of 10 ms | 57.3 | 52.8 |
+
+Set both to 1 for coefficients that follow the distribution. Each pass of each step then computes them, so the run takes
+longer and the passes become an iteration that can end without meeting `EPSFP`: read `warnings()`.
 
 ### NBI parameters and the run rules
 
@@ -451,7 +479,7 @@ menu — those live in `fp/fp` only.
   the namelist stay at their defaults.
 - **Unregistered namelist keys** — any name missing from
   `fp_param_registry.f90` returns `FplibInvalidParamError`. The
-  current registry covers 62 names (44 scalars and 18 arrays: 10 species
+  current registry covers 64 names (46 scalars and 18 arrays: 10 species
   arrays of size `NSM` = 100, `MODELC[i]` and `MODELW[i]`, and the six
   beam arrays of size `NBEAMM` = 20) across geometry, mesh, species,
   time, heating, model switches and the NBI source; less-used knobs

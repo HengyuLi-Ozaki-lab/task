@@ -194,6 +194,15 @@
       ! --- plasmaf data ---
       call bpsd_get_data(plasmaf,ierr)
 
+      ! The arrays below hold NTRM points (eqcom4.inc). The library never
+      ! gives more; program tr takes any NRMAX from its namelist.
+      if(plasmaf%nrmax.gt.NTRM) then
+         WRITE(6,'(A,I0,A,I0)') 'XX eq_bpsd_get: the profiles have ', &
+              plasmaf%nrmax,' radial points, EQ takes at most ',NTRM
+         ierr=1
+         return
+      endif
+
       ntrmax = plasmaf%nrmax
       DO ntr = 1, ntrmax
          rhotr(ntr)  = plasmaf%rho(ntr)

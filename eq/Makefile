@@ -224,7 +224,7 @@ eq-eqdsk.o: eq-eqdsk.f90 $(EQCOM_MODS)
 eq-qst.o: eq-qst.f90 $(EQCOM_MODS)
 eqintf.o: eqintf.f90 $(EQCOM_MODS)
 eqgout.o: eqgout.f90 $(EQCOM_MODS)
-eqbpsd.o: eqbpsd.f90 $(EQCOM_MODS)
+eqbpsd.o: eqbpsd.f90 eqcom4.inc $(EQCOM_MODS)
 #eqtrbpsd.o: eqtrbpsd.f $(EQCOM_MODS)
 #eqtrbpsdlib.o: eqtrbpsdlib.f90
 eqjft2m.o: eqjft2m.f $(EQCOM_MODS)
@@ -451,6 +451,9 @@ $(OBJS_PIC) $(OBJ_API_PIC) $(OBJ_GR_STUBS_PIC): | libs_pic_prereq
 # eq_api.f90 / eq_param_registry.f90 compilation with "module not found".
 $(OBJDIR_PIC)/eq_param_registry.o: $(OBJDIR_PIC)/eq_state.o
 $(OBJDIR_PIC)/eq_api.o:            $(OBJDIR_PIC)/eq_state.o $(OBJDIR_PIC)/eq_param_registry.o
+# The users of eqcom4.inc in the library, as above for the non-PIC objects: with one
+# of them compiled before a change of NTRM the COMMON blocks no longer match.
+$(OBJDIR_PIC)/eqbpsd.o $(OBJDIR_PIC)/eqfunc.o: eqcom4.inc
 
 # --- The shared library itself ---
 # gfortran drives the link so libgfortran is pulled in automatically.

@@ -15,7 +15,8 @@
 !   - species mapping arrays  (NS_NSA[i], NS_NSB[i])
 !   - species real arrays     (PA[i], PZ[i], PN[i], PNS[i], PTPR[i],
 !                              PTPP[i], PTS[i], PMAX[i])
-!   - time evolution          (DELT, EPSFP, LMAXFP)
+!   - time evolution          (DELT, EPSFP, LMAXFP, NTSTEP_COEF,
+!                              NTSTEP_COLL; the last two task-web-client #250)
 !   - radial mesh             (R1, DELR1, RMIN, RMAX, E0, ZEFF)
 !   - wave heating            (PABS_EC, PABS_LH, PABS_FW, PABS_WR,
 !                              PABS_WM, RF_WM)
@@ -28,7 +29,7 @@
 !                              SPBENG[i], SPBANG[i], SPBR0[i], SPBRW[i];
 !                              task-web-client #232)
 !
-! 62 names (the CASEs below) cover more settable variables once array
+! 64 names (the CASEs below) cover more settable variables once array
 ! subscripts are counted. Additional namelist vars may be added
 ! in a later PR by extending the SELECT CASE list; the parser handles
 ! any "NAME" or "NAME[idx]" input unchanged.
@@ -167,6 +168,9 @@ CONTAINS
     CASE ("DELT");   DELT   = value
     CASE ("EPSFP");  EPSFP  = value
     CASE ("LMAXFP"); LMAXFP = NINT(value)
+    ! The steps between two computations of the coefficients (fp_loop) and of their collision part (fp_coef).
+    CASE ("NTSTEP_COEF"); NTSTEP_COEF = NINT(value)
+    CASE ("NTSTEP_COLL"); NTSTEP_COLL = NINT(value)
     ! --- radial mesh / scalar physics ----------------------------
     CASE ("R1");    R1    = value
     CASE ("DELR1"); DELR1 = value
@@ -265,6 +269,7 @@ CONTAINS
     SELECT CASE (TRIM(b))
     CASE ("NRMAX", "NPMAX", "NTHMAX", "NTMAX", "NAVMAX", &
           "NSMAX", "NSAMAX", "NSBMAX", "NS_NSA", "NS_NSB", "LMAXFP", &
+          "NTSTEP_COEF", "NTSTEP_COLL", &
           "MODELG", "MODELE", "MODELR", "MODELS", "MODELD", &
           "MODEL_NBI", "MODEL_WAVE", "MODEL_DISRUPT", "MODEL_BS", &
           "MODEL_LOSS", "MODEL_SYNCH", "MODEL_FOW", "MODELC", "MODELW", &
@@ -294,6 +299,8 @@ CONTAINS
   !                  At HUGE the iteration's exit at convergence,
   !                  N_IMPL = 1 + LMAXFP (fp/fploop.f90), overflows and
   !                  the step never ends.
+  !   NTSTEP_COEF, NTSTEP_COLL  1 or more: the time loop divides by them,
+  !                  MOD(NT, NTSTEP_COEF) (fp/fploop.f90, fp/fpcoef.f90).
   !   NSAMAX         at most NSBMAX: the collision arrays are sized by
   !                  NSBMAX in both species directions (fp/fpcomm.f90).
   !   NS_NSA(1..NSAMAX)  1 .. MIN(NSMAX, NSBMAX): a species has
@@ -332,6 +339,14 @@ CONTAINS
     IF (LMAXFP < 0 .OR. LMAXFP >= HUGE(LMAXFP)) THEN
        WRITE(6,'(A,I0,A,I0)') 'XX fp_run: LMAXFP = ', LMAXFP, &
             ' is outside 0 to ', HUGE(LMAXFP) - 1
+       ierr = 1
+    END IF
+    IF (NTSTEP_COEF < 1) THEN
+       WRITE(6,'(A,I0,A)') 'XX fp_run: NTSTEP_COEF = ', NTSTEP_COEF, ' is below 1'
+       ierr = 1
+    END IF
+    IF (NTSTEP_COLL < 1) THEN
+       WRITE(6,'(A,I0,A)') 'XX fp_run: NTSTEP_COLL = ', NTSTEP_COLL, ' is below 1'
        ierr = 1
     END IF
     IF (NSAMAX > NSBMAX) THEN

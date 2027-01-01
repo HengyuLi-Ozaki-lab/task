@@ -698,7 +698,7 @@
            NTUM, DT, NT, RKAP, RKAPU, RR, RRU, RA, RAU, BB, BBU, PHIA, &
            PHIAU, PNBIU, VOLAU, RMJRHOU, NRMAX, RHOA, NROMAX, MDLUF, MDLEQN, &
            RNU, RN, MDNI, MDLEOI, RTU, RT, QPU, QP, KUFDEV, PEX, PNBU, PICU, &
-           PECU, PRF, WROTU, TTRHOU, DVRHOU, ABRHOU, ARRHOU, AR1RHOU, &
+           PECU, PRF, PRFV, WROTU, TTRHOU, DVRHOU, ABRHOU, ARRHOU, AR1RHOU, &
            AR2RHOU, RMNRHOU, RKPRHOU, WROT, VTOR, TTRHO, DVRHO, ABRHO, &
            ARRHO, AR1RHO, AR2RHO, RMJRHO, RMNRHO, RKPRHO, MDPHIA, PI, RJCB, &
            RHOM, RM, RHOG, RG, PBMU, RNFU, PBM, RNF, MDLEQB, MDLJQ, AJU, &
@@ -789,6 +789,12 @@
          IF(PECL.LT.0.D0) PECL=0.D0
          PRF(NR,1)=PICEL+PECL
          PRF(NR,2)=PICDL
+!        PRF by wave (1 EC, 2 LH, 3 IC), for the output: TRPWRF, which does it otherwise, is not called under MDLUF 1 and
+!        3. The data are QECH, QICRHE and QICRHI (tr_ufile_task.f90): no LH, and no EC power to ions.
+         PRFV(NR,1:2,1:3)=0.D0
+         PRFV(NR,1,1)=PECL
+         PRFV(NR,1,3)=PICEL
+         PRFV(NR,2,3)=PICDL
          CALL TIMESPL(TSL,WROTL,TMU,WROTU  (1:NTUM,NR),NTXMAX,NTUM,IERR)
          CALL TIMESPL(TSL,TTRL ,TMU,TTRHOU (1:NTUM,NR),NTXMAX,NTUM,IERR)
          CALL TIMESPL(TSL,DVRL ,TMU,DVRHOU (1:NTUM,NR),NTXMAX,NTUM,IERR)
@@ -914,6 +920,7 @@
          IF(TSL.LE.1.D0) THEN
             PRF(NR,1)=0.D0
             PRF(NR,2)=0.D0
+            PRFV(NR,1:2,1:3)=0.D0                                  ! by wave, as above
          ELSE
             DO NTL=1,NTXMAX
                IF(TMU(NTL).GT.TSL) THEN
@@ -924,6 +931,10 @@
             NTLL=NTXMAX
  1000       PRF(NR,1)=PICU(NTLL,NR,1)+PECU(NTLL,NR)
             PRF(NR,2)=PICU(NTLL,NR,2)
+            PRFV(NR,1:2,1:3)=0.D0
+            PRFV(NR,1,1)=PECU(NTLL,NR)
+            PRFV(NR,1,2)=PICU(NTLL,NR,1)              ! under MDLUF 3 PICU is QLHE and QLHI, the LH power (tr_ufile_topics.f90)
+            PRFV(NR,2,2)=PICU(NTLL,NR,2)
          ENDIF
          CALL TIMESPL(TSL,TTRL ,TMU,TTRHOU (1:NTUM,NR),NTXMAX,NTUM,IERR)
          CALL TIMESPL(TSL,DVRL ,TMU,DVRHOU (1:NTUM,NR),NTXMAX,NTUM,IERR)
@@ -1057,8 +1068,8 @@
 
       USE TRCOMM, ONLY : ABRHO, ABRHOU, ANC, ANFE, AR1RHO, AR1RHOG, AR1RHOU, AR2RHO, AR2RHOU, ARRHO, ARRHOG, ARRHOU, BB, BBU, &
      &                   BP, DR, DVRHO, DVRHOG, DVRHOU, MDLEOI, MDLEQN, MDNI, MDPHIA, NRAMAX, NRMAX, NROMAX, NSM, NTS, PECU,  &
-     &                   PEX, PHIA, PHIAU, PI, PICU, PNBU, PNC, PNFE, PNS, PNSA, PNSS, PNSSA, PRF, PZ, PZC, PZFE, QP, RA, RAU,&
-     &                   RDP, RG, RHOA, RHOG, RHOM, RJCB, RKAP, RKAPU, RKPRHO, RKPRHOU, RM, RMJRHO, RMJRHOU, RMNRHO, RMNRHOU, &
+     &                   PEX, PHIA, PHIAU, PI, PICU, PNBU, PNC, PNFE, PNS, PNSA, PNSS, PNSSA, PRF, PRFV, PZ, PZC, PZFE, QP, RA,  &
+     &                   RAU, RDP, RG, RHOA, RHOG, RHOM, RJCB, RKAP, RKAPU, RKPRHO, RKPRHOU, RM, RMJRHO, RMJRHOU, RMNRHO, RMNRHOU, &
      &                   RN, RNF, RNFU, RNU, RR, RRU, RT, RTU, TTRHO, TTRHOG, TTRHOU, VOLAU, VTOR, WROT, WROTU, RDPVRHOG, rkind
       USE TRCOM1, ONLY : INS
       USE trmetric
@@ -1094,6 +1105,10 @@
          PEX(NR,2)=PNBU(1,NR,2)
          PRF(NR,1)=PICU(1,NR,1)+PECU(1,NR)
          PRF(NR,2)=PICU(1,NR,2)
+         PRFV(NR,1:2,1:3)=0.D0                     ! by wave, as in TR_UFREAD; TR_STEADY_UFILE adds QECHI, EC power to
+         PRFV(NR,1,1)=PECU(1,NR)                   ! ions, to PICU, and it is counted as IC here
+         PRFV(NR,1,3)=PICU(1,NR,1)
+         PRFV(NR,2,3)=PICU(1,NR,2)
          WROT(NR) =WROTU(1,NR)
          VTOR(NR) =WROTU(1,NR)*RMJRHOU(1,NR)
          TTRHO(NR)=TTRHOU(1,NR)

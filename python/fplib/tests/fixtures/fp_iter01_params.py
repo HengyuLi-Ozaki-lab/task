@@ -6,7 +6,7 @@ can replay the same physics case via ``libfpapi.so`` without shelling
 out to ``fp``.
 
 Registered in ``fp/fp_param_registry.f90`` (L-3) -> forwarded here.
-Unregistered namelist keys (``KNAMFP``, ``PROFN2``, ``NTSTEP_COLL``)
+Unregistered namelist keys (``KNAMFP``, ``PROFN2``)
 are listed in ``UNREGISTERED_KEYS`` for future registry growth -- they
 are *not* set by :func:`apply`.
 
@@ -35,6 +35,8 @@ SCALARS = {
     "NSAMAX": 1,
     "NSBMAX": 3,
     "PABS_WR": 1.0,
+    # Without effect here: the coefficients are computed again at multiples of NTSTEP_COEF (1000) only.
+    "NTSTEP_COLL": 1,
 }
 
 # Array parameters: 1-origin subscripts matching Fortran convention.
@@ -71,7 +73,6 @@ ARRAYS = {
 UNREGISTERED_KEYS = (
     "KNAMFP",        # namelist filename (string; not a numeric param)
     "PROFN2",        # radial profile exponent (plcomm)
-    "NTSTEP_COLL",   # collision step-count
 )
 
 # Input file this fixture mirrors (relative to repo root).

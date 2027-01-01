@@ -16,11 +16,11 @@ after it (measured on Q0: 7.7e-5 to 4.9e-4 relative). The cases here are ITER01 
 from __future__ import annotations
 
 import ctypes
+import math
 import os
 import sys
 from pathlib import Path
 
-import numpy as np
 import pytest
 
 HERE = Path(__file__).resolve()
@@ -97,6 +97,10 @@ def test_the_names_are_the_curated_list_and_the_derived_ones():
         assert names[0] == "T"
 
 
+def _increasing(values) -> bool:
+    return all(b > a for a, b in zip(values, values[1:]))
+
+
 def test_a_run_records_the_start_and_every_ngtstp_th_step():
     with Trlib() as t:
         assert t.history_length() == 0               # nothing prepared yet
@@ -105,7 +109,7 @@ def test_a_run_records_the_start_and_every_ngtstp_th_step():
         h = t.history()
         assert all(len(v) == 11 for v in h.values())
         assert h["T"][0] == 0.0
-        assert np.all(np.diff(h["T"]) > 0.0)         # no row twice
+        assert _increasing(h["T"])                   # no row twice
 
 
 @pytest.mark.parametrize("ngtstp,steps,rows", [(1, 20, 21), (3, 20, 7), (5, 20, 5), (7, 3, 1), (100, 20, 1)])
@@ -125,7 +129,7 @@ def test_each_call_adds_nsteps_over_ngtstp_rows():
         t.run(4)
         assert t.history_length() == 18
         h = t.history("T")["T"]
-        assert np.all(np.diff(h) > 0.0)
+        assert _increasing(h)
 
 
 def test_a_call_of_zero_steps_records_nothing():
@@ -183,9 +187,9 @@ def test_every_row_of_pout_is_the_sum_of_its_six_columns(mdlpr):
         t.set_param("MDLPR", mdlpr)
         t.run(20)
         h = t.history(["POUT", "PLST", "PCXT", "PIET", "PRBT", "PRCT", "PRLT"])
-        parts = h["PLST"] + h["PCXT"] + h["PIET"] + h["PRBT"] + h["PRCT"] + h["PRLT"]
-        assert len(parts) == 11 and np.all(h["POUT"] != 0.0)
-        assert parts == pytest.approx(h["POUT"], rel=1e-5, abs=0.0)
+        parts = [sum(row) for row in zip(*(h[n] for n in ("PLST", "PCXT", "PIET", "PRBT", "PRCT", "PRLT")))]
+        assert len(parts) == 11 and all(x != 0.0 for x in h["POUT"])
+        assert parts == pytest.approx(list(h["POUT"]), rel=1e-5, abs=0.0)
 
 
 def test_the_last_row_of_the_central_and_average_values_matches_the_state():
@@ -220,7 +224,15 @@ def test_history_with_names_returns_only_those_and_in_order():
         t.run(6)
         h = t.history(["WPT", "T"])
         assert list(h) == ["WPT", "T"]
-        assert h["T"].dtype == np.float64 and h["T"].shape == (4,)
+        assert len(h["T"]) == 4
+
+
+def test_a_history_column_is_an_array_of_doubles_where_numpy_is():
+    np = pytest.importorskip("numpy")                # without it Trlib.history() gives lists
+    with Trlib() as t:
+        t.run(6)
+        h = t.history(["T"])
+    assert h["T"].dtype == np.float64 and h["T"].shape == (4,)
 
 
 def test_an_unknown_history_name_is_refused():
@@ -295,7 +307,7 @@ def test_a_full_buffer_is_reported_and_stops_recording():
         assert t.history_full()
         assert t.history_length() == 10001
         h = t.history("T")["T"]
-        assert len(h) == 10001 and np.all(np.diff(h) > 0.0)
+        assert len(h) == 10001 and _increasing(h)
         t.run(10)                                     # nothing more is recorded, nothing breaks
         assert t.history_length() == 10001
         # a new preparation empties it
@@ -431,7 +443,7 @@ def test_a_run_of_one_step_then_a_changed_parameter_restarts_at_t_zero():
         t.run(4)
         assert t.history_length() == 3
         h = t.history("T")["T"]
-        assert h[0] == 0.0 and np.all(np.diff(h) > 0.0)
+        assert h[0] == 0.0 and _increasing(h)
 
 
 def test_the_last_row_can_lag_the_state_when_the_last_step_was_not_recorded():
@@ -542,7 +554,7 @@ def test_a_step_that_is_not_finite_is_not_a_row_of_the_history(ngtstp, times):
         assert t.history_length() == len(times)
         h = t.history()
         assert list(h["T"]) == pytest.approx(times)
-        assert all(np.all(np.isfinite(v)) for v in h.values())
+        assert all(math.isfinite(x) for v in h.values() for x in v)
 
 
 def test_a_failed_preparation_leaves_no_history_of_the_run_before():
@@ -575,4 +587,4 @@ def test_a_retry_after_a_step_that_is_not_finite_does_not_record_that_step_again
             pass
         h = t.history()
         assert t.history_length() == rows
-        assert all(np.all(np.isfinite(v)) for v in h.values())
+        assert all(math.isfinite(x) for v in h.values() for x in v)

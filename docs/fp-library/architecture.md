@@ -103,6 +103,7 @@ violation on unit 6, for a count the solver cannot run with:
 | `NRMAX` | 1 to `FP_MAX_NRMAX` (100) | below 1 the mesh set-up ran past an array bound; above 100 the run was made and `fp_get_state` could not return it |
 | `NPMAX`, `NTHMAX` | 2 or more | the solver ran past an array bound |
 | `LMAXFP` | 0 to `HUGE - 1` | below 0 no pass was made and `fp_loop` tested an error flag that no pass had set; at `HUGE` a step never ended |
+| `NTSTEP_COEF`, `NTSTEP_COLL` | 1 or more | the time loop divides by them, `MOD(NT, NTSTEP_COEF)` |
 | `NSAMAX` | at most `NSBMAX` | an array bound of the collision arrays |
 | `NS_NSA(1..NSAMAX)` | 1 to `MIN(NSMAX, NSBMAX)` (0: the slot's own number) | an array bound |
 | `NS_NSB(1..NSBMAX)` | 1 to `NSMAX` (0: the slot's own number) | an array bound |
@@ -158,9 +159,9 @@ struct grows at its end only, and `fp/fp_state.f90`, `fp/fp_api.h` and
   points (`fp_init`, `fp_prep`, `fp_loop`, ...) and maps Fortran ierr
   to the C `enum fp_error`.
 - `fp_param_registry.f90` implements a hand-written `SELECT CASE`
-  dispatch (62 names: 44 scalars and 18 arrays, i.e. 10 species arrays
+  dispatch (64 names: 46 scalars and 18 arrays, i.e. 10 species arrays
   of `NSM` = 100 (`NS_NSA`, `NS_NSB`, `PA`, `PZ`, `PN`, `PNS`, `PTPR`, `PTPP`, `PTS`, `PMAX`),
-  `MODELC` and `MODELW`, and 6 beam arrays of `NBEAMM` = 20; 1364 settable variables once
+  `MODELC` and `MODELW`, and 6 beam arrays of `NBEAMM` = 20; 1366 settable variables once
   array subscripts are counted) mapping `"NAME"` or `"NAME[idx]"` strings
   to FPCOMM / PLCOMM module variables. Extending the registry is the
   **only** code change needed to expose new parameters.
