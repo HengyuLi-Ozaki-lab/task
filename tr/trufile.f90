@@ -1068,8 +1068,8 @@
 
       USE TRCOMM, ONLY : ABRHO, ABRHOU, ANC, ANFE, AR1RHO, AR1RHOG, AR1RHOU, AR2RHO, AR2RHOU, ARRHO, ARRHOG, ARRHOU, BB, BBU, &
      &                   BP, DR, DVRHO, DVRHOG, DVRHOU, MDLEOI, MDLEQN, MDNI, MDPHIA, NRAMAX, NRMAX, NROMAX, NSM, NTS, PECU,  &
-     &                   PEX, PHIA, PHIAU, PI, PICU, PNBU, PNC, PNFE, PNS, PNSA, PNSS, PNSSA, PRF, PZ, PZC, PZFE, QP, RA, RAU,&
-     &                   RDP, RG, RHOA, RHOG, RHOM, RJCB, RKAP, RKAPU, RKPRHO, RKPRHOU, RM, RMJRHO, RMJRHOU, RMNRHO, RMNRHOU, &
+     &                   PEX, PHIA, PHIAU, PI, PICU, PNBU, PNC, PNFE, PNS, PNSA, PNSS, PNSSA, PRF, PRFV, PZ, PZC, PZFE, QP, RA,  &
+     &                   RAU, RDP, RG, RHOA, RHOG, RHOM, RJCB, RKAP, RKAPU, RKPRHO, RKPRHOU, RM, RMJRHO, RMJRHOU, RMNRHO, RMNRHOU, &
      &                   RN, RNF, RNFU, RNU, RR, RRU, RT, RTU, TTRHO, TTRHOG, TTRHOU, VOLAU, VTOR, WROT, WROTU, RDPVRHOG, rkind
       USE TRCOM1, ONLY : INS
       USE trmetric
@@ -1105,6 +1105,10 @@
          PEX(NR,2)=PNBU(1,NR,2)
          PRF(NR,1)=PICU(1,NR,1)+PECU(1,NR)
          PRF(NR,2)=PICU(1,NR,2)
+         PRFV(NR,1:2,1:3)=0.D0                     ! by wave, as in TR_UFREAD; TR_STEADY_UFILE adds QECHI, EC power to
+         PRFV(NR,1,1)=PECU(1,NR)                   ! ions, to PICU, and it is counted as IC here
+         PRFV(NR,1,3)=PICU(1,NR,1)
+         PRFV(NR,2,3)=PICU(1,NR,2)
          WROT(NR) =WROTU(1,NR)
          VTOR(NR) =WROTU(1,NR)*RMJRHOU(1,NR)
          TTRHO(NR)=TTRHOU(1,NR)

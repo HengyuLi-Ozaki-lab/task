@@ -202,7 +202,7 @@ def test_a_refused_continue_leaves_a_pending_control_set_pending():
 
 def _rf_by_wave_on_data(cwd: Path, mdluf: int) -> dict:
     """After an earlier run with EC and LH power of its own: the history's RF columns, and PRF and PRFV ([wave][species],
-    W/m3) on the first radius as tr_ufread fills them for the time 1.5 s."""
+    W/m3) on the first radius as the data's reader in the time loop fills them (tr_ufread at 1.5 s, tr_ufread_s)."""
     code = f'''
 import ctypes, sys, threading
 sys.path.insert(0, {str(PYTHON_ROOT)!r})
@@ -211,6 +211,7 @@ def main():
     t = Trlib()
     t.set_param("PECTOT", 5.0); t.set_param("PLHTOT", 2.0); t.run(2)
     t.set_param("MDLUF", {mdluf}); t.set_param("MDLEQN", 1)
+    t.set_param("PECTOT", 0.0); t.set_param("PLHTOT", 0.0)
     try:
         t.run(2)
     except TrlibRunError:
@@ -218,7 +219,7 @@ def main():
     h = t.history(["PRFE", "PRFD", "PECE", "PECI", "PLHE", "PLHI", "PICE", "PICI"])
     print("> rows=%r" % {{k: [float(x) for x in v] for k, v in h.items()}})
     ctypes.c_int.in_dll(t._lib, "__trcomm_ctrl_MOD_nt").value = 150
-    t._lib.tr_ufread_()
+    t._lib[{"tr_ufread_s_" if mdluf == 2 else "tr_ufread_"!r}]()
     n = t.get_state().nrmax
     base = lambda name: ctypes.cast(ctypes.c_void_p.in_dll(t._lib, "__trcomm_profile_MOD_" + name),
                                     ctypes.POINTER(ctypes.c_double))
@@ -236,19 +237,26 @@ thread = threading.Thread(target=main); thread.start(); thread.join()
 
 
 @pytest.mark.parametrize("mdluf, names, e, i, wave", [(1, ("QICRHE", "QICRHI"), "PICE", "PICI", 2),
+                                                      (2, ("QICRHE", "QICRHI"), "PICE", "PICI", 2),
                                                       (3, ("QLHE", "QLHI"), "PLHE", "PLHI", 1)])
 def test_the_rf_power_of_the_data_is_split_by_wave(tmp_path, mdluf, names, e, i, wave):
-    """TRPWRF, which splits the power by wave, is not called on time-dependent data: the columns PECE to PICI were 0, or
-    an earlier run's, beside the data's own PRFE (task-web-client #221). MDLUF 1 reads IC power and MDLUF 3 LH power."""
+    """TRPWRF, which splits the power by wave, is not called under MDLUF 1 and 3, and under MDLUF 2 it does nothing without
+    an RF power of its own: the columns PECE to PICI were 0, or an earlier run's, beside the data's own PRFE
+    (task-web-client #221). MDLUF 1 and 2 read IC power, MDLUF 3 reads LH power."""
     shape = lambda c: lambda x: c * (1 - x * x)
-    cwd = _write_data(tmp_path, [0.0, 0.5, 1.0, 1.5, 2.0], QECH=shape(3e5), **{names[0]: shape(1e5), names[1]: shape(2e5)},
+    ec = "QECHE" if mdluf == 2 else "QECH"                 # MDLUF 2 reads QECHE over QECH
+    times = [0.0] if mdluf == 2 else [0.0, 0.5, 1.0, 1.5, 2.0]                # with more, MDLUF 2 asks the terminal for one
+    cwd = _write_data(tmp_path, times, **{names[0]: shape(1e5), names[1]: shape(2e5), ec: shape(3e5)},
                       VRO=lambda x: 213.2 * x, AAT=lambda x: 1 / 9, HDT=lambda x: 1.0,          # the geometry of MDLUF 3
                       CKT=lambda x: (213.2 * x) ** 2 / 1.44 / 9)
     out = _rf_by_wave_on_data(cwd, mdluf)
     rows = out["rows"]
-    assert len(rows["PRFE"]) >= 1
+    assert len(rows["PRFE"]) >= (1 if mdluf == 3 else 2)
     for row in range(len(rows["PRFE"])):
         split = {k: v[row] for k, v in rows.items()}
+        if mdluf == 2 and row == 0:
+            assert set(split.values()) == {0.0}            # the preparation takes no RF power from a single time
+            continue
         assert split[e] > 1.0 and split[i] == pytest.approx(2 * split[e], rel=1e-5)
         assert split["PECE"] + split["PLHE"] + split["PICE"] == pytest.approx(split["PRFE"], rel=1e-5)
         assert split["PECI"] + split["PLHI"] + split["PICI"] == pytest.approx(split["PRFD"], rel=1e-5)

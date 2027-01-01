@@ -204,6 +204,7 @@ CONTAINS
             SEX(NR,3)=0.D0
             SEX(NR,4)=0.D0
             PRF(NR,1:NSM)=0.D0
+            PRFV(NR,1:NSM,1:3)=0.D0
             RNF(NR,1)=RNFU(1,NR)
             RNF(NR,2:NFM)=0.D0
             PBM(NR)=0.D0
