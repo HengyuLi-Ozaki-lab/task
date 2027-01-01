@@ -354,10 +354,11 @@ coefficients of its start.** (Under `MODEL_DISRUPT` 1 the electric field's part 
 whatever the intervals are.)
 
 It matters most for the operators whose background follows the distribution: `MODELC` 2 (its temperature) and the
-nonlinear ones, 4, 7, 6 and -4. With `MODELC` 4 or 7 the electrons otherwise collide with the distribution they had at
-the start, a Maxwellian at rest, and lose their momentum to it. With the others it depends on the case, and grows with
-the field and the time: compare a run with both intervals at 1. Measured, electrons on deuterium, `NPMAX` and `NTHMAX`
-30, `MODELR` 0, the current density in MA/m^2:
+nonlinear ones, 4, 7 and 6 (-4 is nonlinear too, but keeps the start's background whatever the intervals are,
+`fp/fploop.f90`). With `MODELC` 4 or 7 the electrons otherwise collide with the distribution they had at the start, a
+Maxwellian at rest, and lose their momentum to it. With the others it depends on the case, and grows with the field
+and the time: compare a run with both intervals at 1. Measured, electrons on deuterium, `NPMAX` and `NTHMAX` 30,
+`MODELR` 0, the current density in MA/m^2:
 
 | Case | default | both at 1 |
 |---|---|---|

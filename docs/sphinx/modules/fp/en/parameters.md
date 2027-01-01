@@ -118,7 +118,7 @@ $N_R \times N_P \times N_\theta \times N_{SA} \times 80$ bytes
 losses, sources) from the start distribution when the run is prepared, and again at the steps `NT` that are multiples of
 `NTSTEP_COEF` (`fp/fploop.f90`); `NT` starts at 1 in each `run()`. (Under `MODEL_DISRUPT` 1 the electric field's part
 follows the field in every pass, whatever the two are.) Set both to 1 for the collision operators whose background follows
-the distribution, `MODELC` 2 (its temperature) and the nonlinear 4, 7, 6 and -4: otherwise the electrons keep colliding
+the distribution, `MODELC` 2 (its temperature) and the nonlinear 4, 7 and 6: otherwise the electrons keep colliding
 with the distribution of the start. For electrons on deuterium with `E0` 0.01 and `MODELC` 4 the current density was
 1.80 MA/m² with the default and 3.60 MA/m² with both at 1 (40 steps of 1 ms, `NPMAX` and `NTHMAX` 30). With `MODELC` 0 it
 did not move there (1.804 MA/m²), but by 8 % with `E0` 0.3 after 100 steps of 10 ms: compare a run with both at 1. The run
