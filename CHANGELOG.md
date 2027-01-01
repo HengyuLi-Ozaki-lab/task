@@ -11,13 +11,14 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 ### Added
 
 - **FP library: `NTSTEP_COEF` and `NTSTEP_COLL` can be set** (task-web-client #250). FP computes its coefficients from
-  the start distribution and then only at the steps whose number is a multiple of `NTSTEP_COEF` (1000), the collision part
-  only where it is a multiple of `NTSTEP_COLL` (1000) too; the count starts at 1 in every `run()`, so a shorter run never
-  recomputes them. Both are now parameters of the library and of `fp_mcp`; a value below 1, with which the solver would
-  divide by 0, is refused. The defaults are as before, and so are the results. With `MODELC` 4 the background then stays
-  the start distribution: for electrons in deuterium with `E0` 0.01, after 40 steps of 1 ms, the current density is
-  1.80 MA/m2, and 3.60 MA/m2 with both at 1. With `MODELC` 0 and 1 the cases tried move by less than 0.1 %. FP's README,
-  parameter page and manual say how often the coefficients are computed.
+  the start distribution and then only at the steps whose number is a multiple of `NTSTEP_COEF` (1000), the collision
+  part only where it is a multiple of `NTSTEP_COLL` (1000) too; the count starts at 1 in every `run()`, so a shorter run
+  never recomputes them (under `MODEL_DISRUPT` 1 the electric field's part follows the field all the same). Both are now
+  parameters of the library and of `fp_mcp`; a value below 1 is refused (the solver divides by them). The defaults are
+  as before, and so are the results. With `MODELC` 4 the background then stays the start distribution: for electrons in
+  deuterium with `E0` 0.01, after 40 steps of 1 ms, the current density is 1.80 MA/m2, and 3.60 MA/m2 with both at 1
+  (`NPMAX` and `NTHMAX` 30). With `MODELC` 0 it does not move there, but by 8 % with `E0` 0.3 after 100 steps of 10 ms.
+  FP's README, parameter page and manual say how often the coefficients are computed.
 
 - **TR library: `validate()` reports EQ's wall under `MODELG` 9, and a failed first solve names it** (task-web-client #207).
   EQ takes its grid from its own wall `eq:RB`, 1.2 m unless set, and not from the `RA` + 0.1 that TR hands bpsd. A
@@ -304,8 +305,9 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
     `run_and_get_state` return `T` only among the scalars until a `run` or `continue_run` of one step or more since the handle was opened
     or a parameter was written (a refused write changes nothing), and none before the handle's first successful
     preparation (they are the handle before's until then, but `T`, which a preparation that fails later may have set to 0);
-    a failed run counts as evaluated only when it left a history
-    row. `TrState.scalars` keeps the 14 values `tr_get_state` copied and reads only the others by name. An
+    a failed run counts as evaluated when it left a history
+    row or its state is not finite (`NONFINITE`).
+    `TrState.scalars` keeps the 14 values `tr_get_state` copied and reads only the others by name. An
     unknown or inexact name returns `TR_ERR_INVALID` and leaves the value alone. `Trlib.scalar_names()`,
     `Trlib.get_scalar()`; `TrState.scalars` holds all 31 after `get_state` (`to_dict()` keeps the 14 of the C struct,
     which the baselines compare).
@@ -819,21 +821,26 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
   crash. The runs with `NRMAX` 50, 100 and 199 give the same numbers as before to the last bit; on TR's default case
   `Q0` is 2.2936, 2.3011, 2.3034 and 2.3044 with `NRMAX` 200, 300, 400 and 500. `eq/Makefile` lists the sources that
   include the file, so that an incremental build compiles all of them again.
-- **TR: under experimental data that depend on time (`MDLUF` 1 and 3) the RF power by wave is the data's**
+- **TR: where the RF power comes from experimental data (`MDLUF` 1, 2 and 3) its split by wave does too**
   (task-web-client #221). The history's `PECE`, `PECI`, `PLHE`, `PLHI`, `PICE` and `PICI` were 0 there, or still an
   earlier run's in the same process, beside `PRFE` and `PRFD`, which are the data's: nothing split the data's power by
-  wave. They are now `QECH`, `QICRHE` and `QICRHI` under `MDLUF` 1, and `QECH`, `QLHE` and `QLHI` under `MDLUF` 3. Only
-  these columns and `tr2`'s figures of them change. `MDLUF` 3 itself ended the process at every preparation, because its
-  reader looked for the `VOLUME` file in a directory that nothing had set; it reads it from the data's now. Tested
-  on a small artificial data set, as the repository has no experimental data: a run under `MDLUF` 1, and under `MDLUF` 3 the
+  wave. They are now `QECH`, `QICRHE` and `QICRHI` under `MDLUF` 1, `QECHE`, `QICRHE` and `QICRHI` (with `QECHI`) under
+  `MDLUF` 2, and `QECH`, `QLHE` and `QLHI` under `MDLUF` 3, as far as the run takes them (`PRFE` and `PRFD` likewise):
+  the row at t = 0 has no EC power, and the rows after it have no RF power up to 1 s under `MDLUF` 3. Only these columns
+  and `tr2`'s figures of them change. `MDLUF` 3 itself ended the process at every preparation, because its reader looked
+  for the `VOLUME` file in a directory that nothing had set; it reads it from the data's now. Tested on a small
+  artificial data set, as the repository has no experimental data: runs under `MDLUF` 1 and 2, and under `MDLUF` 3 the
   preparation and one reading of the data.
-- **`make -C tot` sees every change of TR's sources, and `make -j` is safe on a built tree** (task-web-client #220). `tot`'s
-  rules for TR's objects and libraries did not list the sources in `tr/cytran`, `tr/nclass` and `tr/mbgb`, so after a
-  change there `libtotapi_mono.so`, `libtotapi.so` and the static programs kept the old solver. TR's own make now runs for
-  each of them and decides; where nothing has changed, nothing is compiled or linked. `make -j -C tot tot_api_check` after a
-  change of `trexec.f90` compiled it twice at the same time and failed; `tot`'s recipes now run one at a time and
-  TR's make gets `-j1`. A tree in which nothing is built yet still needs a make without `-j`. TR's tests are collected
-  without NumPy.
+- **`make -C tot` sees every change of TR's sources, and `make -j` is safe on a built tree** (task-web-client #220).
+  `tot`'s rules for TR's objects and libraries did not list the sources in `tr/cytran`, `tr/nclass` and `tr/mbgb`, so
+  after a change there `libtotapi_mono.so`, `libtotapi.so` and the static programs kept the old solver. TR's own make
+  now runs for each of them and decides; where nothing has changed, nothing is compiled or linked. TR's Makefile itself
+  left objects as they were after a change of a module they use, or of `trglf.inc` and `nclass/pamx_*.inc`, and the
+  build ended well: with `RKEV` doubled in `trcomm_const.f90`, `make -C tr libtrapi.so` gave the old stored energy, 1.94
+  MJ, and a full build 3.87 MJ. It now lists which object uses which module (`TR_USES`), and a test compares the list
+  with the sources. `make -j -C tot tot_api_check` after a change of `trexec.f90` compiled it twice at the same time and
+  failed; `tot`'s recipes now run one at a time and TR's make gets `-j1`. A tree in which nothing is built yet still
+  needs a make without `-j` (TR's part of it no longer does). TR's tests are collected without NumPy.
 - **EQ and TR: a wall raised in one case no longer goes on to the next** (task-web-client #229). A wall `RB`
   below `RA` is raised to `RA` after the solve, and it stayed raised: the same input gave another result the second time
   (`MODELG` 9, `RA` 1.25: q(0) 2.43050, then 2.43308; `RA` 1.0 after 1.5: 1.36790 for 1.37362). `eq_run(0)` and a

@@ -54,7 +54,7 @@ def test_modelg9_runs_on_a_mesh_around_and_above_200_points(nrmax):
 
 @needs_the_library
 def test_the_finest_mesh_gives_the_same_plasma():
-    """Measured, NRMAX 199 against 500 with EQ's own mesh as fine: WPT 1.4e-4, TAUE1 0.2 %, Q0 0.5 %, ALI 0.4 %."""
+    """Measured, NRMAX 199 against 500 with EQ's own mesh as fine: WPT 1.4e-4, TAUE1 0.2 %, Q0 0.3 %, ALI 0.4 %."""
     coarse, fine = _run(199, 301), _run(500, 801)
     assert fine["WPT"] == pytest.approx(coarse["WPT"], rel=1e-3)
     for name in ("TAUE1", "Q0", "ALI"):

@@ -53,7 +53,7 @@ def test_the_default_keeps_the_start_s_coefficients_below_1000_steps():
 
 def test_an_interval_of_one_step_follows_the_distribution():
     """Electrons that collide with a Maxwellian at rest lose their momentum to it. Colliding with each other they do
-    not: the current is about twice as large (measured at 40 steps: 3.60 against 1.80 MA/m^2)."""
+    not: the current is about twice as large (measured at 40 steps: 3.71 against 1.80 MA/m^2)."""
     frozen, followed = _run(20, MODELC_1=4), _run(20, MODELC_1=4, NTSTEP_COEF=1, NTSTEP_COLL=1)
     assert 1.8 * frozen < followed < 2.2 * frozen
 
