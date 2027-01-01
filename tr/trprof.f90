@@ -93,6 +93,9 @@ CONTAINS
             PRF(NR,2) = PICU(1,NR,2)
             PRF(NR,3) = 0.D0
             PRF(NR,4) = 0.D0
+            PRFV(NR,1:NSM,1:3) = 0.D0
+            PRFV(NR,1,3) = PICU(1,NR,1)
+            PRFV(NR,2,3) = PICU(1,NR,2)
 
             RNF(NR,1) = RNFU(1,NR)
             RNF(NR,2:NFM) = RNFU(1,NR)
@@ -227,6 +230,9 @@ CONTAINS
             PRF(NR,2) = PICU(1,NR,2)
             PRF(NR,3) = 0.D0
             PRF(NR,4) = 0.D0
+            PRFV(NR,1:NSM,1:3) = 0.D0                   ! the TOPICS data's LH power is in PICU (tr_ufile_topics.f90)
+            PRFV(NR,1,2) = PICU(1,NR,1)
+            PRFV(NR,2,2) = PICU(1,NR,2)
             RNF(NR,1:NFM) = 0.D0
             PBM(NR)=0.D0
             PRF(NR,4) = 0.D0

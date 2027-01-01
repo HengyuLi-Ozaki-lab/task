@@ -219,6 +219,8 @@ one (`run(5)` twice adds 3 and 3, `run(1)` adds 0 or 1);
 `tr_prep` starts the history again, so the first `run` and every `run` after a changed parameter do. **The buffer holds
 `NTM` = 10001 rows; TR then stops recording without a message** (`history_full()` is true): set `NGTSTP` so that
 steps / `NGTSTP` stays below 10001 for a long run. `BETAN` and `PRFST` are computed from the row; `PEXST` has no column.
+`PECE` to `PICI` split the RF power by wave. Under time-dependent experimental data they are the data's: `QECH`,
+`QICRHE` and `QICRHI` under `MDLUF` 1, `QECH`, `QLHE` and `QLHI` under `MDLUF` 3, and 0 for what is not read there.
 Under `MODELG` 9 a step that ends with an EQ re-solve (a multiple of `NTEQIT`) is recorded before the re-solve, which then
 recomputes `Q0` on the new metric: that row's `Q0` differs from `get_scalar("Q0")` (6.6e-5 relative in the test case), the
 other names agree. A run that fails on a negative temperature (`TR_CHECK`) or with a state that is not finite

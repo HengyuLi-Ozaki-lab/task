@@ -7,13 +7,14 @@ than it was asked for and returned 0, and a ``tr_continue`` that started at ``NT
 The library has no experimental data set to test with, and a preparation under MDLUF 1 or 3 without one ends the
 process. The case is therefore prepared without data, and MDLUF and NTAMAX, module variables of the library, are then
 set as a preparation with data leaves them. Only the refusals and the counts that take no step can be tested this way:
-an accepted step would read the data. The last two tests write a small set of data files, which is enough for a
-preparation that reads them, not for a run.
+an accepted step would read the data. The last tests write a small set of data files, which is enough for a
+preparation that reads them, and for a few steps after an earlier run.
 
 Every case runs in a child process. One test per case, no ``subTest``.
 """
 from __future__ import annotations
 
+import ast
 import struct
 import subprocess
 import sys
@@ -98,7 +99,7 @@ ZERO = ("NFAST", "PBEAM", "CURNBI", "BPOL", "QNBIE", "QNBII", "QICRHE", "QICRHI"
         "SNBIE", "SNBII", "SWALL", "VROT")
 
 
-def _write_data(root: Path, times):
+def _write_data(root: Path, times, **profiles):
     """Profiles and a geometry on 21 radii, and the device's scalars, where TR's defaults look for them from ``root/a/b/c``.
 
     TR reads the unformatted copy (``.bin``) of a file when there is one: a record of the sizes, the radii, the times
@@ -106,6 +107,7 @@ def _write_data(root: Path, times):
 
     Every profile that the preparation reads with UFREAD2_TIME (lib/ufile.f90) is there, those the tests do not need as
     zeros: for one that is not, that routine leaves the number of radii unset, and its callers index with it.
+    ``profiles`` adds to them or replaces them, each as a function of the radius.
     """
     def record(kind, *values):
         body = struct.pack(f"={len(values)}{kind}", *values)
@@ -121,6 +123,7 @@ def _write_data(root: Path, times):
     # Deuterium and carbon that give ZEFFR 2: n_D = 0.8 n_e and n_C = n_e / 30.
     data.update(NM1=[0.8 * n for n in data["NE"]], NIMP=[n / 30 for n in data["NE"]])
     data.update((name, [0.0] * 21) for name in ZERO)
+    data.update((name, [value(x) for x in rho]) for name, value in profiles.items())
     scalars = {"RGEO": 3.0, "AMIN": 1.2, "IP": 3.0e6, "BT": 3.0, "KAPPA": 1.5}
     where = root / "profiledb" / "profile_data" / "jt60u" / "21695" / "in"
     where.mkdir(parents=True)
@@ -195,3 +198,61 @@ def test_a_refused_continue_leaves_a_pending_control_set_pending():
     ''')
     assert out["result"].startswith("REFUSED")
     assert float(out["rip"]) == pytest.approx(3.5, rel=1e-12)
+
+
+def _rf_by_wave_on_data(cwd: Path, mdluf: int) -> dict:
+    """After an earlier run with EC and LH power of its own: the history's RF columns, and PRF and PRFV ([wave][species],
+    W/m3) on the first radius as tr_ufread fills them for the time 1.5 s."""
+    code = f'''
+import ctypes, sys, threading
+sys.path.insert(0, {str(PYTHON_ROOT)!r})
+from trlib import Trlib, TrlibRunError
+def main():
+    t = Trlib()
+    t.set_param("PECTOT", 5.0); t.set_param("PLHTOT", 2.0); t.run(2)
+    t.set_param("MDLUF", {mdluf}); t.set_param("MDLEQN", 1)
+    try:
+        t.run(2)
+    except TrlibRunError:
+        assert {mdluf} == 3                       # these data are not enough for a step there
+    h = t.history(["PRFE", "PRFD", "PECE", "PECI", "PLHE", "PLHI", "PICE", "PICI"])
+    print("> rows=%r" % {{k: [float(x) for x in v] for k, v in h.items()}})
+    ctypes.c_int.in_dll(t._lib, "__trcomm_ctrl_MOD_nt").value = 150
+    t._lib.tr_ufread_()
+    n = t.get_state().nrmax
+    base = lambda name: ctypes.cast(ctypes.c_void_p.in_dll(t._lib, "__trcomm_profile_MOD_" + name),
+                                    ctypes.POINTER(ctypes.c_double))
+    prf, prfv = base("prf"), base("prfv")
+    print("> prf=%r" % [prf[n * ns] for ns in range(2)])
+    print("> prfv=%r" % [[prfv[n * (ns + 8 * wave)] for ns in range(2)] for wave in range(3)])       # NSTM is 8
+threading.stack_size(512 * 1024 * 1024)
+thread = threading.Thread(target=main); thread.start(); thread.join()
+'''
+    p = subprocess.run([sys.executable, "-c", code], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                       errors="replace", timeout=100)
+    assert p.returncode == 0, p.stdout[-600:] + p.stderr[-1500:]
+    out = dict(line[2:].split("=", 1) for line in p.stdout.splitlines() if line.startswith("> "))
+    return {name: ast.literal_eval(value) for name, value in out.items()}
+
+
+@pytest.mark.parametrize("mdluf, names, e, i, wave", [(1, ("QICRHE", "QICRHI"), "PICE", "PICI", 2),
+                                                      (3, ("QLHE", "QLHI"), "PLHE", "PLHI", 1)])
+def test_the_rf_power_of_the_data_is_split_by_wave(tmp_path, mdluf, names, e, i, wave):
+    """TRPWRF, which splits the power by wave, is not called on time-dependent data: the columns PECE to PICI were 0, or
+    an earlier run's, beside the data's own PRFE (task-web-client #221). MDLUF 1 reads IC power and MDLUF 3 LH power."""
+    shape = lambda c: lambda x: c * (1 - x * x)
+    cwd = _write_data(tmp_path, [0.0, 0.5, 1.0, 1.5, 2.0], QECH=shape(3e5), **{names[0]: shape(1e5), names[1]: shape(2e5)},
+                      VRO=lambda x: 213.2 * x, AAT=lambda x: 1 / 9, HDT=lambda x: 1.0,          # the geometry of MDLUF 3
+                      CKT=lambda x: (213.2 * x) ** 2 / 1.44 / 9)
+    out = _rf_by_wave_on_data(cwd, mdluf)
+    rows = out["rows"]
+    assert len(rows["PRFE"]) >= 1
+    for row in range(len(rows["PRFE"])):
+        split = {k: v[row] for k, v in rows.items()}
+        assert split[e] > 1.0 and split[i] == pytest.approx(2 * split[e], rel=1e-5)
+        assert split["PECE"] + split["PLHE"] + split["PICE"] == pytest.approx(split["PRFE"], rel=1e-5)
+        assert split["PECI"] + split["PLHI"] + split["PICI"] == pytest.approx(split["PRFD"], rel=1e-5)
+    expected = [[0.0, 0.0] for _ in range(3)]
+    expected[0][0], expected[wave] = 3e5, [1e5, 2e5]
+    assert out["prf"] == pytest.approx([4e5, 2e5], rel=1e-3)
+    assert [x for w in out["prfv"] for x in w] == pytest.approx([x for w in expected for x in w], rel=1e-3)
