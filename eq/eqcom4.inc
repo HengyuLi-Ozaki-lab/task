@@ -5,7 +5,13 @@
 !     from both fixed-form (.f) and free-form (.f90) sources. The
 !     COMMON and PARAMETER declarations are unchanged.
 !
-      PARAMETER (NTRM=200)
+!     NTRM: the radial points TR's (or another transport code's) profiles
+!     can have here. TR hands over NRMAX+1 of them and the library takes an
+!     NRMAX up to 500 (tr/tr_state.f90, TR_MAX_NRMAX); 1001 is the maximum
+!     of EQ's own NRMAX too (eqcom0_mod, NRM). It was 200, and NRMAX 200
+!     and more wrote past it (task-web-client #419). eq_bpsd_get checks it.
+!
+      PARAMETER (NTRM=1001)
 !
       COMMON /TREQL1/ PSIRHO(NTRM+2),UPSIRHO(4,NTRM+2)
       COMMON /TREQL2/ PSITR(NTRM),PSITRG(NTRM+1),PSITRX(NTRM+2)
