@@ -111,6 +111,17 @@ $N_R \times N_P \times N_\theta \times N_{SA} \times 80$ bytes
 | `DELT`   | double | 0.01 | s | Time-step size |
 | `EPSFP`  | double | 1e-9 | — | Inner-iteration convergence criterion |
 | `LMAXFP` | int    | 10   | — | Maximum number of inner iterations |
+| `NTSTEP_COEF` | int | 1000 | steps | Steps between two computations of the coefficients, 1 or more |
+| `NTSTEP_COLL` | int | 1000 | steps | Steps between two computations of their collision part, 1 or more; only at steps that `NTSTEP_COEF` also takes |
+
+**The coefficients are frozen in a run below 1000 steps.** FP computes them (collisions, field, waves, radial diffusion,
+losses, sources) from the start distribution when the run is prepared, and again at the steps `NT` that are multiples of
+`NTSTEP_COEF` (`fp/fploop.f90`); `NT` starts at 1 in each `run()`. With a fixed field and a Maxwellian background
+(`MODELC` 0) they hardly change (below 0.1 % of the current in the cases measured). Set both to 1 for the collision
+operators whose background follows the distribution, `MODELC` 2 (its temperature) and 4 (nonlinear): otherwise the
+electrons keep colliding with the distribution of the start. For electrons on deuterium with `E0` 0.01 and `MODELC` 4
+the current density was 1.80 MA/m² with the default and 3.60 MA/m² with both at 1 (40 steps of 1 ms). The run then takes
+longer, and `warnings()` says whether the passes met `EPSFP`.
 
 ## 5. Radial domain
 

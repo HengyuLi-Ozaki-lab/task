@@ -169,6 +169,8 @@ PARAMETER_REGISTRY: Dict[str, Dict[str, Any]] = {
     "DELT":   {"type": "float", "group": "time", "description": "time step [s]"},
     "EPSFP":  {"type": "float", "group": "time", "description": "inner-iteration convergence tolerance"},
     "LMAXFP": {"type": "int",   "group": "time", "description": "max inner-iteration count"},
+    "NTSTEP_COEF": {"type": "int", "group": "time", "description": "time steps between two computations of the coefficients (collisions, field, waves, losses, sources), >= 1, default 1000. They are computed when the run is prepared and then at the steps NT that are multiples of it; NT starts at 1 in each run, so a run below 1000 steps keeps the start's coefficients. The collision part also needs NT to be a multiple of NTSTEP_COLL"},
+    "NTSTEP_COLL": {"type": "int", "group": "time", "description": "time steps between two computations of the collision coefficients, >= 1, default 1000; only at the steps that NTSTEP_COEF also takes. Set both to 1 when the collisions' background follows the distribution (MODELC 2 and 4)"},
     # --- radial mesh / scalar physics ------------------------------
     "R1":    {"type": "float", "group": "radial",  "description": "radial profile parameter"},
     "DELR1": {"type": "float", "group": "radial",  "description": "radial profile parameter"},

@@ -103,6 +103,7 @@ violation on unit 6, for a count the solver cannot run with:
 | `NRMAX` | 1 to `FP_MAX_NRMAX` (100) | below 1 the mesh set-up ran past an array bound; above 100 the run was made and `fp_get_state` could not return it |
 | `NPMAX`, `NTHMAX` | 2 or more | the solver ran past an array bound |
 | `LMAXFP` | 0 to `HUGE - 1` | below 0 no pass was made and `fp_loop` tested an error flag that no pass had set; at `HUGE` a step never ended |
+| `NTSTEP_COEF`, `NTSTEP_COLL` | 1 or more | the time loop divides by them, `MOD(NT, NTSTEP_COEF)` |
 | `NSAMAX` | at most `NSBMAX` | an array bound of the collision arrays |
 | `NS_NSA(1..NSAMAX)` | 1 to `MIN(NSMAX, NSBMAX)` (0: the slot's own number) | an array bound |
 | `NS_NSB(1..NSBMAX)` | 1 to `NSMAX` (0: the slot's own number) | an array bound |

@@ -226,9 +226,10 @@ class Fplib:
         Raises :class:`FplibInvalidParamError` before any work for a count
         the solver cannot run with (``NRMAX`` outside 1 to ``FP_MAX_NRMAX``,
         ``NPMAX`` or ``NTHMAX`` below 2, ``LMAXFP`` below 0 or at the
-        largest integer, a species count or map outside its bounds); the
-        library writes which one on its standard output (``XX fp_run:
-        ...``). See ``docs/fp-library/architecture.md``.
+        largest integer, ``NTSTEP_COEF`` or ``NTSTEP_COLL`` below 1, a
+        species count or map outside its bounds); the library writes
+        which one on its standard output (``XX fp_run: ...``). See
+        ``docs/fp-library/architecture.md``.
 
         Raises it too, before the library is called, for a count outside
         0 to 2**31 - 1: ``fp_run`` takes a C ``int``, and a larger count
